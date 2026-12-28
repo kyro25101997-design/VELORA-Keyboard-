@@ -23,6 +23,7 @@ import com.velora.keyboard.ui.IosHandwritingView
 import com.velora.keyboard.ui.IosKeyboardView
 import com.velora.keyboard.ui.IosVoicePanelView
 import com.velora.keyboard.voice.NaraSarEngine
+import com.velora.keyboard.voice.VoiceDownloadService
 
 class VeloraImeService : InputMethodService() {
 
@@ -263,6 +264,10 @@ class VeloraImeService : InputMethodService() {
         }
 
         if (!isVoiceModelLoaded) {
+            if (VoiceDownloadService.isDownloading) {
+                voicePanelView.setStatusMessage(VoiceDownloadService.latestStatus)
+                return
+            }
             if (isVoiceModelLoading) {
                 voicePanelView.setStatusMessage("Nara SAR Model ပြင်ဆင်နေပါသည်...")
                 return
