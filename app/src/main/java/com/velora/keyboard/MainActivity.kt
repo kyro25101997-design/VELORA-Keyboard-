@@ -9,6 +9,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
@@ -16,9 +17,12 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
 import android.view.Gravity
+import android.view.View
+import android.view.ViewOutlineProvider
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -43,6 +47,9 @@ class MainActivity : Activity() {
         }
     }
     private val iosOrange = Color.parseColor("#F59E0B")
+    private val primaryTextColor = Color.parseColor("#F8FAFC")
+    private val secondaryTextColor = Color.parseColor("#94A3B8")
+    private val isDarkTheme = true
     private var pendingVoiceSetupAfterStorage = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -60,13 +67,45 @@ class MainActivity : Activity() {
             setPadding(56, 64, 56, 64)
         }
 
-        val title = TextView(this).apply {
-            text = "VELORA Keyboard"
-            textSize = 24f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 32)
+        // iOS Large Header with Squircle App Logo
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(8), dp(4), dp(20))
         }
+        val appLogoView = ImageView(this).apply {
+            setImageResource(R.mipmap.ic_launcher)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            layoutParams = LinearLayout.LayoutParams(dp(54), dp(54)).apply {
+                marginEnd = dp(14)
+            }
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, dp(13).toFloat())
+                }
+            }
+            clipToOutline = true
+        }
+        val headerTextCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val headerTitle = TextView(this).apply {
+            text = "VELORA Keyboard"
+            textSize = 26f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setTextColor(primaryTextColor)
+        }
+        val headerSub = TextView(this).apply {
+            text = "iOS-style Myanmar & English Keyboard"
+            textSize = 13.5f
+            setTextColor(secondaryTextColor)
+            setPadding(0, dp(2), 0, 0)
+        }
+        headerTextCol.addView(headerTitle)
+        headerTextCol.addView(headerSub)
+        headerRow.addView(appLogoView)
+        headerRow.addView(headerTextCol)
 
         val btnEnable = Button(this).apply {
             text = "1. Enable VELORA Keyboard"
@@ -81,6 +120,11 @@ class MainActivity : Activity() {
                 val manager = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
                 manager.showInputMethodPicker()
             }
+        }
+
+        val btnAppInfo = Button(this).apply {
+            text = "Step A — Open VELORA App Info"
+            setOnClickListener { openAppInfoForRestrictedUnblock() }
         }
 
         btnOtpAccess = Button(this).apply {
@@ -171,12 +215,27 @@ class MainActivity : Activity() {
             background = testBoxBackground
         }
 
-        layout.addView(title)
+        layout.addView(headerRow)
         layout.addView(btnEnable)
         layout.addView(btnSelect)
+        layout.addView(btnAppInfo)
         layout.addView(btnOtpAccess)
+        layout.addView(createDivider())
+        layout.addView(createInfoNote(
+            "💡 ခလုတ်မှိန်နေပြီး ဖွင့်မရပါက လုပ်ဆောင်ရန်-\n" +
+                "၁။ Step B ကို အရင်နှိပ်ပြီး VELORA OTP Auto-Catcher ကို တစ်ချက်ဖွင့်ကြည့်ပါ (Restricted setting စာတန်းပေါ်လာပါမည်)။\n" +
+                "၂။ ဤနေရာသို့ ပြန်လာပြီး Step A (App Info) ကို နှိပ်ပါ။\n" +
+                "၃။ စာမျက်နှာ အောက်ဆုံး (သို့မဟုတ် ညာဘက်အပေါ် ⋮) မှ 'Allow restricted settings' ကို ဖွင့်ပေးပြီး Step B ကို ပြန်ဖွင့်ပါ။"
+        ))
         layout.addView(btnVoiceSetup)
         layout.addView(rowVoiceStatus)
+        layout.addView(createDivider())
+        layout.addView(createInfoNote(
+            "💡 အသံဖြင့် စာရိုက်စနစ် အသုံးပြုပုံ-\n" +
+                "• ခလုတ်ကို နှိပ်ပြီး Microphone နှင့် Storage ခွင့်ပြုချက် ပေးပါ။\n" +
+                "• Model (366 MB) ကို Background မှ ဒေါင်းလုဒ်ဆွဲပေးမည်ဖြစ်၍ App ပိတ်ထားလည်း ဆက်ဒေါင်းနေပါမည်။\n" +
+                "• Download/VELORA/models ထဲတွင် သိမ်းထားသောကြောင့် App ဖျက်ပြီး ပြန်သွင်းလျှင်ပင် ထပ်ဒေါင်းရန် မလိုပါ။"
+        ))
         layout.addView(heightLabel)
         layout.addView(heightSlider)
         layout.addView(switchHaptic)
@@ -306,34 +365,61 @@ class MainActivity : Activity() {
     }
 
     private fun handleVoiceSetupClick() {
-        if (voiceEngine.isModelCachedOnDevice()) {
-            refreshAllStatuses()
-            return
-        }
-        if (!hasStorageAccess()) {
-            requestStorageAccess()
-            return
-        }
+        // ၁။ Microphone Permission ကို အရင်ဆုံး တောင်းမည်
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
             PackageManager.PERMISSION_GRANTED
         ) {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC_PERMISSION)
+            val prefs = getSharedPreferences("velora_perm_prefs", MODE_PRIVATE)
+            val askedBefore = prefs.getBoolean("asked_mic", false)
+            if (askedBefore &&
+                !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)
+            ) {
+                openAppInfoForRestrictedUnblock()
+            } else {
+                prefs.edit().putBoolean("asked_mic", true).apply()
+                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC_PERMISSION)
+            }
             return
         }
-        if (Build.VERSION.SDK_INT >= 33 &&
+
+        if (voiceEngine.isModelCachedOnDevice()) {
+            setBadgeStyle(rowVoiceStatus, "✓ Ready", Color.parseColor("#4ADE80"))
+            refreshAllStatuses()
+            return
+        }
+
+        // ၂။ Notification Permission (Android 13+)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED &&
             !getPreferences(MODE_PRIVATE).getBoolean(KEY_NOTIFICATION_PERMISSION_ASKED, false)
         ) {
             getPreferences(MODE_PRIVATE).edit()
                 .putBoolean(KEY_NOTIFICATION_PERMISSION_ASKED, true).apply()
-            requestPermissions(
-                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                REQUEST_NOTIFICATION_PERMISSION
-            )
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATION_PERMISSION)
             return
         }
+
+        // ၃။ Storage Access (All Files Access)
+        if (!hasStorageAccess()) {
+            requestStorageAccess()
+            return
+        }
+
+        // ၄။ Background Download စတင်ခြင်း
         startVoiceDownloadService()
+    }
+
+    private fun openAppInfoForRestrictedUnblock() {
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:$packageName")
+        )
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_SETTINGS))
+        }
     }
 
     private fun startVoiceDownloadService() {
@@ -374,9 +460,46 @@ class MainActivity : Activity() {
                     refreshAllStatuses()
                 }
             }
-            REQUEST_NOTIFICATION_PERMISSION -> startVoiceDownloadService()
+            REQUEST_NOTIFICATION_PERMISSION -> {
+                if (grantResults.isNotEmpty() &&
+                    grantResults.all { it == PackageManager.PERMISSION_GRANTED }
+                ) {
+                    handleVoiceSetupClick()
+                } else {
+                    refreshAllStatuses()
+                }
+            }
         }
     }
+
+    private fun createInfoNote(message: String): TextView {
+        return TextView(this).apply {
+            text = message
+            textSize = 12.5f
+            setLineSpacing(dp(3).toFloat(), 1.0f)
+            setTextColor(secondaryTextColor)
+            setBackgroundColor(
+                if (isDarkTheme) Color.parseColor("#252528") else Color.parseColor("#F8F9FA")
+            )
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+        }
+    }
+
+    private fun createDivider(): View {
+        return View(this).apply {
+            setBackgroundColor(Color.parseColor("#334155"))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(1)
+            ).apply {
+                topMargin = dp(12)
+                bottomMargin = dp(12)
+            }
+        }
+    }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
         if (::voiceEngine.isInitialized) voiceEngine.release()
@@ -385,8 +508,8 @@ class MainActivity : Activity() {
 
     private companion object {
         const val REQUEST_MIC_PERMISSION = 1001
-        const val REQUEST_STORAGE_PERMISSION = 1002
-        const val REQUEST_NOTIFICATION_PERMISSION = 1003
+        const val REQUEST_NOTIFICATION_PERMISSION = 1002
+        const val REQUEST_STORAGE_PERMISSION = 1003
         const val KEY_NOTIFICATION_PERMISSION_ASKED = "notification_permission_asked"
     }
 }
