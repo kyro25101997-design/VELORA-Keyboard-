@@ -38,13 +38,13 @@ enum class KeyboardTheme(
     ),
     LIQUID_GLASS(
         id = "liquid_glass",
-        bgColor = Color.parseColor("#CC141A26"),
+        bgColor = Color.parseColor("#D4141C2B"),
         keyNormalColor = Color.parseColor("#38FFFFFF"),
         keyPressedColor = Color.parseColor("#66FFFFFF"),
-        keySpecialColor = Color.parseColor("#1F94A3B8"),
-        keySpecialPressedColor = Color.parseColor("#4D94A3B8"),
-        keyShadowColor = Color.parseColor("#40000000"),
-        keyBorderColor = Color.parseColor("#59FFFFFF"),
+        keySpecialColor = Color.parseColor("#2494A3B8"),
+        keySpecialPressedColor = Color.parseColor("#5294A3B8"),
+        keyShadowColor = Color.parseColor("#33000000"),
+        keyBorderColor = Color.parseColor("#66FFFFFF"),
         textColor = Color.parseColor("#FFFFFF"),
         isGlass = true
     );
