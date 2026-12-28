@@ -41,9 +41,6 @@ class CandidateBarView @JvmOverloads constructor(
         isSubpixelText = true
     }
     private val buttonPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val pressedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x267A9BFF }
-    private val tempIconRect = RectF()
-    private val tempHighlightRect = RectF()
     private val buttonBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = density
@@ -65,6 +62,7 @@ class CandidateBarView @JvmOverloads constructor(
     init {
         isClickable = true
         contentDescription = "Candidate suggestions and keyboard toolbar"
+        setLayerType(View.LAYER_TYPE_SOFTWARE, null)
         applyTheme(KeyboardTheme.IOS_LIGHT)
     }
 
@@ -196,39 +194,21 @@ class CandidateBarView @JvmOverloads constructor(
 
     private fun drawToolbar(canvas: Canvas) {
         toolbarBounds.clear()
-        if (width <= 0 || height <= 0) return
-        val horizontalPadding = min(8f * density, width * 0.05f)
+        val horizontalPadding = 8f * density
         val availableWidth = (width - horizontalPadding * 2f).coerceAtLeast(0f)
         val itemWidth = availableWidth / toolbarCodes.size
-        val iconHalf = min(12f * density, height * 0.32f)
-
         for (i in toolbarCodes.indices) {
-            val code = toolbarCodes[i]
             val left = horizontalPadding + itemWidth * i
-            val rect = RectF(left, 0f, (left + itemWidth).coerceAtMost(width.toFloat()), height.toFloat())
+            val rect = RectF(left, 0f, left + itemWidth, height.toFloat())
             toolbarBounds.add(rect)
-            tempIconRect.set(
-                rect.centerX() - iconHalf,
-                rect.centerY() - iconHalf,
-                rect.centerX() + iconHalf,
-                rect.centerY() + iconHalf
+            KeyIconRenderer.drawKeyIcon(
+                canvas,
+                toolbarCodes[i],
+                RectF(rect.centerX() - 12f * density, rect.centerY() - 12f * density,
+                    rect.centerX() + 12f * density, rect.centerY() + 12f * density),
+                currentTheme.textColor,
+                density
             )
-            if (KeyIconRenderer.hasVectorIcon(code)) {
-                KeyIconRenderer.drawKeyIcon(canvas, code, tempIconRect, currentTheme.textColor, density)
-            } else {
-                val fallback = when (code) {
-                    -104 -> "📋"
-                    -102 -> "✍"
-                    -105 -> "🎙"
-                    -100 -> "🌓"
-                    else -> "•"
-                }
-                drawCenteredText(canvas, fallback, rect)
-            }
-            if (pressedIsToolbar && pressedTarget == i) {
-                tempHighlightRect.set(rect)
-                canvas.drawRoundRect(tempHighlightRect, 8f * density, 8f * density, pressedPaint)
-            }
         }
     }
 
@@ -236,23 +216,24 @@ class CandidateBarView @JvmOverloads constructor(
         suggestionBounds.clear()
         dividerBounds.clear()
 
-        val leftInset = min(6f * density, width * 0.02f)
-        val rightInset = min(6f * density, width * 0.02f)
-        val backWidth = min(52f * density, (width - leftInset - rightInset).coerceAtLeast(0f) * 0.28f)
-        val contentLeft = (leftInset + backWidth).coerceAtMost(width.toFloat())
+        val backWidth = 52f * density
+        val leftInset = 6f * density
+        val rightInset = 6f * density
+        val contentLeft = leftInset + backWidth
         val contentWidth = (width - contentLeft - rightInset).coerceAtLeast(0f)
         val slotWidth = contentWidth / 3f
-        val backLeft = leftInset.coerceAtMost(width.toFloat())
-        val backRight = (backLeft + min(42f * density, backWidth)).coerceAtMost(width.toFloat())
-        val backTop = ((height - 32f * density) / 2f).coerceAtLeast(0f)
-        val backBottom = ((height + 32f * density) / 2f).coerceAtMost(height.toFloat())
 
-        backButtonBounds.set(backLeft, backTop, backRight, backBottom)
+        backButtonBounds.set(
+            leftInset,
+            (height - 32f * density) / 2f,
+            leftInset + 42f * density,
+            (height + 32f * density) / 2f
+        )
         drawBackButton(canvas)
 
         for (i in 0 until 3) {
             val left = contentLeft + slotWidth * i
-            val rect = RectF(left.coerceAtMost(width.toFloat()), 0f, (left + slotWidth).coerceAtMost(width.toFloat()), height.toFloat())
+            val rect = RectF(left, 0f, left + slotWidth, height.toFloat())
             suggestionBounds.add(rect)
 
             if (i > 0) {
@@ -269,7 +250,6 @@ class CandidateBarView @JvmOverloads constructor(
 
             val word = currentWords.getOrNull(i).orEmpty()
             if (word.isNotEmpty()) drawCenteredText(canvas, word, rect)
-            if (!pressedIsToolbar && pressedTarget == i + 1) canvas.drawRoundRect(rect, 6f * density, 6f * density, pressedPaint)
         }
     }
 
@@ -295,20 +275,14 @@ class CandidateBarView @JvmOverloads constructor(
         if (currentTheme.isGlass || currentTheme.keyBorderColor != Color.TRANSPARENT) {
             canvas.drawRoundRect(backButtonBounds, radius, radius, buttonBorderPaint)
         }
-        tempIconRect.set(
-            backButtonBounds.centerX() - 10f * density,
-            backButtonBounds.centerY() - 10f * density,
-            backButtonBounds.centerX() + 10f * density,
-            backButtonBounds.centerY() + 10f * density
+        KeyIconRenderer.drawKeyIcon(
+            canvas,
+            -107,
+            RectF(backButtonBounds.centerX() - 10f * density, backButtonBounds.centerY() - 10f * density,
+                backButtonBounds.centerX() + 10f * density, backButtonBounds.centerY() + 10f * density),
+            currentTheme.textColor,
+            density
         )
-        if (KeyIconRenderer.hasVectorIcon(-107)) {
-            KeyIconRenderer.drawKeyIcon(canvas, -107, tempIconRect, currentTheme.textColor, density)
-        } else {
-            drawCenteredText(canvas, "‹", backButtonBounds)
-        }
-        if (!pressedIsToolbar && pressedTarget == 0) {
-            canvas.drawRoundRect(backButtonBounds, radius, radius, pressedPaint)
-        }
     }
 
     private fun drawCenteredText(canvas: Canvas, value: String, bounds: RectF) {
@@ -334,14 +308,9 @@ class CandidateBarView @JvmOverloads constructor(
             MotionEvent.ACTION_DOWN -> {
                 pressedIsToolbar = isToolbarVisible
                 pressedTarget = findTarget(event.x, event.y)
-                invalidate()
                 return true
             }
-            MotionEvent.ACTION_MOVE -> {
-                val target = findTarget(event.x, event.y)
-                if (target != pressedTarget) { pressedTarget = -1; invalidate() }
-                return true
-            }
+            MotionEvent.ACTION_MOVE -> return true
             MotionEvent.ACTION_UP -> {
                 val target = findTarget(event.x, event.y)
                 if (target >= 0 && target == pressedTarget && pressedIsToolbar == isToolbarVisible) {
@@ -358,14 +327,12 @@ class CandidateBarView @JvmOverloads constructor(
                 }
                 pressedTarget = -1
                 pressedIsToolbar = false
-                invalidate()
                 performClick()
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
                 pressedTarget = -1
                 pressedIsToolbar = false
-                invalidate()
                 return true
             }
         }
