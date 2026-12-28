@@ -26,9 +26,8 @@ import kotlin.math.sqrt
  * Local Nara SAR ONNX runner.
  *
  * Audio is captured as mono 16 kHz PCM, normalized, then passed to the
- * repository's INT8 acoustic ONNX graph. The lightweight greedy CTC decoder
- * is intentionally identified as a baseline; Nara's full reference decoder
- * also uses its bilingual language model and Burmese syllable constraints.
+ * Nara INT8 acoustic graph with a Kotlin port of the published CTC beam
+ * decoder, bilingual binary language model and Burmese syllable constraints.
  */
 class NaraSarEngine(private val context: Context) {
 
@@ -37,10 +36,9 @@ class NaraSarEngine(private val context: Context) {
         private const val SAMPLE_RATE = 16_000
         private const val MAX_RECORDING_SECONDS = 30
         private const val MIN_MODEL_BYTES = 300_000_000L
-        private const val MODEL_URL =
-            "https://huggingface.co/YeeNyunn/nara-sar/resolve/main/onnx/acoustic.onnx"
-        private const val CONFIG_URL =
-            "https://huggingface.co/YeeNyunn/nara-sar/resolve/main/sar.json"
+        private const val MODEL_URL = "https://huggingface.co/YeeNyunn/nara-sar/resolve/main/onnx/acoustic.onnx"
+        private const val LM_URL = "https://huggingface.co/YeeNyunn/nara-sar/resolve/main/language.lm"
+        private const val CONFIG_URL = "https://huggingface.co/YeeNyunn/nara-sar/resolve/main/sar.json"
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -54,7 +52,6 @@ class NaraSarEngine(private val context: Context) {
     @Volatile private var ortEnv: OrtEnvironment? = null
     @Volatile private var ortSession: OrtSession? = null
     @Volatile private var inputName: String? = null
-    @Volatile private var idToToken: Map<Int, String> = emptyMap()
 
     @Volatile private var isRecording = false
     @Volatile private var isPreparing = false
@@ -95,7 +92,7 @@ class NaraSarEngine(private val context: Context) {
                         postMain { onProgress("Acoustic model: " + percent + "%") }
                     }
                     postMain { onProgress("Nara SAR bilingual language model ဒေါင်းလုဒ်...") }
-                    downloadFile("https://huggingface.co/YeeNyunn/nara-sar/resolve/main/language.lm", lmFile) { percent ->
+                    downloadFile(LM_URL, lmFile) { percent ->
                         postMain { onProgress("Language model: " + percent + "%") }
                     }
                     downloadFile(CONFIG_URL, configFile) { percent ->
@@ -166,38 +163,6 @@ class NaraSarEngine(private val context: Context) {
             connection?.disconnect()
             if (temporary.exists()) temporary.delete()
         }
-    }
-
-    private fun loadVocabulary() {
-        val json = JSONObject(configFile.readText(Charsets.UTF_8))
-        val map = LinkedHashMap<Int, String>()
-        val id2char = json.optJSONObject("id2char")
-        if (id2char != null) {
-            val keys = id2char.keys()
-            while (keys.hasNext()) {
-                val key = keys.next()
-                key.toIntOrNull()?.let { map[it] = id2char.optString(key) }
-            }
-        } else {
-            val idToTokenObject = json.optJSONObject("id2token")
-                ?: json.optJSONObject("vocab")
-            if (idToTokenObject != null) {
-                val keys = idToTokenObject.keys()
-                while (keys.hasNext()) {
-                    val key = keys.next()
-                    key.toIntOrNull()?.let { map[it] = idToTokenObject.optString(key) }
-                }
-            } else {
-                val vocabArray = json.optJSONArray("vocab")
-                if (vocabArray != null) {
-                    for (index in 0 until vocabArray.length()) {
-                        map[index] = vocabArray.optString(index)
-                    }
-                }
-            }
-        }
-        check(map.isNotEmpty()) { "sar.json ထဲတွင် id2char vocabulary မတွေ့ပါ" }
-        idToToken = map
     }
 
     private fun loadOnnxSession() {
