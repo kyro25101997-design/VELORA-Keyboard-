@@ -3,15 +3,23 @@ package com.velora.keyboard
 import android.inputmethodservice.InputMethodService
 import android.view.KeyEvent
 import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.widget.LinearLayout
 import com.velora.keyboard.composition.MyanmarComposer
 import com.velora.keyboard.model.KeySpec
 import com.velora.keyboard.model.KeyboardLayoutSpec
 import com.velora.keyboard.model.LayoutJsonLoader
+import com.velora.keyboard.prediction.SmartSuggestionEngine
+import com.velora.keyboard.prefs.KeyboardPrefs
+import com.velora.keyboard.ui.CandidateBarView
 import com.velora.keyboard.ui.IosKeyboardView
 
 class VeloraImeService : InputMethodService() {
 
+    private lateinit var candidateBar: CandidateBarView
     private lateinit var keyboardView: IosKeyboardView
+    private lateinit var suggestionEngine: SmartSuggestionEngine
+
     private lateinit var myanmarLayout: KeyboardLayoutSpec
     private lateinit var englishLayout: KeyboardLayoutSpec
     private lateinit var symbolsLayout: KeyboardLayoutSpec
@@ -21,17 +29,39 @@ class VeloraImeService : InputMethodService() {
 
     override fun onCreate() {
         super.onCreate()
+        suggestionEngine = SmartSuggestionEngine(this)
         myanmarLayout = LayoutJsonLoader.loadFromAssets(this, "layouts/my_mm_ios.json")
         englishLayout = LayoutJsonLoader.loadFromAssets(this, "layouts/en_us_ios.json")
         symbolsLayout = LayoutJsonLoader.loadFromAssets(this, "layouts/symbols_ios.json")
     }
 
     override fun onCreateInputView(): View {
+        val savedTheme = KeyboardPrefs.getTheme(this)
+        val savedScale = KeyboardPrefs.getHeightScale(this) / 100f
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        candidateBar = CandidateBarView(this).apply {
+            applyTheme(savedTheme)
+            setSuggestions(suggestionEngine.getSuggestions("", isMyanmarActive))
+            onCandidateSelected = { selectedWord ->
+                commitCandidateWord(selectedWord)
+            }
+        }
+
         keyboardView = IosKeyboardView(this).apply {
-            theme = com.velora.keyboard.prefs.KeyboardPrefs.getTheme(this@VeloraImeService)
-            heightScale = com.velora.keyboard.prefs.KeyboardPrefs.getHeightScale(this@VeloraImeService) / 100f
+            theme = savedTheme
+            heightScale = savedScale
             layoutSpec = activeLayout()
-            onKeyTriggered = { key, shifted -> handleKey(key, shifted) }
+            onThemeChanged = { newTheme ->
+                candidateBar.applyTheme(newTheme)
+            }
+            onKeyTriggered = { key, shifted ->
+                handleKey(key, shifted)
+                updateSuggestions()
+            }
             onPopupCommitted = { text ->
                 val ic = currentInputConnection
                 if (ic != null) {
@@ -40,17 +70,24 @@ class VeloraImeService : InputMethodService() {
                     } else {
                         ic.commitText(text, 1)
                     }
+                    updateSuggestions()
                 }
             }
         }
-        return keyboardView
+
+        container.addView(candidateBar)
+        container.addView(keyboardView)
+        return container
     }
 
-    override fun onStartInputView(info: android.view.inputmethod.EditorInfo?, restarting: Boolean) {
+    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
-        if (::keyboardView.isInitialized) {
-            keyboardView.theme = com.velora.keyboard.prefs.KeyboardPrefs.getTheme(this)
-            keyboardView.heightScale = com.velora.keyboard.prefs.KeyboardPrefs.getHeightScale(this) / 100f
+        if (::keyboardView.isInitialized && ::candidateBar.isInitialized) {
+            val savedTheme = KeyboardPrefs.getTheme(this)
+            keyboardView.theme = savedTheme
+            candidateBar.applyTheme(savedTheme)
+            keyboardView.heightScale = KeyboardPrefs.getHeightScale(this) / 100f
+            updateSuggestions()
         }
     }
 
@@ -72,7 +109,14 @@ class VeloraImeService : InputMethodService() {
                 keyboardView.layoutSpec = activeLayout()
             }
             -5 -> ic.deleteSurroundingText(1, 0)
-            10 -> ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+            10 -> {
+                learnCurrentWordBeforeCursor()
+                ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+            }
+            32 -> {
+                learnCurrentWordBeforeCursor()
+                ic.commitText(" ", 1)
+            }
             else -> {
                 val textToCommit = when {
                     shifted && !key.shift.isNullOrEmpty() -> key.shift
@@ -88,5 +132,33 @@ class VeloraImeService : InputMethodService() {
                 }
             }
         }
+    }
+
+    private fun learnCurrentWordBeforeCursor() {
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(32, 0)?.toString().orEmpty()
+        val finishedWord = suggestionEngine.extractCurrentWord(before)
+        if (finishedWord.isNotEmpty()) {
+            suggestionEngine.learnWord(finishedWord)
+        }
+    }
+
+    private fun updateSuggestions() {
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(32, 0)?.toString().orEmpty()
+        val currentPrefix = suggestionEngine.extractCurrentWord(before)
+        candidateBar.setSuggestions(suggestionEngine.getSuggestions(currentPrefix, isMyanmarActive))
+    }
+
+    private fun commitCandidateWord(word: String) {
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(32, 0)?.toString().orEmpty()
+        val currentPrefix = suggestionEngine.extractCurrentWord(before)
+        if (currentPrefix.isNotEmpty()) {
+            ic.deleteSurroundingText(currentPrefix.length, 0)
+        }
+        suggestionEngine.learnWord(word)
+        ic.commitText("$word ", 1)
+        candidateBar.setSuggestions(suggestionEngine.getSuggestions("", isMyanmarActive))
     }
 }
