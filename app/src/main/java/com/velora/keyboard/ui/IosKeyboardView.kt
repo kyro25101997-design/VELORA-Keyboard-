@@ -56,6 +56,12 @@ class IosKeyboardView @JvmOverloads constructor(
             invalidate()
         }
 
+    var showKeyHints: Boolean = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+
     var onKeyTriggered: ((KeySpec, Boolean) -> Unit)? = null
     var onPopupCommitted: ((String) -> Unit)? = null
     var onCursorMove: ((Int) -> Unit)? = null
@@ -138,13 +144,17 @@ class IosKeyboardView @JvmOverloads constructor(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        cachedGlassShader = LinearGradient(
-            0f, 0f, 0f, h.toFloat(),
-            intArrayOf(0xB31E293B.toInt(), 0xCC0F172A.toInt()),
-            null,
-            Shader.TileMode.CLAMP
-        )
         computeBounds(w.toFloat(), h.toFloat())
+        cachedGlassShader = if (h > 0) {
+            LinearGradient(
+                0f, 0f, 0f, h.toFloat(),
+                intArrayOf(0xFF1A253C.toInt(), 0xFF0E1422.toInt()),
+                null,
+                Shader.TileMode.CLAMP
+            )
+        } else {
+            null
+        }
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -185,7 +195,7 @@ class IosKeyboardView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        if (theme.isGlass) {
+        if (theme.isGlass && cachedGlassShader != null) {
             keyPaint.shader = cachedGlassShader
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), keyPaint)
             keyPaint.shader = null
@@ -264,6 +274,17 @@ class IosKeyboardView @JvmOverloads constructor(
 
                     val textY = faceRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
                     canvas.drawText(displayLabel, faceRect.centerX(), textY, textPaint)
+                }
+
+                if (showKeyHints && key.popup.isNotEmpty() && !key.isSpecial && !isShifted) {
+                    hintPaint.textSize = 7.5f * density
+                    hintPaint.alpha = 85
+                    canvas.drawText(
+                        key.popup.first(),
+                        faceRect.right - (3f * density),
+                        faceRect.top + (8.5f * density),
+                        hintPaint
+                    )
                 }
             }
         }
