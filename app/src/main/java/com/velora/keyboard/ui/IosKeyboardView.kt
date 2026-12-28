@@ -10,6 +10,7 @@ import android.os.Looper
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
+import com.velora.keyboard.feedback.KeyFeedbackManager
 import com.velora.keyboard.model.KeySpec
 import com.velora.keyboard.model.KeyboardLayoutSpec
 import com.velora.keyboard.prefs.KeyboardPrefs
@@ -21,9 +22,12 @@ class IosKeyboardView @JvmOverloads constructor(
     attrs: AttributeSet? = null
 ) : View(context, attrs) {
 
+    var onThemeChanged: ((KeyboardTheme) -> Unit)? = null
+
     var theme: KeyboardTheme = KeyboardTheme.IOS_LIGHT
         set(value) {
             field = value
+            onThemeChanged?.invoke(value)
             invalidate()
         }
 
@@ -270,8 +274,11 @@ class IosKeyboardView @JvmOverloads constructor(
                 pressedKey = hit
                 activePopupKey = null
                 longPressHandler.removeCallbacks(longPressRunnable)
-                if (hit != null && hit.popup.isNotEmpty()) {
-                    longPressHandler.postDelayed(longPressRunnable, 260L)
+                if (hit != null) {
+                    KeyFeedbackManager.performFeedback(this, hit.code)
+                    if (hit.popup.isNotEmpty()) {
+                        longPressHandler.postDelayed(longPressRunnable, 260L)
+                    }
                 }
                 invalidate()
             }
