@@ -166,7 +166,7 @@ class NaraSarEngine(private val context: Context) {
                 "Downloaded file is empty"
             }
             if (destination.exists()) destination.delete()
-            check(temporary.renameTo(destination)) {
+            if (!temporary.renameTo(destination)) {
                 temporary.copyTo(destination, overwrite = true)
                 temporary.delete()
             }
