@@ -9,6 +9,7 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.LinearLayout
 import com.velora.keyboard.clipboard.ClipboardHistoryManager
+import com.velora.keyboard.diagnostic.ErrorDiagnostic
 import com.velora.keyboard.composition.MyanmarComposer
 import com.velora.keyboard.handwriting.HandwritingRecognizerManager
 import com.velora.keyboard.model.KeySpec
@@ -139,35 +140,45 @@ class VeloraImeService : InputMethodService() {
             showKeyHints = KeyboardPrefs.isShowHintsEnabled(this@VeloraImeService)
             layoutSpec = activeLayout()
             onBackspaceRepeat = {
-                currentInputConnection?.let { MyanmarComposer.smartDelete(it) }
-                updateSuggestions()
+                runDiagnostic("KEY_BACKSPACE_REPEAT") {
+                    currentInputConnection?.let { MyanmarComposer.smartDelete(it) }
+                    updateSuggestions()
+                }
             }
             onCursorMove = { steps ->
-                val direction = if (steps > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
-                repeat(kotlin.math.abs(steps).coerceAtMost(40)) {
-                    currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, direction))
-                    currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, direction))
+                runDiagnostic("CURSOR_MOVE steps=$steps") {
+                    val direction = if (steps > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+                    repeat(kotlin.math.abs(steps).coerceAtMost(40)) {
+                        currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, direction))
+                        currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, direction))
+                    }
                 }
             }
             onThemeChanged = { newTheme ->
-                candidateBar.applyTheme(newTheme)
-                if (::handwritingView.isInitialized) handwritingView.theme = newTheme
-                if (::emojiPanelView.isInitialized) emojiPanelView.applyTheme(newTheme)
-                if (::clipboardPanelView.isInitialized) clipboardPanelView.applyTheme(newTheme)
-                if (::voicePanelView.isInitialized) voicePanelView.applyTheme(newTheme)
+                runDiagnostic("THEME_CHANGED") {
+                    candidateBar.applyTheme(newTheme)
+                    if (::handwritingView.isInitialized) handwritingView.theme = newTheme
+                    if (::emojiPanelView.isInitialized) emojiPanelView.applyTheme(newTheme)
+                    if (::clipboardPanelView.isInitialized) clipboardPanelView.applyTheme(newTheme)
+                    if (::voicePanelView.isInitialized) voicePanelView.applyTheme(newTheme)
+                }
             }
             onKeyTriggered = { key, shifted ->
-                handleKey(key, shifted)
-                updateSuggestions()
+                runDiagnostic("KEY label=${key.label} code=${key.code} shifted=$shifted") {
+                    handleKey(key, shifted)
+                    updateSuggestions()
+                }
             }
             onPopupCommitted = { text ->
-                currentInputConnection?.let { connection ->
-                    if (isMyanmarActive && !isSymbolsActive) {
-                        MyanmarComposer.commitMyanmarText(connection, text)
-                    } else {
-                        connection.commitText(text, 1)
+                runDiagnostic("POPUP_COMMIT") {
+                    currentInputConnection?.let { connection ->
+                        if (isMyanmarActive && !isSymbolsActive) {
+                            MyanmarComposer.commitMyanmarText(connection, text)
+                        } else {
+                            connection.commitText(text, 1)
+                        }
+                        updateSuggestions()
                     }
-                    updateSuggestions()
                 }
             }
         }
@@ -197,7 +208,7 @@ class VeloraImeService : InputMethodService() {
                 isMyanmarMode = isMyanmarActive
                 clearCanvas()
                 lastHandwritingCommit = ""
-                keyboardView.layoutSpec = activeLayout()
+                applyActiveLayout("LAYOUT_SWITCH")
                 handwritingManager.setLanguage(isMyanmarActive) { status ->
                     statusHint = status
                 }
@@ -380,6 +391,7 @@ class VeloraImeService : InputMethodService() {
     }
 
     private fun switchPanel(target: ActivePanel) {
+        runDiagnostic("PANEL_LAYOUT target=$target") {
         if (target != ActivePanel.VOICE && isVoiceRecording) {
             naraSarEngine.cancelRecording()
             isVoiceRecording = false
@@ -415,6 +427,7 @@ class VeloraImeService : InputMethodService() {
                     else "မိုက်ခရိုဖုန်းကို နှိပ်ပြီး စကားပြောပါ"
                 )
             }
+        }
         }
     }
 
@@ -454,6 +467,22 @@ class VeloraImeService : InputMethodService() {
             isVoiceRecording = false
         }
         super.onFinishInputView(finishingInput)
+    }
+
+    private inline fun runDiagnostic(source: String, action: () -> Unit) {
+        try {
+            action()
+        } catch (error: Exception) {
+            ErrorDiagnostic.record(this, source, error)
+        }
+    }
+
+    private fun applyActiveLayout(source: String) {
+        runDiagnostic(source) {
+            keyboardView.layoutSpec = activeLayout()
+            keyboardView.requestLayout()
+            keyboardView.invalidate()
+        }
     }
 
     private fun activeLayout(): KeyboardLayoutSpec {
