@@ -145,7 +145,15 @@ class IosKeyboardView @JvmOverloads constructor(
             val rowCount = layoutSpec?.rows?.size ?: 4
             val baseRowHeight = if (rowCount >= 5) 44f else 50f
             val scaledRowHeight = (baseRowHeight * heightScale * density).toInt()
-            val totalHeight = (rowCount * scaledRowHeight) + ((rowCount + 1) * vGap).toInt() + (8f * density).toInt()
+            var totalHeight = (rowCount * scaledRowHeight) + ((rowCount + 1) * vGap).toInt() + (8f * density).toInt()
+
+            // မျက်နှာပြင်အမြင့်၏ 44% ထက် မကျော်စေရန် ကန့်သတ်ခြင်း (Candidate Bar 46dp မပျောက်စေရန်)
+            val screenHeight = resources.displayMetrics.heightPixels
+            val maxAllowedKeyboardHeight = (screenHeight * 0.44f).toInt()
+            if (totalHeight > maxAllowedKeyboardHeight && maxAllowedKeyboardHeight > 0) {
+                totalHeight = maxAllowedKeyboardHeight
+            }
+
             setMeasuredDimension(width, totalHeight)
         } catch (error: Exception) {
             ErrorDiagnostic.record(context, "LAYOUT_ON_MEASURE rows=${layoutSpec?.rows?.size ?: -1}", error)
