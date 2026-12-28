@@ -86,17 +86,18 @@ class IosHandwritingView @JvmOverloads constructor(
     private data class PadButton(
         var label: String,
         val id: Int,
+        val iconCode: Int,
         val weight: Float,
         val rect: RectF = RectF()
     )
 
     private val bottomButtons = listOf(
-        PadButton("⌨️", 1, 1.1f),
-        PadButton("မြန်မာ", 6, 1.3f),
-        PadButton("Clear", 2, 1.2f),
-        PadButton("space", 3, 2.6f),
-        PadButton("⌫", 4, 1.1f),
-        PadButton("return", 5, 1.5f)
+        PadButton("", 1, -106, 1.1f),
+        PadButton("မြန်မာ", 6, 0, 1.3f),
+        PadButton("Clear", 2, 0, 1.2f),
+        PadButton("space", 3, 0, 2.6f),
+        PadButton("", 4, -5, 1.1f),
+        PadButton("", 5, 10, 1.5f)
     )
     private var pressedButton: PadButton? = null
     private var padAreaBottom = 0f
@@ -152,25 +153,17 @@ class IosHandwritingView @JvmOverloads constructor(
         guidePaint.color = theme.textColor
         guidePaint.alpha = 50
         val guideY = padRect.top + (padRect.height() * 0.65f)
-        canvas.drawLine(
-            padRect.left + 16f * density, guideY,
-            padRect.right - 16f * density, guideY, guidePaint
-        )
+        canvas.drawLine(padRect.left + 16f * density, guideY, padRect.right - 16f * density, guideY, guidePaint)
 
         if (drawPath.isEmpty) {
             textPaint.color = theme.textColor
             textPaint.alpha = 90
             textPaint.textSize = 14f * density
-            val hintY = padRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
-            canvas.drawText(statusHint, padRect.centerX(), hintY, textPaint)
+            canvas.drawText(statusHint, padRect.centerX(), padRect.centerY(), textPaint)
             textPaint.alpha = 255
         }
 
-        strokePaint.color = if (theme == KeyboardTheme.IOS_LIGHT) {
-            0xFF007AFF.toInt()
-        } else {
-            0xFF38BDF8.toInt()
-        }
+        strokePaint.color = if (theme == KeyboardTheme.IOS_LIGHT) 0xFF007AFF.toInt() else 0xFF38BDF8.toInt()
         canvas.drawPath(drawPath, strokePaint)
 
         shadowPaint.color = theme.keyShadowColor
@@ -185,17 +178,18 @@ class IosHandwritingView @JvmOverloads constructor(
                 btn.id == 3 -> theme.keyNormalColor
                 else -> theme.keySpecialColor
             }
-            val face = RectF(
-                btn.rect.left, btn.rect.top,
-                btn.rect.right, btn.rect.bottom - 1f * density
-            )
+            val face = RectF(btn.rect.left, btn.rect.top, btn.rect.right, btn.rect.bottom - 1f * density)
             canvas.drawRoundRect(face, 5f * density, 5f * density, btnPaint)
             if (theme.isGlass) {
-                borderPaint.color = theme.keyBorderColor
                 canvas.drawRoundRect(face, 5f * density, 5f * density, borderPaint)
             }
-            val textY = face.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
-            canvas.drawText(btn.label, face.centerX(), textY, textPaint)
+
+            if (btn.iconCode != 0) {
+                KeyIconRenderer.drawKeyIcon(canvas, btn.iconCode, face, theme.textColor, density)
+            } else {
+                val textY = face.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+                canvas.drawText(btn.label, face.centerX(), textY, textPaint)
+            }
         }
     }
 
@@ -209,12 +203,7 @@ class IosHandwritingView @JvmOverloads constructor(
                 val hitBtn = bottomButtons.find { it.rect.contains(x, y) }
                 if (hitBtn != null) {
                     pressedButton = hitBtn
-                    KeyFeedbackManager.performFeedback(this, when (hitBtn.id) {
-                        4 -> -5
-                        3 -> 32
-                        5 -> 10
-                        else -> 0
-                    })
+                    KeyFeedbackManager.performFeedback(this, if (hitBtn.id == 4) -5 else 32)
                     invalidate()
                     return true
                 }
