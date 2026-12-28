@@ -11,6 +11,7 @@ class OtpExtractorTest {
     fun extractsPrefixedNumericCode() {
         assertEquals("482910", OtpExtractor.extractOtp("G-482910"))
         assertEquals("482910", OtpExtractor.extractOtp("OTP: 482910"))
+        assertEquals("482910", OtpExtractor.extractOtp("Your OTP is 482910"))
     }
 
     @Test
