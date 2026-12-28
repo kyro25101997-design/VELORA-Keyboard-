@@ -406,7 +406,7 @@ class VeloraImeService : InputMethodService() {
 
         when (target) {
             ActivePanel.KEYBOARD -> {
-                keyboardView.layoutSpec = activeLayout()
+                applyActiveLayout("PANEL_KEYBOARD_LAYOUT")
                 updateSuggestions()
             }
             ActivePanel.HANDWRITING -> {
@@ -504,12 +504,12 @@ class VeloraImeService : InputMethodService() {
             -104 -> switchPanel(ActivePanel.CLIPBOARD)
             -2 -> {
                 isSymbolsActive = !isSymbolsActive
-                keyboardView.layoutSpec = activeLayout()
+                applyActiveLayout("SYMBOL_LAYOUT_TOGGLE")
             }
             -101 -> {
                 isSymbolsActive = false
                 isMyanmarActive = !isMyanmarActive
-                keyboardView.layoutSpec = activeLayout()
+                applyActiveLayout("LANGUAGE_LAYOUT_TOGGLE")
                 handwritingView.isMyanmarMode = isMyanmarActive
                 updateSuggestions()
             }
