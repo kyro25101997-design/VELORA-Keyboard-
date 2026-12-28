@@ -12,6 +12,7 @@ import android.view.MotionEvent
 import android.view.View
 import com.velora.keyboard.model.KeySpec
 import com.velora.keyboard.model.KeyboardLayoutSpec
+import com.velora.keyboard.prefs.KeyboardPrefs
 import com.velora.keyboard.theme.KeyboardTheme
 import kotlin.math.abs
 
@@ -23,6 +24,13 @@ class IosKeyboardView @JvmOverloads constructor(
     var theme: KeyboardTheme = KeyboardTheme.IOS_LIGHT
         set(value) {
             field = value
+            invalidate()
+        }
+
+    var heightScale: Float = 1.1f
+        set(value) {
+            field = value
+            requestLayout()
             invalidate()
         }
 
@@ -48,8 +56,8 @@ class IosKeyboardView @JvmOverloads constructor(
     private val density = resources.displayMetrics.density
     private val cornerRadius = 5f * density
     private val shadowOffset = 1f * density
-    private val hGap = 5f * density
-    private val vGap = 9f * density
+    private val hGap = 3.5f * density
+    private val vGap = 7f * density
 
     private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -87,8 +95,9 @@ class IosKeyboardView @JvmOverloads constructor(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val rowCount = layoutSpec?.rows?.size ?: 4
-        val rowHeight = if (rowCount >= 5) (40f * density).toInt() else (45f * density).toInt()
-        val totalHeight = (rowCount * rowHeight) + ((rowCount + 1) * vGap).toInt()
+        val baseRowHeight = if (rowCount >= 5) 44f else 50f
+        val scaledRowHeight = (baseRowHeight * heightScale * density).toInt()
+        val totalHeight = (rowCount * scaledRowHeight) + ((rowCount + 1) * vGap).toInt() + (8f * density).toInt()
         setMeasuredDimension(width, totalHeight)
     }
 
@@ -111,7 +120,7 @@ class IosKeyboardView @JvmOverloads constructor(
 
         for (row in rows) {
             val totalWeight = row.sumOf { it.weight.toDouble() }.toFloat()
-            val sideMargin = if (row.size == 9) (totalW * 0.04f) else hGap
+            val sideMargin = if (row.size == 9) (totalW * 0.025f) else hGap
             val availableW = totalW - (sideMargin * 2f) - (hGap * (row.size - 1))
             var currentX = sideMargin
 
@@ -190,7 +199,7 @@ class IosKeyboardView @JvmOverloads constructor(
                     else -> key.label
                 }
 
-                textPaint.textSize = if (displayLabel.length > 2) 13f * density else 19f * density
+                textPaint.textSize = if (displayLabel.length > 2) 14f * density else 21f * density
                 val textY = faceRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
                 canvas.drawText(displayLabel, faceRect.centerX(), textY, textPaint)
             }
@@ -307,7 +316,10 @@ class IosKeyboardView @JvmOverloads constructor(
                 } else {
                     pressedKey?.let { key ->
                         when (key.code) {
-                            -100 -> theme = theme.next()
+                            -100 -> {
+                                theme = theme.next()
+                                KeyboardPrefs.setTheme(context, theme)
+                            }
                             -1 -> isShifted = !isShifted
                             else -> {
                                 onKeyTriggered?.invoke(key, isShifted)
