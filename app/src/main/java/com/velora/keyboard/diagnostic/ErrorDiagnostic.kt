@@ -27,9 +27,6 @@ object ErrorDiagnostic {
                 appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
                 appendLine()
                 appendLine("Exception:")
-                error.printStackTrace(java.io.PrintWriter(java.io.StringWriter()).also { writer ->
-                    // Stack trace is appended below from the throwable itself.
-                })
                 appendLine(error.stackTraceToString())
             }
             val directory = File(context.filesDir, DIRECTORY).apply { mkdirs() }
