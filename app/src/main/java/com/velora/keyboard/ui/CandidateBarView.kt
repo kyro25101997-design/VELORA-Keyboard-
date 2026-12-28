@@ -81,14 +81,18 @@ class CandidateBarView @JvmOverloads constructor(
         invalidate()
     }
 
-    fun showSuggestions(words: List<String>, hasActiveTypingOrOtp: Boolean) {
+    fun showSuggestions(
+        words: List<String>,
+        hasActiveTyping: Boolean,
+        forceSuggestions: Boolean = false
+    ) {
         currentWords = words.take(3).map { it.toString() }
-        if (hasActiveTypingOrOtp) {
-            isToolbarForced = false
-            isToolbarVisible = false
-        } else if (!isToolbarForced) {
-            isToolbarVisible = true
-        }
+
+        // A real text edit returns to Suggestions mode. Background OTP/clipboard
+        // refreshes must not override a toolbar that the user explicitly opened.
+        if (forceSuggestions) isToolbarForced = false
+
+        isToolbarVisible = !hasActiveTyping || isToolbarForced
         invalidate()
     }
 
