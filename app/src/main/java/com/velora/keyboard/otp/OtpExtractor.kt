@@ -12,13 +12,13 @@ object OtpExtractor {
     )
 
     private val prefixedOtpRegex = Regex(
-        """(?<![A-Za-z0-9])(?:G|FB|IG|TG|VB|WA|OTP)[-\\s:](\\d{4,8})(?!\\d)""",
+        """(?<![A-Za-z0-9])(?:G|FB|IG|TG|VB|WA|OTP)[-\s:](\d{4,8})(?!\d)""",
         RegexOption.IGNORE_CASE
     )
     private val hyphenOtpRegex =
-        Regex("""(?<!\\d)(\\d{3}-\\d{3}|\\d{4}-\\d{4})(?!\\d)""")
+        Regex("""(?<!\d)(\d{3}-\d{3}|\d{4}-\d{4})(?!\d)""")
     private val strictNumericOtpRegex =
-        Regex("""(?<![\\d.+/-])(\\d{4,8})(?![\\d.,/-])""")
+        Regex("""(?<![\d.+/-])(\d{4,8})(?![\d.,/-])""")
 
     private const val MYANMAR_DIGITS = "၀၁၂၃၄၅၆၇၈၉"
     private const val WESTERN_DIGITS = "0123456789"
@@ -35,7 +35,7 @@ object OtpExtractor {
         val text = normalizeDigits(rawText.trim())
         if (text.isEmpty()) return null
 
-        if (text.matches(Regex("""^\\d{4,8}$"""))) {
+        if (text.matches(Regex("""^\d{4,8}$"""))) {
             return text.takeUnless { isLikelyYear(it) || isPhoneLike(it) }
         }
 
