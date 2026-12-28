@@ -28,6 +28,8 @@ class VeloraImeService : InputMethodService() {
 
     override fun onCreateInputView(): View {
         keyboardView = IosKeyboardView(this).apply {
+            theme = com.velora.keyboard.prefs.KeyboardPrefs.getTheme(this@VeloraImeService)
+            heightScale = com.velora.keyboard.prefs.KeyboardPrefs.getHeightScale(this@VeloraImeService) / 100f
             layoutSpec = activeLayout()
             onKeyTriggered = { key, shifted -> handleKey(key, shifted) }
             onPopupCommitted = { text ->
@@ -42,6 +44,14 @@ class VeloraImeService : InputMethodService() {
             }
         }
         return keyboardView
+    }
+
+    override fun onStartInputView(info: android.view.inputmethod.EditorInfo?, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        if (::keyboardView.isInitialized) {
+            keyboardView.theme = com.velora.keyboard.prefs.KeyboardPrefs.getTheme(this)
+            keyboardView.heightScale = com.velora.keyboard.prefs.KeyboardPrefs.getHeightScale(this) / 100f
+        }
     }
 
     private fun activeLayout(): KeyboardLayoutSpec {
