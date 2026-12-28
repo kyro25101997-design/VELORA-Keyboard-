@@ -164,6 +164,7 @@ class VeloraImeService : InputMethodService() {
                 }
             }
             onKeyTriggered = { key, shifted ->
+                ErrorDiagnostic.recordEvent(this, "KEY label=${key.label} code=${key.code} shifted=$shifted")
                 runDiagnostic("KEY label=${key.label} code=${key.code} shifted=$shifted") {
                     handleKey(key, shifted)
                     updateSuggestions()
@@ -391,6 +392,7 @@ class VeloraImeService : InputMethodService() {
     }
 
     private fun switchPanel(target: ActivePanel) {
+        ErrorDiagnostic.recordEvent(this, "PANEL_LAYOUT target=$target")
         runDiagnostic("PANEL_LAYOUT target=$target") {
         if (target != ActivePanel.VOICE && isVoiceRecording) {
             naraSarEngine.cancelRecording()
@@ -478,6 +480,7 @@ class VeloraImeService : InputMethodService() {
     }
 
     private fun applyActiveLayout(source: String) {
+        ErrorDiagnostic.recordEvent(this, source)
         runDiagnostic(source) {
             keyboardView.layoutSpec = activeLayout()
             keyboardView.requestLayout()
