@@ -455,6 +455,25 @@ class VeloraImeService : InputMethodService() {
         }
     }
 
+    override fun onWindowShown() {
+        super.onWindowShown()
+        if (::keyboardView.isInitialized) {
+            // Settings may have changed while the IME window was hidden.
+            keyboardView.showKeyHints = KeyboardPrefs.isShowHintsEnabled(this)
+            val activeTheme = KeyboardPrefs.resolveActiveTheme(this)
+            keyboardView.theme = activeTheme
+            if (::candidateBar.isInitialized) {
+                candidateBar.applyTheme(activeTheme)
+                candidateBar.visibility = View.VISIBLE
+                candidateBar.alpha = 1f
+            }
+            ErrorDiagnostic.recordEvent(
+                this,
+                "IME_WINDOW_SHOWN hints=${keyboardView.showKeyHints} theme=${activeTheme.id}"
+            )
+        }
+    }
+
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         if (::keyboardView.isInitialized) {
