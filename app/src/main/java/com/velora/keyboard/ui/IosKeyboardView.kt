@@ -57,6 +57,7 @@ class IosKeyboardView @JvmOverloads constructor(
     var onKeyTriggered: ((KeySpec, Boolean) -> Unit)? = null
     var onPopupCommitted: ((String) -> Unit)? = null
     var onCursorMove: ((Int) -> Unit)? = null
+    var onBackspaceRepeat: (() -> Unit)? = null
 
     private val density = resources.displayMetrics.density
     private val cornerRadius = 5f * density
@@ -84,6 +85,14 @@ class IosKeyboardView @JvmOverloads constructor(
     private var lastTouchX = 0f
     private var trackpadRemainder = 0f
     private val trackpadStepPx = 12f * density
+    private val backspaceRepeatRunnable: Runnable = object : Runnable {
+        override fun run() {
+            if (pressedKey?.code == -5) {
+                onBackspaceRepeat?.invoke()
+                longPressHandler.postDelayed(this, 55L)
+            }
+        }
+    }
     private val spaceLongPressRunnable = Runnable {
         if (pressedKey?.code == 32) {
             isTrackpadMode = true
@@ -313,7 +322,12 @@ class IosKeyboardView @JvmOverloads constructor(
                 trackpadRemainder = 0f
                 longPressHandler.removeCallbacks(longPressRunnable)
                 longPressHandler.removeCallbacks(spaceLongPressRunnable)
+                longPressHandler.removeCallbacks(backspaceRepeatRunnable)
                 if (hit?.code == 32) longPressHandler.postDelayed(spaceLongPressRunnable, 280L)
+                if (hit?.code == -5) {
+                    onBackspaceRepeat?.invoke()
+                    longPressHandler.postDelayed(backspaceRepeatRunnable, 400L)
+                }
                 if (hit != null) {
                     KeyFeedbackManager.performFeedback(this, hit.code)
                     if (hit.popup.isNotEmpty()) {
@@ -369,6 +383,7 @@ class IosKeyboardView @JvmOverloads constructor(
             MotionEvent.ACTION_UP -> {
                 longPressHandler.removeCallbacks(longPressRunnable)
                 longPressHandler.removeCallbacks(spaceLongPressRunnable)
+                longPressHandler.removeCallbacks(backspaceRepeatRunnable)
                 val wasTrackpad = isTrackpadMode
                 isTrackpadMode = false
                 val popupKey = activePopupKey
@@ -385,6 +400,7 @@ class IosKeyboardView @JvmOverloads constructor(
                                 theme = resolvedTheme
                             }
                             -1 -> isShifted = !isShifted
+                            -5 -> Unit
                             else -> {
                                 onKeyTriggered?.invoke(key, isShifted)
                                 if (isShifted && !key.isSpecial) {
@@ -402,6 +418,7 @@ class IosKeyboardView @JvmOverloads constructor(
             MotionEvent.ACTION_CANCEL -> {
                 longPressHandler.removeCallbacks(longPressRunnable)
                 longPressHandler.removeCallbacks(spaceLongPressRunnable)
+                longPressHandler.removeCallbacks(backspaceRepeatRunnable)
                 isTrackpadMode = false
                 pressedKey = null
                 activePopupKey = null
