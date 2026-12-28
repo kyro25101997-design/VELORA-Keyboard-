@@ -38,7 +38,7 @@ enum class KeyboardTheme(
     ),
     LIQUID_GLASS(
         id = "liquid_glass",
-        bgColor = Color.parseColor("#B8141A24"),           // Translucent Smoked Glass Base
+        bgColor = Color.parseColor("#FF131B2E"),           // Solid Deep Glass Base (Zero Color Flicker)
         keyNormalColor = Color.parseColor("#2EFFFFFF"),    // Frosted Glass Keycap
         keyPressedColor = Color.parseColor("#59FFFFFF"),   // Bright Glass Highlight on Tap
         keySpecialColor = Color.parseColor("#1F94A3B8"),   // Smoked Glass Special Key
