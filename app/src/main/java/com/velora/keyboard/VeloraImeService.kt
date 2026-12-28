@@ -623,7 +623,7 @@ class VeloraImeService : InputMethodService() {
         suggestions.addAll(engineSuggestions)
         ErrorDiagnostic.recordEvent(
             this,
-            "SUGGESTION_TRACE prefixLength=${currentPrefix.length} prefix=${currentPrefix} myanmar=${isMyanmarActive} engineCount=${engineSuggestions.size} first=${engineSuggestions.firstOrNull().orEmpty()}"
+            "SUGGESTION_TRACE prefixLength=${currentPrefix.length} prefix=${currentPrefix} myanmar=${isMyanmarActive} engineCount=${engineSuggestions.size} dict=${suggestionEngine.dictionaryStats()} first=${engineSuggestions.firstOrNull().orEmpty()}"
         )
 
         // OTP/clipboard availability alone is not typing. Idle must always show
