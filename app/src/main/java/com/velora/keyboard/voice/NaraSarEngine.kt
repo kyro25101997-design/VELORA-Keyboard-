@@ -8,8 +8,6 @@ import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
-import android.os.Build
-import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -47,12 +45,10 @@ class NaraSarEngine(private val context: Context) {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val sharedModelDir: File by lazy {
-        @Suppress("DEPRECATION")
-        val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        File(downloads, "VELORA_Voice_Model").apply { mkdirs() }
+        (context.getExternalFilesDir("nara_sar") ?: File(context.filesDir, "nara_sar")).apply { mkdirs() }
     }
-
     private val onnxFile: File get() = File(sharedModelDir, "acoustic.onnx")
+    private val lmFile: File get() = File(sharedModelDir, "language.lm")
     private val configFile: File get() = File(sharedModelDir, "sar.json")
 
     @Volatile private var ortEnv: OrtEnvironment? = null
@@ -67,20 +63,12 @@ class NaraSarEngine(private val context: Context) {
     private var audioRecord: AudioRecord? = null
     private var recordingThread: Thread? = null
 
-    fun hasStoragePermission(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Environment.isExternalStorageManager()
-        } else {
-            context.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
-                android.content.pm.PackageManager.PERMISSION_GRANTED
-        }
-    }
+    fun hasStoragePermission(): Boolean = sharedModelDir.exists() || sharedModelDir.mkdirs()
 
     fun isModelCachedOnDevice(): Boolean {
-        return onnxFile.exists() &&
-            onnxFile.length() > MIN_MODEL_BYTES &&
-            configFile.exists() &&
-            configFile.length() > 100L
+        return onnxFile.exists() && onnxFile.length() > MIN_MODEL_BYTES &&
+            lmFile.exists() && lmFile.length() > 80_000_000L &&
+            configFile.exists() && configFile.length() > 100_000L
     }
 
     @Synchronized
@@ -102,16 +90,20 @@ class NaraSarEngine(private val context: Context) {
             try {
                 if (!isModelCachedOnDevice()) {
                     sharedModelDir.mkdirs()
-                    postMain { onProgress("Nara SAR Model (ประมาณ 366 MB) ဒေါင်းလုဒ်ဆွဲနေသည်...") }
+                    postMain { onProgress("Nara SAR acoustic model ဒေါင်းလုဒ်...") }
                     downloadFile(MODEL_URL, onnxFile) { percent ->
-                        postMain { onProgress("Voice Model ဒေါင်းလုဒ်: $percent%") }
+                        postMain { onProgress("Acoustic model: " + percent + "%") }
+                    }
+                    postMain { onProgress("Nara SAR bilingual language model ဒေါင်းလုဒ်...") }
+                    downloadFile("https://huggingface.co/YeeNyunn/nara-sar/resolve/main/language.lm", lmFile) { percent ->
+                        postMain { onProgress("Language model: " + percent + "%") }
                     }
                     downloadFile(CONFIG_URL, configFile) { percent ->
-                        postMain { onProgress("Voice Config ဒေါင်းလုဒ်: $percent%") }
+                        postMain { onProgress("Nara config: " + percent + "%") }
                     }
                 }
-                loadVocabulary()
                 loadOnnxSession()
+                NaraSarFinalDecoder(sharedModelDir).close()
                 postMain { onReady() }
             } catch (error: Exception) {
                 Log.e(TAG, "Unable to prepare Nara SAR", error)
@@ -215,9 +207,9 @@ class NaraSarEngine(private val context: Context) {
         options.setIntraOpNumThreads(2)
         try {
             val session = environment.createSession(onnxFile.absolutePath, options)
-            check(session.inputNames.isNotEmpty()) { "ONNX model input မတွေ့ပါ" }
+            check(session.inputNames.contains("audio")) { "Nara ONNX input 'audio' မတွေ့ပါ" }
             ortEnv = environment
-            inputName = session.inputNames.first()
+            inputName = "audio"
             ortSession = session
         } finally {
             options.close()
@@ -332,71 +324,79 @@ class NaraSarEngine(private val context: Context) {
     }
 
     private fun runInference(audio: FloatArray): String {
-        val session = checkNotNull(ortSession) { "Nara SAR Model မဖွင့်ရသေးပါ" }
-        val environment = checkNotNull(ortEnv) { "ONNX Runtime မစတင်ရသေးပါ" }
-        val name = checkNotNull(inputName) { "ONNX input name မတွေ့ပါ" }
-
-        var mean = 0.0
-        for (value in audio) mean += value
-        mean /= audio.size
-        var variance = 0.0
-        for (value in audio) {
-            val centered = value - mean.toFloat()
-            variance += centered * centered
-        }
-        val standardDeviation = sqrt(variance / audio.size).toFloat().coerceAtLeast(1e-5f)
-        val normalized = FloatArray(audio.size) { index ->
-            ((audio[index] - mean.toFloat()) / standardDeviation).coerceIn(-8f, 8f)
-        }
-
-        val tensor = OnnxTensor.createTensor(
-            environment,
-            FloatBuffer.wrap(normalized),
-            longArrayOf(1L, normalized.size.toLong())
-        )
-        tensor.use {
-            val result = session.run(mapOf(name to tensor))
-            result.use { output ->
-                check(output.size() > 0) { "ONNX model က output မပြန်ပေးပါ" }
-                val logits = extractLogits(output[0].value)
-                return ctcGreedyDecode(logits)
+        val session = checkNotNull(ortSession)
+        val environment = checkNotNull(ortEnv)
+        val name = checkNotNull(inputName)
+        val decoder = NaraSarFinalDecoder(sharedModelDir)
+        try {
+            val parts = ArrayList<String>()
+            for ((start, end) in splitAtQuietPoints(audio)) {
+                val input = normalizeChunk(audio.copyOfRange(start, end))
+                check(input.size <= 168_000) { "Nara audio chunk exceeds model limit" }
+                if (input.any { kotlin.math.abs(it) > 1e-5f }) {
+                    val tensor = OnnxTensor.createTensor(environment, FloatBuffer.wrap(input),
+                        longArrayOf(1L, input.size.toLong()))
+                    tensor.use {
+                        val result = session.run(mapOf(name to tensor))
+                        result.use { output ->
+                            check(output.size() > 0)
+                            val logits = extractLogits(output[0].value)
+                            check(logits.all { it.size == 9865 && it.all(Float::isFinite) }) {
+                                "Nara acoustic output shape/data mismatch"
+                            }
+                            val decoded = decoder.decode(logits).trim()
+                            if (decoded.isNotEmpty()) parts.add(decoded)
+                        }
+                    }
+                }
             }
+            return parts.joinToString(" ").trim()
+        } finally {
+            decoder.close()
         }
+    }
+
+    private fun splitAtQuietPoints(samples: FloatArray): List<Pair<Int, Int>> {
+        val result = ArrayList<Pair<Int, Int>>()
+        var start = 0
+        while (start < samples.size) {
+            var end = minOf(start + 160_000, samples.size)
+            if (end < samples.size) {
+                var quietest = Double.POSITIVE_INFINITY
+                var best = end
+                var at = maxOf(start, end - 32_000)
+                while (at <= end - 3_200) {
+                    var energy = 0.0
+                    for (i in at until at + 3_200) energy += samples[i].toDouble() * samples[i]
+                    if (energy < quietest) { quietest = energy; best = at }
+                    at += 320
+                }
+                end = maxOf(start + 128_000, best + 1_600)
+                if (samples.size - end < 4_000) end = samples.size
+            }
+            result.add(start to end)
+            start = end
+        }
+        return result
+    }
+
+    private fun normalizeChunk(input: FloatArray): FloatArray {
+        var mean = 0.0
+        for (sample in input) mean += sample.toDouble()
+        mean /= input.size
+        var energy = 0.0
+        for (sample in input) {
+            val centered = sample.toDouble() - mean
+            energy += centered * centered
+        }
+        val rms = kotlin.math.sqrt(energy / input.size + 1e-5)
+        return FloatArray(input.size) { ((input[it] - mean) / rms).toFloat() }
     }
 
     private fun extractLogits(value: Any): Array<FloatArray> {
-        val outer = value as? Array<*>
-            ?: throw IllegalStateException("ONNX output ပုံစံ မကိုက်ညီပါ")
-        val timeRows = if (outer.isNotEmpty() && outer[0] is Array<*>) {
-            outer[0] as Array<*>
-        } else {
-            outer
-        }
-        return Array(timeRows.size) { index ->
-            timeRows[index] as? FloatArray
-                ?: throw IllegalStateException("ONNX logits ကို FloatArray အဖြစ် မဖတ်နိုင်ပါ")
-        }
-    }
-
-    private fun ctcGreedyDecode(frames: Array<FloatArray>): String {
-        val output = StringBuilder()
-        var previousId = -1
-        for (frame in frames) {
-            if (frame.isEmpty()) continue
-            var bestId = 0
-            var bestScore = Float.NEGATIVE_INFINITY
-            for (index in frame.indices) {
-                if (frame[index] > bestScore) {
-                    bestScore = frame[index]
-                    bestId = index
-                }
-            }
-            if (bestId != 0 && bestId != previousId) {
-                output.append(idToToken[bestId].orEmpty())
-            }
-            previousId = bestId
-        }
-        return output.toString().trim()
+        val outer = value as? Array<*> ?: error("ONNX output rank mismatch")
+        val rows = if (outer.isNotEmpty() && outer[0] is Array<*>) outer[0] as Array<*> else outer
+        return Array(rows.size) { rows[it] as? FloatArray ?: error("Invalid ONNX logits row") }
     }
 
     private fun postMain(action: () -> Unit) {
@@ -413,7 +413,6 @@ class NaraSarEngine(private val context: Context) {
         }
         ortSession = null
         inputName = null
-        idToToken = emptyMap()
         // OrtEnvironment is process-global; do not close the shared singleton.
     }
 }
