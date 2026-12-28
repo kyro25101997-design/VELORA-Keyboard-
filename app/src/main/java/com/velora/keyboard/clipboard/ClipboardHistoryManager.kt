@@ -1,17 +1,23 @@
 package com.velora.keyboard.clipboard
 
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
 import org.json.JSONArray
-import com.velora.keyboard.otp.OtpExtractor
-import com.velora.keyboard.otp.OtpRepository
 
 class ClipboardHistoryManager(context: Context) {
 
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences("velora_clipboard_prefs", Context.MODE_PRIVATE)
-    private val clipboardManager = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+    private val clipboardManager =
+        appContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
     private val history = mutableListOf<String>()
+
+    var activeBarClip: String? = null
+        private set
+
+    var onNewClipAvailable: ((String) -> Unit)? = null
 
     private val listener = ClipboardManager.OnPrimaryClipChangedListener {
         captureCurrentClip()
@@ -36,27 +42,40 @@ class ClipboardHistoryManager(context: Context) {
             } catch (_: Exception) {
                 ""
             }
-            if (text.isNotEmpty()) addItem(text)
+            if (text.isNotEmpty() && text != activeBarClip) addItem(text)
         }
     }
 
     @Synchronized
     fun addItem(text: String) {
         val clean = text.trim()
-        if (clean.isEmpty()) return
+        if (clean.isEmpty() || clean == activeBarClip) return
 
-        // Keep OTPs ephemeral: offer the code to the OTP repository, but do not
-        // persist OTP-bearing clipboard contents in the ordinary clipboard history.
-        val otp = OtpExtractor.extractOtp(clean)
-        if (otp != null) {
-            OtpRepository.submitCandidateText(clean)
-            return
-        }
-
+        activeBarClip = clean
         history.remove(clean)
         history.add(0, clean)
         while (history.size > 25) history.removeAt(history.lastIndex)
         saveToPrefs()
+        onNewClipAvailable?.invoke(clean)
+    }
+
+    @Synchronized
+    fun consumeActiveBarClip(): String? {
+        val text = activeBarClip ?: return null
+        activeBarClip = null
+        history.remove(text)
+        saveToPrefs()
+
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                clipboardManager?.clearPrimaryClip()
+            } else {
+                clipboardManager?.setPrimaryClip(ClipData.newPlainText("", ""))
+            }
+        } catch (_: Exception) {
+            // The app's active candidate is still consumed if system clipboard access is denied.
+        }
+        return text
     }
 
     @Synchronized
@@ -64,6 +83,7 @@ class ClipboardHistoryManager(context: Context) {
 
     @Synchronized
     fun clearAll() {
+        activeBarClip = null
         history.clear()
         saveToPrefs()
     }
@@ -92,5 +112,6 @@ class ClipboardHistoryManager(context: Context) {
 
     fun release() {
         clipboardManager?.removePrimaryClipChangedListener(listener)
+        onNewClipAvailable = null
     }
 }
