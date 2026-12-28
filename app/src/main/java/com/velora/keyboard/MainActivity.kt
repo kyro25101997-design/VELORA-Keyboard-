@@ -345,6 +345,10 @@ class MainActivity : Activity() {
                 setBadgeStyle(rowVoiceStatus, VoiceDownloadService.latestStatus, iosOrange)
                 btnVoiceSetup.text = "Nara SAR Model ဒေါင်းလုဒ်လုပ်နေသည်…"
             }
+            !hasStorage -> {
+                setBadgeStyle(rowVoiceStatus, "Storage Permission လိုအပ်သည်", iosOrange)
+                btnVoiceSetup.text = "3. Setup Offline Voice (Allow All Files Access)"
+            }
             hasModel && hasMic -> {
                 setBadgeStyle(rowVoiceStatus, "✓ Offline Voice Ready", Color.parseColor("#4ADE80"))
                 btnVoiceSetup.text = "✓ Nara SAR Voice Model အသင့်ရှိနေပါပြီ (Offline Ready)"
@@ -352,10 +356,6 @@ class MainActivity : Activity() {
             hasModel -> {
                 setBadgeStyle(rowVoiceStatus, "Model ရှိပြီး — Mic Permission လိုအပ်သည်", iosOrange)
                 btnVoiceSetup.text = "✓ Model တွေ့ရှိပြီး — Mic Permission ဖွင့်ပါ"
-            }
-            !hasStorage -> {
-                setBadgeStyle(rowVoiceStatus, "Storage Permission လိုအပ်သည်", iosOrange)
-                btnVoiceSetup.text = "3. Setup Offline Voice (Allow All Files Access)"
             }
             else -> {
                 setBadgeStyle(rowVoiceStatus, VoiceDownloadService.latestStatus, Color.LTGRAY)
@@ -382,12 +382,6 @@ class MainActivity : Activity() {
             return
         }
 
-        if (voiceEngine.isModelCachedOnDevice()) {
-            setBadgeStyle(rowVoiceStatus, "✓ Ready", Color.parseColor("#4ADE80"))
-            refreshAllStatuses()
-            return
-        }
-
         // ၂။ Notification Permission (Android 13+)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
@@ -403,6 +397,12 @@ class MainActivity : Activity() {
         // ၃။ Storage Access (All Files Access)
         if (!hasStorageAccess()) {
             requestStorageAccess()
+            return
+        }
+
+        if (voiceEngine.isModelCachedOnDevice()) {
+            setBadgeStyle(rowVoiceStatus, "✓ Ready", Color.parseColor("#4ADE80"))
+            refreshAllStatuses()
             return
         }
 
