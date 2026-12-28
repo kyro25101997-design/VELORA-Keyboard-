@@ -146,7 +146,7 @@ class VoiceDownloadService : Service() {
             }
             connection.connect()
             val response = connection.responseCode
-            if (response == HttpURLConnection.HTTP_REQUESTED_RANGE_NOT_SATISFIABLE) {
+            if (response == 416) {
                 connection.disconnect()
                 part.delete()
                 error("Download range expired; restart the download to resume safely")
