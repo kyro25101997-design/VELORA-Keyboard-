@@ -1,10 +1,8 @@
 package com.velora.keyboard
 
 import android.inputmethodservice.InputMethodService
-import android.os.Build
 import android.view.KeyEvent
 import android.view.View
-import android.view.WindowManager
 import com.velora.keyboard.composition.MyanmarComposer
 import com.velora.keyboard.model.KeySpec
 import com.velora.keyboard.model.KeyboardLayoutSpec
@@ -35,7 +33,7 @@ class VeloraImeService : InputMethodService() {
             onPopupCommitted = { text ->
                 val ic = currentInputConnection
                 if (ic != null) {
-                    if (isMyanmarActive) {
+                    if (isMyanmarActive && !isSymbolsActive) {
                         MyanmarComposer.commitMyanmarText(ic, text)
                     } else {
                         ic.commitText(text, 1)
@@ -43,7 +41,6 @@ class VeloraImeService : InputMethodService() {
                 }
             }
         }
-        enableBlurIfSupported()
         return keyboardView
     }
 
@@ -79,15 +76,6 @@ class VeloraImeService : InputMethodService() {
                         ic.commitText(textToCommit, 1)
                     }
                 }
-            }
-        }
-    }
-
-    private fun enableBlurIfSupported() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            window?.window?.let { win ->
-                win.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                win.attributes.blurBehindRadius = 40
             }
         }
     }
