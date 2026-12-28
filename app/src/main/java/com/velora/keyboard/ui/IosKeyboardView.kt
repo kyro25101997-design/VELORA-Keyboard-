@@ -1,79 +1,333 @@
 package com.velora.keyboard.ui
 
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
-import android.view.Gravity
+import android.os.Handler
+import android.os.Looper
+import android.util.AttributeSet
+import android.view.MotionEvent
 import android.view.View
-import android.widget.Button
-import android.widget.LinearLayout
+import com.velora.keyboard.model.KeySpec
+import com.velora.keyboard.model.KeyboardLayoutSpec
 import com.velora.keyboard.theme.KeyboardTheme
+import kotlin.math.abs
 
-class IosKeyboardView(context: Context) : LinearLayout(context) {
-    var onText: ((String) -> Unit)? = null
-    var onDelete: (() -> Unit)? = null
-    var onEnter: (() -> Unit)? = null
-    var onLanguage: (() -> Unit)? = null
-    var theme: KeyboardTheme = KeyboardTheme.LIQUID_GLASS
+class IosKeyboardView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null
+) : View(context, attrs) {
+
+    var theme: KeyboardTheme = KeyboardTheme.IOS_LIGHT
         set(value) {
             field = value
-            render()
+            invalidate()
         }
 
-    private val keyRows = listOf(
-        listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
-        listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
-        listOf("⇧", "z", "x", "c", "v", "b", "n", "m", "⌫"),
-        listOf("?123", "🌐", "English", "space", ".", "↵")
-    )
+    var layoutSpec: KeyboardLayoutSpec? = null
+        set(value) {
+            field = value
+            pressedKey = null
+            activePopupKey = null
+            isShifted = false
+            requestLayout()
+            invalidate()
+        }
 
-    init {
-        orientation = VERTICAL
-        setPadding(dp(5), dp(8), dp(5), dp(8))
-        render()
+    var isShifted: Boolean = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    var onKeyTriggered: ((KeySpec, Boolean) -> Unit)? = null
+    var onPopupCommitted: ((String) -> Unit)? = null
+
+    private val density = resources.displayMetrics.density
+    private val cornerRadius = 5f * density
+    private val shadowOffset = 1f * density
+    private val hGap = 5f * density
+    private val vGap = 9f * density
+
+    private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * density
+    }
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.DEFAULT
+    }
+    private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.RIGHT
+        textSize = 9f * density
     }
 
-    private fun render() {
-        removeAllViews()
-        setBackgroundColor(theme.background)
-        keyRows.forEachIndexed { rowIndex, labels ->
-            val row = LinearLayout(context).apply {
-                orientation = HORIZONTAL
-                gravity = Gravity.CENTER
-                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(if (rowIndex == 3) 48 else 52)).apply {
-                    bottomMargin = dp(6)
+    private val longPressHandler = Handler(Looper.getMainLooper())
+    private var pressedKey: KeySpec? = null
+    private var activePopupKey: KeySpec? = null
+    private var selectedPopupIndex: Int = 0
+    private val popupRect = RectF()
+    private val popupItemRects = mutableListOf<RectF>()
+    private val faceRect = RectF()
+
+    private val longPressRunnable = Runnable {
+        val key = pressedKey ?: return@Runnable
+        if (key.popup.isNotEmpty()) {
+            activePopupKey = key
+            selectedPopupIndex = 0
+            calculatePopupBounds(key)
+            invalidate()
+        }
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val rowCount = layoutSpec?.rows?.size ?: 4
+        val rowHeight = if (rowCount >= 5) (40f * density).toInt() else (45f * density).toInt()
+        val totalHeight = (rowCount * rowHeight) + ((rowCount + 1) * vGap).toInt()
+        setMeasuredDimension(width, totalHeight)
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        computeBounds(w.toFloat(), h.toFloat())
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        computeBounds((right - left).toFloat(), (bottom - top).toFloat())
+    }
+
+    private fun computeBounds(totalW: Float, totalH: Float) {
+        val rows = layoutSpec?.rows ?: return
+        if (rows.isEmpty() || totalW <= 0f || totalH <= 0f) return
+
+        val rowHeight = (totalH - vGap * (rows.size + 1)) / rows.size
+        var currentY = vGap
+
+        for (row in rows) {
+            val totalWeight = row.sumOf { it.weight.toDouble() }.toFloat()
+            val sideMargin = if (row.size == 9) (totalW * 0.04f) else hGap
+            val availableW = totalW - (sideMargin * 2f) - (hGap * (row.size - 1))
+            var currentX = sideMargin
+
+            for (key in row) {
+                val keyW = (availableW / totalWeight) * key.weight
+                key.rect.set(currentX, currentY, currentX + keyW, currentY + rowHeight)
+                currentX += keyW + hGap
+            }
+            currentY += rowHeight + vGap
+        }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        canvas.drawColor(theme.bgColor)
+
+        val rows = layoutSpec?.rows ?: return
+        shadowPaint.color = theme.keyShadowColor
+        textPaint.color = theme.textColor
+        hintPaint.color = theme.textColor
+        hintPaint.alpha = 130
+        borderPaint.color = theme.keyBorderColor
+
+        for (row in rows) {
+            for (key in row) {
+                val isPressed = key === pressedKey
+                val isActiveShift = key.code == -1 && isShifted
+
+                canvas.drawRoundRect(key.rect, cornerRadius, cornerRadius, shadowPaint)
+
+                keyPaint.color = when {
+                    isPressed && key.isSpecial -> theme.keySpecialPressedColor
+                    isPressed -> theme.keyPressedColor
+                    isActiveShift -> theme.keySpecialPressedColor
+                    key.isSpecial -> theme.keySpecialColor
+                    else -> theme.keyNormalColor
+                }
+
+                faceRect.set(
+                    key.rect.left,
+                    key.rect.top,
+                    key.rect.right,
+                    key.rect.bottom - shadowOffset
+                )
+                canvas.drawRoundRect(faceRect, cornerRadius, cornerRadius, keyPaint)
+
+                if (theme.isGlass) {
+                    canvas.drawRoundRect(faceRect, cornerRadius, cornerRadius, borderPaint)
+                }
+
+                if (key.popup.isNotEmpty() && !key.isSpecial) {
+                    canvas.drawText(
+                        key.popup.first(),
+                        faceRect.right - (3f * density),
+                        faceRect.top + (10f * density),
+                        hintPaint
+                    )
+                }
+
+                val displayLabel = when {
+                    key.isSpecial -> key.label
+                    isShifted && !key.shift.isNullOrEmpty() -> key.shift
+                    isShifted && key.commit != null -> key.commit.uppercase()
+                    else -> key.label
+                }
+
+                textPaint.textSize = if (displayLabel.length > 2) 13f * density else 19f * density
+                val textY = faceRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+                canvas.drawText(displayLabel, faceRect.centerX(), textY, textPaint)
+            }
+        }
+
+        activePopupKey?.let { drawPopupOverlay(canvas, it) }
+    }
+
+    private fun calculatePopupBounds(key: KeySpec) {
+        popupItemRects.clear()
+        val itemW = 38f * density
+        val itemH = 44f * density
+        val padding = 4f * density
+        val count = key.popup.size
+        val totalW = (count * itemW) + (padding * 2f)
+        val totalH = itemH + (padding * 2f)
+
+        var left = key.rect.centerX() - (totalW / 2f)
+        if (left < 4f * density) left = 4f * density
+        if (left + totalW > width - 4f * density) left = width - totalW - (4f * density)
+
+        val bottom = (key.rect.top - (4f * density)).coerceAtLeast(totalH + 2f * density)
+        val top = bottom - totalH
+        popupRect.set(left, top, left + totalW, bottom)
+
+        for (i in 0 until count) {
+            val itemLeft = left + padding + (i * itemW)
+            popupItemRects.add(RectF(itemLeft, top + padding, itemLeft + itemW, bottom - padding))
+        }
+    }
+
+    private fun drawPopupOverlay(canvas: Canvas, key: KeySpec) {
+        val shadowShift = RectF(
+            popupRect.left,
+            popupRect.top + 2f * density,
+            popupRect.right,
+            popupRect.bottom + 2f * density
+        )
+        shadowPaint.color = 0x66000000
+        canvas.drawRoundRect(shadowShift, 8f * density, 8f * density, shadowPaint)
+
+        keyPaint.color = if (theme.isGlass) 0xEE1E293B.toInt() else theme.keyNormalColor
+        canvas.drawRoundRect(popupRect, 8f * density, 8f * density, keyPaint)
+        canvas.drawRoundRect(popupRect, 8f * density, 8f * density, borderPaint)
+
+        for (i in key.popup.indices) {
+            val itemRect = popupItemRects[i]
+            val isSelected = i == selectedPopupIndex
+
+            if (isSelected) {
+                keyPaint.color = 0xFF007AFF.toInt()
+                canvas.drawRoundRect(itemRect, 6f * density, 6f * density, keyPaint)
+                textPaint.color = 0xFFFFFFFF.toInt()
+            } else {
+                textPaint.color = theme.textColor
+            }
+
+            textPaint.textSize = 18f * density
+            val textY = itemRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+            canvas.drawText(key.popup[i], itemRect.centerX(), textY, textPaint)
+        }
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                val hit = findKey(event.x, event.y)
+                pressedKey = hit
+                activePopupKey = null
+                longPressHandler.removeCallbacks(longPressRunnable)
+                if (hit != null && hit.popup.isNotEmpty()) {
+                    longPressHandler.postDelayed(longPressRunnable, 260L)
+                }
+                invalidate()
+            }
+
+            MotionEvent.ACTION_MOVE -> {
+                val popupKey = activePopupKey
+                if (popupKey != null) {
+                    var closestIdx = 0
+                    var minDist = Float.MAX_VALUE
+                    for (i in popupItemRects.indices) {
+                        val dist = abs(event.x - popupItemRects[i].centerX())
+                        if (dist < minDist) {
+                            minDist = dist
+                            closestIdx = i
+                        }
+                    }
+                    if (closestIdx != selectedPopupIndex) {
+                        selectedPopupIndex = closestIdx
+                        invalidate()
+                    }
+                } else {
+                    val hit = findKey(event.x, event.y)
+                    if (hit !== pressedKey) {
+                        longPressHandler.removeCallbacks(longPressRunnable)
+                        pressedKey = hit
+                        if (hit != null && hit.popup.isNotEmpty()) {
+                            longPressHandler.postDelayed(longPressRunnable, 260L)
+                        }
+                        invalidate()
+                    }
                 }
             }
-            labels.forEach { label ->
-                val button = Button(context).apply {
-                    text = label
-                    isAllCaps = false
-                    textSize = if (label == "space" || label == "English") 12f else 18f
-                    typeface = Typeface.DEFAULT
-                    setTextColor(theme.text)
-                    setBackgroundColor(theme.key)
-                    layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, when (label) {
-                        "space", "English" -> 3f
-                        "?123", "🌐", "↵", "⌫", "⇧" -> 1.35f
-                        else -> 1f
-                    }).apply { setMargins(dp(2), 0, dp(2), 0) }
-                    setOnClickListener { dispatch(label) }
+
+            MotionEvent.ACTION_UP -> {
+                longPressHandler.removeCallbacks(longPressRunnable)
+                val popupKey = activePopupKey
+                if (popupKey != null) {
+                    val chosen = popupKey.popup.getOrNull(selectedPopupIndex)
+                    if (chosen != null) {
+                        onPopupCommitted?.invoke(chosen)
+                    }
+                } else {
+                    pressedKey?.let { key ->
+                        when (key.code) {
+                            -100 -> theme = theme.next()
+                            -1 -> isShifted = !isShifted
+                            else -> {
+                                onKeyTriggered?.invoke(key, isShifted)
+                                if (isShifted && !key.isSpecial) {
+                                    isShifted = false
+                                }
+                            }
+                        }
+                    }
                 }
-                row.addView(button)
+                pressedKey = null
+                activePopupKey = null
+                invalidate()
             }
-            addView(row)
+
+            MotionEvent.ACTION_CANCEL -> {
+                longPressHandler.removeCallbacks(longPressRunnable)
+                pressedKey = null
+                activePopupKey = null
+                invalidate()
+            }
         }
+        return true
     }
 
-    private fun dispatch(label: String) {
-        when (label) {
-            "⌫" -> onDelete?.invoke()
-            "↵" -> onEnter?.invoke()
-            "🌐", "English" -> onLanguage?.invoke()
-            "space" -> onText?.invoke(" ")
-            "⇧", "?123" -> Unit
-            else -> onText?.invoke(label)
+    private fun findKey(x: Float, y: Float): KeySpec? {
+        val rows = layoutSpec?.rows ?: return null
+        for (row in rows) {
+            for (key in row) {
+                if (key.rect.contains(x, y)) return key
+            }
         }
+        return null
     }
-
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 }
