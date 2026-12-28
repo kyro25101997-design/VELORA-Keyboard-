@@ -72,7 +72,7 @@ class VeloraImeService : InputMethodService() {
     }
 
     override fun onCreateInputView(): View {
-        val savedTheme = KeyboardPrefs.getTheme(this)
+        val savedTheme = KeyboardPrefs.resolveActiveTheme(this)
         val savedScale = KeyboardPrefs.getHeightScale(this) / 100f
 
         val container = LinearLayout(this).apply {
@@ -85,9 +85,10 @@ class VeloraImeService : InputMethodService() {
             onToolbarAction = { code ->
                 when (code) {
                     -100 -> {
-                        val nextTheme = keyboardView.theme.next()
-                        keyboardView.theme = nextTheme
-                        KeyboardPrefs.setTheme(this@VeloraImeService, nextTheme)
+                        val (label, resolvedTheme) = KeyboardPrefs.cycleNextThemeMode(this@VeloraImeService)
+                        keyboardView.theme = resolvedTheme
+                        candidateBar.showSuggestions(listOf(label), true)
+                        candidateBar.postDelayed({ updateSuggestions() }, 1000L)
                     }
                     -102 -> {
                         handwritingView.isMyanmarMode = isMyanmarActive
@@ -120,6 +121,13 @@ class VeloraImeService : InputMethodService() {
             theme = savedTheme
             heightScale = savedScale
             layoutSpec = activeLayout()
+            onCursorMove = { steps ->
+                val direction = if (steps > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+                repeat(kotlin.math.abs(steps).coerceAtMost(40)) {
+                    currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, direction))
+                    currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, direction))
+                }
+            }
             onThemeChanged = { newTheme ->
                 candidateBar.applyTheme(newTheme)
                 if (::handwritingView.isInitialized) handwritingView.theme = newTheme
@@ -183,7 +191,7 @@ class VeloraImeService : InputMethodService() {
                 updateSuggestions()
             }
             onBackspaceClicked = {
-                currentInputConnection?.deleteSurroundingText(1, 0)
+                currentInputConnection?.let { MyanmarComposer.smartDelete(it) }
                 lastHandwritingCommit = ""
                 updateSuggestions()
             }
@@ -206,7 +214,7 @@ class VeloraImeService : InputMethodService() {
             }
             onSwitchToKeyboard = { switchPanel(ActivePanel.KEYBOARD) }
             onBackspaceClicked = {
-                currentInputConnection?.deleteSurroundingText(1, 0)
+                currentInputConnection?.let { MyanmarComposer.smartDelete(it) }
                 updateSuggestions()
             }
         }
@@ -237,7 +245,7 @@ class VeloraImeService : InputMethodService() {
                 switchPanel(ActivePanel.KEYBOARD)
             }
             onBackspaceClicked = {
-                currentInputConnection?.deleteSurroundingText(1, 0)
+                currentInputConnection?.let { MyanmarComposer.smartDelete(it) }
                 updateSuggestions()
             }
         }
@@ -377,7 +385,7 @@ class VeloraImeService : InputMethodService() {
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         if (::keyboardView.isInitialized && ::candidateBar.isInitialized) {
-            val savedTheme = KeyboardPrefs.getTheme(this)
+            val savedTheme = KeyboardPrefs.resolveActiveTheme(this)
             keyboardView.theme = savedTheme
             handwritingView.theme = savedTheme
             emojiPanelView.applyTheme(savedTheme)
@@ -386,6 +394,19 @@ class VeloraImeService : InputMethodService() {
             candidateBar.applyTheme(savedTheme)
             keyboardView.heightScale = KeyboardPrefs.getHeightScale(this) / 100f
             switchPanel(ActivePanel.KEYBOARD)
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (::keyboardView.isInitialized) {
+            val activeTheme = KeyboardPrefs.resolveActiveTheme(this)
+            keyboardView.theme = activeTheme
+            if (::handwritingView.isInitialized) handwritingView.theme = activeTheme
+            if (::emojiPanelView.isInitialized) emojiPanelView.applyTheme(activeTheme)
+            if (::clipboardPanelView.isInitialized) clipboardPanelView.applyTheme(activeTheme)
+            if (::voicePanelView.isInitialized) voicePanelView.applyTheme(activeTheme)
+            if (::candidateBar.isInitialized) candidateBar.applyTheme(activeTheme)
         }
     }
 
@@ -426,7 +447,7 @@ class VeloraImeService : InputMethodService() {
                 updateSuggestions()
             }
             -5 -> {
-                connection?.deleteSurroundingText(1, 0)
+                connection?.let { MyanmarComposer.smartDelete(it) }
                 lastHandwritingCommit = ""
             }
             10 -> {
