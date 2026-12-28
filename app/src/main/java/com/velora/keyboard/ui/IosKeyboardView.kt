@@ -13,6 +13,7 @@ import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import com.velora.keyboard.feedback.KeyFeedbackManager
+import com.velora.keyboard.diagnostic.ErrorDiagnostic
 import com.velora.keyboard.model.KeySpec
 import com.velora.keyboard.model.KeyboardLayoutSpec
 import com.velora.keyboard.prefs.KeyboardPrefs
@@ -388,7 +389,15 @@ class IosKeyboardView @JvmOverloads constructor(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        when (event.actionMasked) {
+        try {
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                val hit = findKey(event.x, event.y)
+                ErrorDiagnostic.recordEvent(
+                    context,
+                    "TOUCH_DOWN key=${hit?.label ?: "none"} code=${hit?.code ?: 0}"
+                )
+            }
+            when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 val hit = findKey(event.x, event.y)
                 pressedKey = hit
@@ -507,8 +516,19 @@ class IosKeyboardView @JvmOverloads constructor(
                 activePopupKey = null
                 invalidate()
             }
+            }
+            return true
+        } catch (error: Exception) {
+            ErrorDiagnostic.record(
+                context,
+                "TOUCH action=${event.actionMasked} key=${pressedKey?.label ?: "none"}",
+                error
+            )
+            pressedKey = null
+            activePopupKey = null
+            invalidate()
+            return true
         }
-        return true
     }
 
     private fun findKey(x: Float, y: Float): KeySpec? {
