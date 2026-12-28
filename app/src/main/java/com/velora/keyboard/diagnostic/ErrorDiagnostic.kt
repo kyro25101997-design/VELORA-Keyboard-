@@ -8,6 +8,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
 
 /**
  * Persistent on-device diagnostics. Keeps the newest 25 failures.
@@ -21,6 +22,9 @@ object ErrorDiagnostic {
     private const val MAX_ERRORS = 25
     private const val MAX_TRACE_LINES = 200
     private const val MAX_REPORT_CHARS = 64 * 1024
+    private val traceExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "VELORA-Diagnostic-Trace").apply { isDaemon = true }
+    }
 
     @Synchronized
     fun record(context: Context, source: String, error: Throwable) {
@@ -58,14 +62,25 @@ object ErrorDiagnostic {
         }
     }
 
-    @Synchronized
     fun recordEvent(context: Context, source: String) {
+        // Keep disk I/O off the keyboard's UI/touch thread.
         runCatching {
-            val directory = File(context.filesDir, DIRECTORY).apply { mkdirs() }
-            val file = File(directory, TRACE_FILE)
-            val stamp = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date())
-            val oldLines = if (file.exists()) file.readLines().takeLast(MAX_TRACE_LINES - 1) else emptyList()
-            file.writeText((oldLines + "$stamp | \${source.take(180)}").joinToString("\n", postfix = "\n"))
+            traceExecutor.execute {
+                runCatching {
+                    val directory = File(context.filesDir, DIRECTORY).apply { mkdirs() }
+                    val file = File(directory, TRACE_FILE)
+                    val stamp = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date())
+                    val oldLines = if (file.exists()) {
+                        file.readLines().takeLast(MAX_TRACE_LINES - 1)
+                    } else {
+                        emptyList()
+                    }
+                    file.writeText(
+                        (oldLines + "$stamp | ${source.take(180)}")
+                            .joinToString("\n", postfix = "\n")
+                    )
+                }
+            }
         }
     }
 
