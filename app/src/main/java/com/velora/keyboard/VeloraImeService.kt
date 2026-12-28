@@ -288,27 +288,38 @@ class VeloraImeService : InputMethodService() {
             }
         }
 
+        val density = resources.displayMetrics.density
+        val barHeightPx = (46f * density).toInt()
+
         container.addView(
             candidateBar,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                (46f * resources.displayMetrics.density).toInt()
+                barHeightPx
             )
         )
-        container.addView(keyboardView)
-        container.addView(handwritingView)
-        container.addView(emojiPanelView)
-        container.addView(clipboardPanelView)
-        container.addView(voicePanelView)
+
+        val panelParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        container.addView(keyboardView, panelParams)
+        container.addView(handwritingView, panelParams)
+        container.addView(emojiPanelView, panelParams)
+        container.addView(clipboardPanelView, panelParams)
+        container.addView(voicePanelView, panelParams)
         return container
     }
 
     override fun onComputeInsets(outInsets: Insets) {
         super.onComputeInsets(outInsets)
-        if (!isFullscreenMode) {
-            outInsets.contentTopInsets = 0
-            outInsets.visibleTopInsets = 0
-            outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_FRAME
+        if (!isFullscreenMode && ::candidateBar.isInitialized) {
+            // CandidateBar အမြင့်ကို System သိစေရန် သတ်မှတ်ပေးခြင်း
+            val barHeight = candidateBar.height.takeIf { it > 0 }
+                ?: (46f * resources.displayMetrics.density).toInt()
+            outInsets.contentTopInsets = barHeight
+            outInsets.visibleTopInsets = barHeight
+            outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_VISIBLE
         }
     }
 
