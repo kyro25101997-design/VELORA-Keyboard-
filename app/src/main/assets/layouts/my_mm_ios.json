@@ -410,6 +410,12 @@
         "isSpecial": true
       },
       {
+        "label": "🎙️",
+        "code": -105,
+        "weight": 1,
+        "isSpecial": true
+      },
+      {
         "label": "✍️",
         "code": -102,
         "weight": 1,
@@ -425,7 +431,7 @@
         "label": "space",
         "commit": " ",
         "code": 32,
-        "weight": 2.6,
+        "weight": 2.4,
         "isSpecial": false
       },
       {
