@@ -124,6 +124,15 @@ class VoiceDownloadService : Service() {
         label: String
     ) {
         val part = File(destination.parentFile, destination.name + ".part")
+        if (part.exists() && sha256(part).equals(expectedSha256, true)) {
+            if (destination.exists()) destination.delete()
+            if (!part.renameTo(destination)) {
+                part.copyTo(destination, overwrite = true)
+                part.delete()
+            }
+            updateStatus("$label: 100% ✓", false)
+            return
+        }
         var connection: HttpURLConnection? = null
         try {
             val existing = if (part.exists()) part.length() else 0L
@@ -137,6 +146,11 @@ class VoiceDownloadService : Service() {
             }
             connection.connect()
             val response = connection.responseCode
+            if (response == HttpURLConnection.HTTP_REQUESTED_RANGE_NOT_SATISFIABLE) {
+                connection.disconnect()
+                part.delete()
+                error("Download range expired; restart the download to resume safely")
+            }
             check(response == HttpURLConnection.HTTP_OK ||
                 response == HttpURLConnection.HTTP_PARTIAL) {
                 "Model server HTTP $response"
