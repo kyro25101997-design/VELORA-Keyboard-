@@ -256,8 +256,13 @@ class VeloraImeService : InputMethodService() {
             }
         }
 
-        container.addView(candidateBar)
-        keyboardView.elevation = 8f
+        container.addView(
+            candidateBar,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (42f * resources.displayMetrics.density).toInt()
+            )
+        )
         container.addView(keyboardView)
         container.addView(handwritingView)
         container.addView(emojiPanelView)
