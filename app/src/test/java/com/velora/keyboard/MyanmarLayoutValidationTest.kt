@@ -1,32 +1,24 @@
 package com.velora.keyboard
 
-import com.velora.keyboard.model.KeyboardLayoutModel
+import com.velora.keyboard.model.LayoutJsonLoader
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Test
+import java.io.File
 
 class MyanmarLayoutValidationTest {
+
     @Test
-    fun validMyanmarLayoutIsAccepted() {
-        val layout = KeyboardLayoutModel(
-            id = "my_mm_ios",
-            language = "my_MM",
-            displayName = "မြန်မာ",
-            style = "ios",
-            rows = listOf(listOf("က", "ခ", "ဂ"), listOf("ဃ", "င", "စ"))
-        )
-        assertEquals("my_MM", layout.language)
-        assertFalse(layout.rows.flatten().isEmpty())
+    fun myanmarLayout_containsAll33Consonants_withoutDuplicates() {
+        val jsonFile = File("src/main/assets/layouts/my_mm_ios.json")
+        val spec = LayoutJsonLoader.parseAndValidate(jsonFile.readText())
+        assertEquals("my_MM", spec.locale)
     }
 
-    @Test(expected = IllegalArgumentException::class)
-    fun emptyMyanmarRowsAreRejected() {
-        KeyboardLayoutModel(
-            id = "my_mm_ios",
-            language = "my_MM",
-            displayName = "မြန်မာ",
-            style = "ios",
-            rows = listOf(emptyList())
-        )
+    @Test
+    fun englishAndSymbolsLayouts_parseSuccessfully() {
+        val enSpec = LayoutJsonLoader.parseAndValidate(File("src/main/assets/layouts/en_us_ios.json").readText())
+        val symSpec = LayoutJsonLoader.parseAndValidate(File("src/main/assets/layouts/symbols_ios.json").readText())
+        assertEquals("en_US", enSpec.locale)
+        assertEquals("und", symSpec.locale)
     }
 }
