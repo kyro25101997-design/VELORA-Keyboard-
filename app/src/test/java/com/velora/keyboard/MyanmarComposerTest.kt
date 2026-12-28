@@ -1,12 +1,13 @@
 package com.velora.keyboard
 
-import android.view.inputmethod.BaseInputConnection
 import android.view.View
+import android.view.inputmethod.BaseInputConnection
 import com.velora.keyboard.composition.MyanmarComposer
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 
 @RunWith(RobolectricTestRunner::class)
 class MyanmarComposerTest {
@@ -14,7 +15,8 @@ class MyanmarComposerTest {
     @Test
     fun composer_reordersEVowelAfterConsonant() {
         val buffer = StringBuilder()
-        val fakeIc = object : BaseInputConnection(View(null), false) {
+        val context = RuntimeEnvironment.getApplication()
+        val fakeIc = object : BaseInputConnection(View(context), false) {
             override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence {
                 return buffer.takeLast(n)
             }
