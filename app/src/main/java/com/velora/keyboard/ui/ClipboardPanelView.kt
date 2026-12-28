@@ -6,7 +6,7 @@ import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.util.AttributeSet
 import android.view.Gravity
-import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -25,6 +25,8 @@ class ClipboardPanelView @JvmOverloads constructor(
     private val density = resources.displayMetrics.density
     private val listContainer: LinearLayout
     private val headerTitle: TextView
+    private val btnClear: TextView
+    private val btnBackIcon: ImageView
     private var currentTheme: KeyboardTheme = KeyboardTheme.IOS_LIGHT
 
     init {
@@ -34,28 +36,33 @@ class ClipboardPanelView @JvmOverloads constructor(
         val header = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (40f * density).toInt())
-            setPadding((12f * density).toInt(), 0, (8f * density).toInt(), 0)
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (44f * density).toInt())
+            setPadding((12f * density).toInt(), (4f * density).toInt(), (8f * density).toInt(), (4f * density).toInt())
         }
 
         headerTitle = TextView(context).apply {
-            text = "Clipboard History"
+            text = "Clipboard"
             textSize = 14f
             layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         }
 
-        val btnClear = Button(context).apply {
+        btnClear = TextView(context).apply {
             text = "Clear All"
-            textSize = 12f
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setPadding((12f * density).toInt(), 0, (12f * density).toInt(), 0)
+            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT).apply {
+                marginEnd = (6f * density).toInt()
+            }
             setOnClickListener {
                 KeyFeedbackManager.performFeedback(this, -5)
                 onClearAllClicked?.invoke()
             }
         }
 
-        val btnBack = Button(context).apply {
-            text = "⌨️ Back"
-            textSize = 12f
+        btnBackIcon = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.CENTER
+            layoutParams = LayoutParams((46f * density).toInt(), LayoutParams.MATCH_PARENT)
             setOnClickListener {
                 KeyFeedbackManager.performFeedback(this, 32)
                 onSwitchToKeyboard?.invoke()
@@ -64,19 +71,15 @@ class ClipboardPanelView @JvmOverloads constructor(
 
         header.addView(headerTitle)
         header.addView(btnClear)
-        header.addView(btnBack)
+        header.addView(btnBackIcon)
 
         val scrollView = ScrollView(context).apply {
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
-            isVerticalScrollBarEnabled = false
         }
 
         listContainer = LinearLayout(context).apply {
             orientation = VERTICAL
-            setPadding(
-                (10f * density).toInt(), (4f * density).toInt(),
-                (10f * density).toInt(), (8f * density).toInt()
-            )
+            setPadding((10f * density).toInt(), (4f * density).toInt(), (10f * density).toInt(), (8f * density).toInt())
         }
         scrollView.addView(listContainer)
 
@@ -114,10 +117,7 @@ class ClipboardPanelView @JvmOverloads constructor(
                 maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END
                 background = cardBg
-                setPadding(
-                    (14f * density).toInt(), (10f * density).toInt(),
-                    (14f * density).toInt(), (10f * density).toInt()
-                )
+                setPadding((14f * density).toInt(), (10f * density).toInt(), (14f * density).toInt(), (10f * density).toInt())
                 layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
                     bottomMargin = (6f * density).toInt()
                 }
@@ -139,5 +139,14 @@ class ClipboardPanelView @JvmOverloads constructor(
         }
         setBackgroundColor(bg)
         headerTitle.setTextColor(theme.textColor)
+        btnClear.setTextColor(theme.textColor)
+
+        val keyBg = GradientDrawable().apply {
+            setColor(theme.keySpecialColor)
+            cornerRadius = 5f * density
+        }
+        btnClear.background = keyBg
+        btnBackIcon.background = keyBg.constantState?.newDrawable()?.mutate()
+        btnBackIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -106, theme.textColor))
     }
 }
