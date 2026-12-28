@@ -27,24 +27,24 @@ enum class KeyboardTheme(
     ),
     IOS_DARK(
         id = "ios_dark",
-        bgColor = Color.parseColor("#1B1B1B"),
-        keyNormalColor = Color.parseColor("#4A4A4C"),
-        keyPressedColor = Color.parseColor("#6E6E70"),
-        keySpecialColor = Color.parseColor("#2C2C2E"),
-        keySpecialPressedColor = Color.parseColor("#4A4A4C"),
-        keyShadowColor = Color.parseColor("#121212"),
-        keyBorderColor = Color.TRANSPARENT,
-        textColor = Color.parseColor("#FFFFFF")
+        bgColor = Color.parseColor("#111622"),           // Deep Slate Dark Navy Background
+        keyNormalColor = Color.parseColor("#1E2534"),    // Elevated Dark Keycap
+        keyPressedColor = Color.parseColor("#334155"),   // Subtle Slate Highlight on Tap
+        keySpecialColor = Color.parseColor("#171D2B"),   // Muted Dark Special Key
+        keySpecialPressedColor = Color.parseColor("#2A3447"),
+        keyShadowColor = Color.TRANSPARENT,              // Clean Flat Look
+        keyBorderColor = Color.parseColor("#384358"),    // Crisp 1dp Slate Keycap Outline
+        textColor = Color.parseColor("#F1F5F9")          // Soft Crisp White Text
     ),
     LIQUID_GLASS(
         id = "liquid_glass",
-        bgColor = Color.parseColor("#D4141C2B"),
-        keyNormalColor = Color.parseColor("#38FFFFFF"),
-        keyPressedColor = Color.parseColor("#66FFFFFF"),
-        keySpecialColor = Color.parseColor("#2494A3B8"),
-        keySpecialPressedColor = Color.parseColor("#5294A3B8"),
-        keyShadowColor = Color.parseColor("#33000000"),
-        keyBorderColor = Color.parseColor("#66FFFFFF"),
+        bgColor = Color.parseColor("#B8141A24"),           // Translucent Smoked Glass Base
+        keyNormalColor = Color.parseColor("#2EFFFFFF"),    // Frosted Glass Keycap
+        keyPressedColor = Color.parseColor("#59FFFFFF"),   // Bright Glass Highlight on Tap
+        keySpecialColor = Color.parseColor("#1F94A3B8"),   // Smoked Glass Special Key
+        keySpecialPressedColor = Color.parseColor("#4794A3B8"),
+        keyShadowColor = Color.TRANSPARENT,
+        keyBorderColor = Color.parseColor("#8CFFFFFF"),    // Bright Specular Glass Rim
         textColor = Color.parseColor("#FFFFFF"),
         isGlass = true
     );
