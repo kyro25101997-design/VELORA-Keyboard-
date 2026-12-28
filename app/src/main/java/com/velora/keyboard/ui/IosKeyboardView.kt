@@ -108,6 +108,7 @@ class IosKeyboardView @JvmOverloads constructor(
         invalidate()
     }
     private var selectedPopupIndex: Int = 0
+    private val previewRect = RectF()
     private val popupRect = RectF()
     private val popupItemRects = mutableListOf<RectF>()
     private val faceRect = RectF()
