@@ -103,6 +103,10 @@ class CandidateBarView @JvmOverloads constructor(
 
     fun applyTheme(theme: KeyboardTheme) {
         currentTheme = theme
+        // A theme switch must never leave this bar faded or hidden.
+        visibility = View.VISIBLE
+        alpha = 1f
+        isEnabled = true
         backgroundPaint.color = theme.bgColor
         dividerPaint.color = when (theme) {
             KeyboardTheme.IOS_LIGHT -> Color.parseColor("#C5CBD6")
@@ -110,13 +114,25 @@ class CandidateBarView @JvmOverloads constructor(
             KeyboardTheme.LIQUID_GLASS -> 0x59FFFFFF
         }
         textPaint.color = theme.textColor
+        textPaint.alpha = 255
         iconPaint.color = theme.textColor
+        iconPaint.alpha = 255
         buttonBorderPaint.color = theme.keyBorderColor
+        buttonBorderPaint.alpha = 255
+        requestLayout()
         invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        // Reset render state on every frame so a previous icon/theme draw cannot
+        // leak a transparent alpha into the next toolbar or suggestion frame.
+        textPaint.color = currentTheme.textColor
+        textPaint.alpha = 255
+        iconPaint.color = currentTheme.textColor
+        iconPaint.alpha = 255
+        buttonBorderPaint.color = currentTheme.keyBorderColor
+        buttonBorderPaint.alpha = 255
         canvas.drawColor(currentTheme.bgColor)
         if (width <= 0 || height <= 0) {
             reportUiIssue("invalidBounds=${width}x$height")
@@ -272,6 +288,9 @@ class CandidateBarView @JvmOverloads constructor(
     private fun drawCenteredText(canvas: Canvas, value: String, bounds: RectF) {
         val available = (bounds.width() - 12f * density).coerceAtLeast(1f)
         val baseSize = 15f * density
+        textPaint.color = currentTheme.textColor
+        textPaint.alpha = 255
+        textPaint.style = Paint.Style.FILL
         textPaint.textSize = baseSize
         val measured = textPaint.measureText(value)
         if (measured > available) {
