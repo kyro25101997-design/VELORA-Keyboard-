@@ -2,9 +2,12 @@ package com.velora.keyboard
 
 import android.Manifest
 import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.IntentFilter
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -29,6 +32,7 @@ import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import com.velora.keyboard.diagnostic.ErrorDiagnostic
 import com.velora.keyboard.otp.VeloraNotificationListener
 import com.velora.keyboard.prefs.KeyboardPrefs
 import com.velora.keyboard.voice.NaraSarEngine
@@ -275,8 +279,45 @@ class MainActivity : Activity() {
         layout.addView(keyHintsRow)
         layout.addView(testInput)
 
+        val diagnosticButton = Button(this).apply {
+            text = "Error Diagnostic — Log ကြည့် / Copy / Share"
+            setOnClickListener { showErrorDiagnostic() }
+        }
+        layout.addView(createDivider())
+        layout.addView(diagnosticButton)
+
         scrollView.addView(layout)
         setContentView(scrollView)
+    }
+
+    private fun showErrorDiagnostic() {
+        val report = ErrorDiagnostic.readLatest(this)
+        val reportView = TextView(this).apply {
+            text = report
+            textSize = 12f
+            setTextColor(Color.parseColor("#E2E8F0"))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setTextIsSelectable(true)
+        }
+        val scroll = ScrollView(this).apply { addView(reportView) }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("VELORA Error Diagnostic")
+            .setView(scroll)
+            .setNeutralButton("Copy") { _, _ ->
+                val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("VELORA Error Report", report))
+            }
+            .setNegativeButton("Close", null)
+            .setPositiveButton("Share") { _, _ ->
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "VELORA Keyboard Error Report")
+                    putExtra(Intent.EXTRA_TEXT, report)
+                }
+                startActivity(Intent.createChooser(shareIntent, "Error Report ပို့ရန်"))
+            }
+            .create()
+        dialog.show()
     }
 
     override fun onResume() {
