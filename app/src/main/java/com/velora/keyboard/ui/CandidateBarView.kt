@@ -34,7 +34,7 @@ class CandidateBarView @JvmOverloads constructor(
     private var currentTheme = KeyboardTheme.IOS_LIGHT
 
     init {
-        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (42f * density).toInt())
+        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (46f * density).toInt())
 
         // ၁။ Toolbar Row (Vector Icon ၄ ခုကို တန်းစီထားသော ပုံစံ)
         toolbarRow = LinearLayout(context).apply {
@@ -147,7 +147,7 @@ class CandidateBarView @JvmOverloads constructor(
             KeyboardTheme.LIQUID_GLASS -> Color.parseColor("#59FFFFFF")
         }
 
-        btnShowToolbar.background = createKeycapDrawable(theme, 8f * density)
+        btnShowToolbar.background = null
         btnShowToolbar.setImageDrawable(
             KeyIconRenderer.createIconDrawable(context, -107, theme.textColor, 18f)
         )
@@ -159,7 +159,7 @@ class CandidateBarView @JvmOverloads constructor(
             div.setBackgroundColor(dividerColor)
         }
         for ((code, imgView) in toolbarIcons) {
-            imgView.background = createKeycapDrawable(theme, 8f * density)
+            imgView.background = null
             imgView.setImageDrawable(
                 KeyIconRenderer.createIconDrawable(context, code, theme.textColor, 20f)
             )
