@@ -164,10 +164,12 @@ class MainActivity : Activity() {
     }
 
     private fun hasStorageAccess(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Environment.isExternalStorageManager()
-        } else {
-            checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+        return when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->
+                Environment.isExternalStorageManager()
+            Build.VERSION.SDK_INT == Build.VERSION_CODES.Q ->
+                true // Android 10 uses scoped app storage for compatibility.
+            else -> checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
                 PackageManager.PERMISSION_GRANTED
         }
     }
@@ -198,8 +200,8 @@ class MainActivity : Activity() {
         val hasModel = voiceEngine.isModelCachedOnDevice()
         val hasStorage = hasStorageAccess()
         btnVoiceSetup.text = when {
-            hasModel && hasMic -> "✓ Nara SAR Voice Model အသင့်ရှိနေပါပြီ (Offline Ready)"
             !hasStorage -> "3. Setup Offline Voice (Allow All Files Access)"
+            hasModel && hasMic -> "✓ Nara SAR Voice Model အသင့်ရှိနေပါပြီ (Offline Ready)"
             hasModel -> "✓ Model တွေ့ရှိပြီး — Mic Permission ဖွင့်ပါ"
             !hasMic -> "3. Setup Offline Voice (Mic Permission)"
             else -> "3. Setup Offline Voice (Download Model)"
