@@ -9,13 +9,13 @@ object OtpExtractor {
     )
 
     private val prefixedOtpRegex = Regex(
-        """\\b(?:G|FB|IG|TG|VB|WA|OTP)[-:\\s]+([0-9]{4,8})\\b""",
+        """\b(?:G|FB|IG|TG|VB|WA|OTP)[-:\s]+([0-9]{4,8})\b""",
         RegexOption.IGNORE_CASE
     )
     private val hyphenOtpRegex =
-        Regex("""(?<![0-9.+/])([0-9]{3,4}-[0-9]{3,4})(?![0-9.+/])""")
+        Regex("""(?<![0-9.+/\-])([0-9]{4,8})(?![0-9.+/\-])""")
     private val strictNumericOtpRegex =
-        Regex("""(?<![0-9.+/\\-])([0-9]{4,8})(?![0-9.+/\\-])""")
+        Regex("""(?<![0-9.+/\-])([0-9]{4,8})(?![0-9.+/\-])""")
 
     private const val MYANMAR_DIGITS = "၀၁၂၃၄၅၆၇၈၉"
     private const val WESTERN_DIGITS = "0123456789"
