@@ -139,6 +139,10 @@ class VeloraImeService : InputMethodService() {
             heightScale = savedScale
             showKeyHints = KeyboardPrefs.isShowHintsEnabled(this@VeloraImeService)
             layoutSpec = activeLayout()
+            ErrorDiagnostic.recordEvent(
+                this@VeloraImeService,
+                "INITIAL_LAYOUT myanmar=$isMyanmarActive symbols=$isSymbolsActive"
+            )
             onBackspaceRepeat = {
                 runDiagnostic("KEY_BACKSPACE_REPEAT") {
                     currentInputConnection?.let { MyanmarComposer.smartDelete(it) }
