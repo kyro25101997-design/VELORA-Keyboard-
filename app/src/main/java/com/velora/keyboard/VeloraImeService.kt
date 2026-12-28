@@ -135,6 +135,7 @@ class VeloraImeService : InputMethodService() {
         keyboardView = IosKeyboardView(this).apply {
             theme = savedTheme
             heightScale = savedScale
+            showKeyHints = KeyboardPrefs.isShowHintsEnabled(this@VeloraImeService)
             layoutSpec = activeLayout()
             onBackspaceRepeat = {
                 currentInputConnection?.let { MyanmarComposer.smartDelete(it) }
@@ -273,7 +274,7 @@ class VeloraImeService : InputMethodService() {
             candidateBar,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                (42f * resources.displayMetrics.density).toInt()
+                (46f * resources.displayMetrics.density).toInt()
             )
         )
         container.addView(keyboardView)
@@ -418,6 +419,7 @@ class VeloraImeService : InputMethodService() {
             voicePanelView.applyTheme(savedTheme)
             candidateBar.applyTheme(savedTheme)
             keyboardView.heightScale = KeyboardPrefs.getHeightScale(this) / 100f
+            keyboardView.showKeyHints = KeyboardPrefs.isShowHintsEnabled(this)
             clipboardManager.captureCurrentClip()
             switchPanel(ActivePanel.KEYBOARD)
         }
