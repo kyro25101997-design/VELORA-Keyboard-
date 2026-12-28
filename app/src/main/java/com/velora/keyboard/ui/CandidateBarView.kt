@@ -11,6 +11,7 @@ import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import com.velora.keyboard.feedback.KeyFeedbackManager
+import com.velora.keyboard.diagnostic.ErrorDiagnostic
 import com.velora.keyboard.theme.KeyboardTheme
 import kotlin.math.min
 
@@ -54,6 +55,7 @@ class CandidateBarView @JvmOverloads constructor(
     private var isToolbarVisible = true
     private var isToolbarForced = false
     private var currentWords: List<String> = emptyList()
+    private var lastReportedMode = ""
     private var pressedTarget = -1
     private var pressedIsToolbar = false
 
@@ -78,6 +80,7 @@ class CandidateBarView @JvmOverloads constructor(
     fun showToolbar() {
         isToolbarForced = true
         isToolbarVisible = true
+        ErrorDiagnostic.recordEvent(context, "CANDIDATE_MODE toolbar")
         invalidate()
     }
 
@@ -93,6 +96,8 @@ class CandidateBarView @JvmOverloads constructor(
         if (forceSuggestions) isToolbarForced = false
 
         isToolbarVisible = !hasActiveTyping || isToolbarForced
+        val mode = if (isToolbarVisible) "TOOLBAR" else "SUGGESTIONS"
+        ErrorDiagnostic.recordEvent(context, "CANDIDATE_MODE mode=$mode typing=$hasActiveTyping forced=$isToolbarForced slots=${currentWords.count { it.isNotBlank() }}")
         invalidate()
     }
 
@@ -119,6 +124,24 @@ class CandidateBarView @JvmOverloads constructor(
             drawToolbar(canvas)
         } else {
             drawSuggestions(canvas)
+        }
+        validateRenderedUi()
+    }
+
+    private fun validateRenderedUi() {
+        val mode = if (isToolbarVisible) "TOOLBAR" else "SUGGESTIONS"
+        val issues = mutableListOf<String>()
+        if (visibility != View.VISIBLE) issues += "viewVisibility=$visibility"
+        if (width <= 0 || height <= 0) issues += "invalidBounds=${width}x$height"
+        if (isToolbarVisible && toolbarBounds.size != toolbarCodes.size) issues += "toolbarBounds=${toolbarBounds.size}/${toolbarCodes.size}"
+        if (!isToolbarVisible && (suggestionBounds.size != 3 || backButtonBounds.isEmpty)) issues += "suggestionBounds=${suggestionBounds.size}/3 backButtonEmpty=${backButtonBounds.isEmpty}"
+        if (toolbarBounds.any { it.left < 0f || it.right > width || it.top < 0f || it.bottom > height }) issues += "toolbarHitBoundsOutsideView"
+        if (suggestionBounds.any { it.left < 0f || it.right > width || it.top < 0f || it.bottom > height }) issues += "suggestionHitBoundsOutsideView"
+        val signature = "$mode|${width}x$height|${issues.joinToString(";")}"
+        if (signature != lastReportedMode) {
+            lastReportedMode = signature
+            if (issues.isEmpty()) ErrorDiagnostic.recordUiHealthy(context, "CandidateBar", "mode=$mode size=${width}x$height")
+            else ErrorDiagnostic.recordUiHealth(context, "CandidateBar", "mode=$mode size=${width}x$height ${issues.joinToString(";")}")
         }
     }
 
