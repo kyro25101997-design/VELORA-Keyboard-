@@ -135,12 +135,20 @@ class IosKeyboardView @JvmOverloads constructor(
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val width = MeasureSpec.getSize(widthMeasureSpec)
-        val rowCount = layoutSpec?.rows?.size ?: 4
-        val baseRowHeight = if (rowCount >= 5) 44f else 50f
-        val scaledRowHeight = (baseRowHeight * heightScale * density).toInt()
-        val totalHeight = (rowCount * scaledRowHeight) + ((rowCount + 1) * vGap).toInt() + (8f * density).toInt()
-        setMeasuredDimension(width, totalHeight)
+        try {
+            val width = MeasureSpec.getSize(widthMeasureSpec)
+            val rowCount = layoutSpec?.rows?.size ?: 4
+            val baseRowHeight = if (rowCount >= 5) 44f else 50f
+            val scaledRowHeight = (baseRowHeight * heightScale * density).toInt()
+            val totalHeight = (rowCount * scaledRowHeight) + ((rowCount + 1) * vGap).toInt() + (8f * density).toInt()
+            setMeasuredDimension(width, totalHeight)
+        } catch (error: Exception) {
+            ErrorDiagnostic.record(context, "LAYOUT_ON_MEASURE rows=${layoutSpec?.rows?.size ?: -1}", error)
+            setMeasuredDimension(
+                MeasureSpec.getSize(widthMeasureSpec),
+                (50f * density).toInt()
+            )
+        }
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
