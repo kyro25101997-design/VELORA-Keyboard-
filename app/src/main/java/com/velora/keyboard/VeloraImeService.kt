@@ -3,6 +3,7 @@ package com.velora.keyboard
 import android.Manifest
 import android.content.pm.PackageManager
 import android.inputmethodservice.InputMethodService
+import android.inputmethodservice.InputMethodService.Insets
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -283,6 +284,15 @@ class VeloraImeService : InputMethodService() {
         container.addView(clipboardPanelView)
         container.addView(voicePanelView)
         return container
+    }
+
+    override fun onComputeInsets(outInsets: Insets) {
+        super.onComputeInsets(outInsets)
+        if (!isFullscreenMode) {
+            outInsets.contentTopInsets = 0
+            outInsets.visibleTopInsets = 0
+            outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_FRAME
+        }
     }
 
     private fun handleVoiceMicToggle() {
