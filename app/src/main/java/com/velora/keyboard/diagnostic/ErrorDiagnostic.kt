@@ -62,6 +62,18 @@ object ErrorDiagnostic {
         }
     }
 
+    private val reportedHealthIssues = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    fun recordUiHealth(context: Context, source: String, details: String) {
+        val signature = "$source|$details"
+        if (!reportedHealthIssues.add(signature)) return
+        recordEvent(context, "UI_HEALTH_FAIL $source $details")
+        record(context, "UI_HEALTH/$source", IllegalStateException(details.take(2000)))
+    }
+
+    fun recordUiHealthy(context: Context, source: String, details: String) {
+        recordEvent(context, "UI_HEALTH_OK $source $details")
+    }
     fun recordEvent(context: Context, source: String) {
         // Keep disk I/O off the keyboard's UI/touch thread.
         runCatching {
@@ -143,6 +155,7 @@ object ErrorDiagnostic {
         File(directory, LATEST_FILE).delete()
         File(directory, "$HISTORY_FILE.tmp").delete()
         File(directory, TRACE_FILE).delete()
+        reportedHealthIssues.clear()
     }
 
     private fun formatEntry(item: JSONObject): String {
