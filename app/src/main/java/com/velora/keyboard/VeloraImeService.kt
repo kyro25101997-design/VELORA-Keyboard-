@@ -1,38 +1,83 @@
 package com.velora.keyboard
 
 import android.inputmethodservice.InputMethodService
+import android.os.Build
+import android.view.KeyEvent
 import android.view.View
-import android.view.inputmethod.InputConnection
+import android.view.WindowManager
+import com.velora.keyboard.model.KeySpec
+import com.velora.keyboard.model.KeyboardLayoutSpec
+import com.velora.keyboard.model.LayoutJsonLoader
 import com.velora.keyboard.ui.IosKeyboardView
 
 class VeloraImeService : InputMethodService() {
-    private var keyboardView: IosKeyboardView? = null
+
+    private lateinit var keyboardView: IosKeyboardView
+    private lateinit var myanmarLayout: KeyboardLayoutSpec
+    private lateinit var englishLayout: KeyboardLayoutSpec
+    private lateinit var symbolsLayout: KeyboardLayoutSpec
+
+    private var isMyanmarActive = true
+    private var isSymbolsActive = false
+
+    override fun onCreate() {
+        super.onCreate()
+        myanmarLayout = LayoutJsonLoader.loadFromAssets(this, "layouts/my_mm_ios.json")
+        englishLayout = LayoutJsonLoader.loadFromAssets(this, "layouts/en_us_ios.json")
+        symbolsLayout = LayoutJsonLoader.loadFromAssets(this, "layouts/symbols_ios.json")
+    }
 
     override fun onCreateInputView(): View {
-        val view = IosKeyboardView(this)
-        keyboardView = view
-        view.onText = { commit(it) }
-        view.onDelete = {
-            currentInputConnection?.deleteSurroundingText(1, 0)
+        keyboardView = IosKeyboardView(this).apply {
+            layoutSpec = activeLayout()
+            onKeyTriggered = { key, shifted -> handleKey(key, shifted) }
+            onPopupCommitted = { text -> currentInputConnection?.commitText(text, 1) }
         }
-        view.onEnter = {
-            currentInputConnection?.sendKeyEvent(
-                android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ENTER)
-            )
-            currentInputConnection?.sendKeyEvent(
-                android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_ENTER)
-            )
-        }
-        view.onLanguage = { switchToNextInputMethod(false) }
-        return view
+        enableBlurIfSupported()
+        return keyboardView
     }
 
-    private fun commit(text: String) {
-        currentInputConnection?.commitText(text, 1)
+    private fun activeLayout(): KeyboardLayoutSpec {
+        if (isSymbolsActive) return symbolsLayout
+        return if (isMyanmarActive) myanmarLayout else englishLayout
     }
 
-    override fun onFinishInputView(finishingInput: Boolean) {
-        super.onFinishInputView(finishingInput)
-        keyboardView = null
+    private fun handleKey(key: KeySpec, shifted: Boolean) {
+        val ic = currentInputConnection ?: return
+        when (key.code) {
+            -2 -> {
+                isSymbolsActive = !isSymbolsActive
+                keyboardView.layoutSpec = activeLayout()
+            }
+            -101 -> {
+                isSymbolsActive = false
+                isMyanmarActive = !isMyanmarActive
+                keyboardView.layoutSpec = activeLayout()
+            }
+            -5 -> ic.deleteSurroundingText(1, 0)
+            10 -> {
+                ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+                ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+            }
+            else -> {
+                val textToCommit = when {
+                    shifted && !key.shift.isNullOrEmpty() -> key.shift
+                    shifted && key.commit != null -> key.commit.uppercase()
+                    else -> key.commit
+                }
+                if (textToCommit != null) {
+                    ic.commitText(textToCommit, 1)
+                }
+            }
+        }
+    }
+
+    private fun enableBlurIfSupported() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            window?.window?.let { win ->
+                win.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                win.attributes.blurBehindRadius = 40
+            }
+        }
     }
 }
