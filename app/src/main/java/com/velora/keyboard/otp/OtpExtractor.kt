@@ -13,7 +13,7 @@ object OtpExtractor {
         RegexOption.IGNORE_CASE
     )
     private val hyphenOtpRegex =
-        Regex("""(?<![0-9.+/\-])([0-9]{4,8})(?![0-9.+/\-])""")
+        Regex("""(?<![0-9.+/])([0-9]{3,4}-[0-9]{3,4})(?![0-9.+/])""")
     private val strictNumericOtpRegex =
         Regex("""(?<![0-9.+/\-])([0-9]{4,8})(?![0-9.+/\-])""")
 
