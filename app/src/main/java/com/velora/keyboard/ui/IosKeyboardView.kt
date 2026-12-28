@@ -2,6 +2,8 @@ package com.velora.keyboard.ui
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Shader
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -64,6 +66,8 @@ class IosKeyboardView @JvmOverloads constructor(
     private val shadowOffset = 1f * density
     private val hGap = 3.5f * density
     private val vGap = 7f * density
+
+    private var cachedGlassShader: LinearGradient? = null
 
     private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -134,6 +138,12 @@ class IosKeyboardView @JvmOverloads constructor(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        cachedGlassShader = LinearGradient(
+            0f, 0f, 0f, h.toFloat(),
+            intArrayOf(0xD91A2436.toInt(), 0xE60F172A.toInt()),
+            null,
+            Shader.TileMode.CLAMP
+        )
         computeBounds(w.toFloat(), h.toFloat())
     }
 
@@ -176,13 +186,7 @@ class IosKeyboardView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (theme.isGlass) {
-            val glassShader = android.graphics.LinearGradient(
-                0f, 0f, 0f, height.toFloat(),
-                intArrayOf(0xE61E293B.toInt(), 0xF20F172A.toInt()),
-                null,
-                android.graphics.Shader.TileMode.CLAMP
-            )
-            keyPaint.shader = glassShader
+            keyPaint.shader = cachedGlassShader
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), keyPaint)
             keyPaint.shader = null
         } else {
