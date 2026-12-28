@@ -3,6 +3,8 @@ package com.velora.keyboard.clipboard
 import android.content.ClipboardManager
 import android.content.Context
 import org.json.JSONArray
+import com.velora.keyboard.otp.OtpExtractor
+import com.velora.keyboard.otp.OtpRepository
 
 class ClipboardHistoryManager(context: Context) {
 
@@ -42,6 +44,15 @@ class ClipboardHistoryManager(context: Context) {
     fun addItem(text: String) {
         val clean = text.trim()
         if (clean.isEmpty()) return
+
+        // Keep OTPs ephemeral: offer the code to the OTP repository, but do not
+        // persist OTP-bearing clipboard contents in the ordinary clipboard history.
+        val otp = OtpExtractor.extractOtp(clean)
+        if (otp != null) {
+            OtpRepository.submitCandidateText(clean)
+            return
+        }
+
         history.remove(clean)
         history.add(0, clean)
         while (history.size > 25) history.removeAt(history.lastIndex)

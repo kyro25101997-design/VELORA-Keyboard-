@@ -16,7 +16,6 @@
         android:label="VELORA Keyboard"
         android:supportsRtl="true">
 
-        <!-- App Icon ပေါ်စေရန်နှင့် Setup လုပ်ရန် Main Activity -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -27,7 +26,6 @@
             </intent-filter>
         </activity>
 
-        <!-- VELORA IME Service -->
         <service
             android:name=".VeloraImeService"
             android:exported="true"
@@ -39,6 +37,17 @@
             <meta-data
                 android:name="android.view.im"
                 android:resource="@xml/method" />
+        </service>
+
+        <!-- User-enabled notification access; OTPs remain in-memory on device. -->
+        <service
+            android:name=".otp.VeloraNotificationListener"
+            android:exported="true"
+            android:label="VELORA OTP Auto-Catcher"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
         </service>
     </application>
 </manifest>

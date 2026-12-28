@@ -2,6 +2,7 @@ package com.velora.keyboard
 
 import android.Manifest
 import android.app.Activity
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -20,6 +21,7 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
+import com.velora.keyboard.otp.VeloraNotificationListener
 import com.velora.keyboard.prefs.KeyboardPrefs
 import com.velora.keyboard.voice.NaraSarEngine
 
@@ -27,6 +29,7 @@ class MainActivity : Activity() {
 
     private lateinit var voiceEngine: NaraSarEngine
     private lateinit var btnVoiceSetup: Button
+    private lateinit var btnOtpAccess: Button
     private var pendingVoiceSetupAfterStorage = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -66,6 +69,17 @@ class MainActivity : Activity() {
                 manager.showInputMethodPicker()
             }
         }
+
+        btnOtpAccess = Button(this).apply {
+            setOnClickListener {
+                try {
+                    startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                } catch (_: Exception) {
+                    text = "Notification Access Settings မဖွင့်နိုင်ပါ"
+                }
+            }
+        }
+        refreshOtpAccessButtonStatus()
 
         btnVoiceSetup = Button(this).apply {
             setOnClickListener { handleVoiceSetupClick() }
@@ -141,6 +155,7 @@ class MainActivity : Activity() {
         layout.addView(title)
         layout.addView(btnEnable)
         layout.addView(btnSelect)
+        layout.addView(btnOtpAccess)
         layout.addView(btnVoiceSetup)
         layout.addView(heightLabel)
         layout.addView(heightSlider)
@@ -156,10 +171,26 @@ class MainActivity : Activity() {
         super.onResume()
         if (::voiceEngine.isInitialized && ::btnVoiceSetup.isInitialized) {
             refreshVoiceButtonStatus()
-            if (pendingVoiceSetupAfterStorage && hasStorageAccess()) {
-                pendingVoiceSetupAfterStorage = false
-                handleVoiceSetupClick()
-            }
+        }
+        if (::btnOtpAccess.isInitialized) refreshOtpAccessButtonStatus()
+        if (pendingVoiceSetupAfterStorage && hasStorageAccess()) {
+            pendingVoiceSetupAfterStorage = false
+            handleVoiceSetupClick()
+        }
+    }
+
+    private fun refreshOtpAccessButtonStatus() {
+        val enabledListeners = Settings.Secure.getString(
+            contentResolver,
+            "enabled_notification_listeners"
+        ).orEmpty()
+        val component = ComponentName(this, VeloraNotificationListener::class.java)
+            .flattenToString()
+        val enabled = enabledListeners.split(':').any { it.equals(component, ignoreCase = true) }
+        btnOtpAccess.text = if (enabled) {
+            "✓ OTP Notification Access ဖွင့်ထားသည်"
+        } else {
+            "4. Enable OTP Notification Access"
         }
     }
 

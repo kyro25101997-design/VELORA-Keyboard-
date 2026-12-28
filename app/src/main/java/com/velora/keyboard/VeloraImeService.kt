@@ -13,6 +13,7 @@ import com.velora.keyboard.handwriting.HandwritingRecognizerManager
 import com.velora.keyboard.model.KeySpec
 import com.velora.keyboard.model.KeyboardLayoutSpec
 import com.velora.keyboard.model.LayoutJsonLoader
+import com.velora.keyboard.otp.OtpRepository
 import com.velora.keyboard.prediction.SmartSuggestionEngine
 import com.velora.keyboard.prefs.KeyboardPrefs
 import com.velora.keyboard.ui.CandidateBarView
@@ -51,8 +52,15 @@ class VeloraImeService : InputMethodService() {
     private enum class ActivePanel { KEYBOARD, HANDWRITING, EMOJI, CLIPBOARD, VOICE }
     private var currentPanel = ActivePanel.KEYBOARD
 
+    private val otpCallback: (String) -> Unit = {
+        if (::candidateBar.isInitialized) {
+            candidateBar.post { updateSuggestions() }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
+        OtpRepository.onOtpReceived = otpCallback
         suggestionEngine = SmartSuggestionEngine(this)
         handwritingManager = HandwritingRecognizerManager()
         clipboardManager = ClipboardHistoryManager(this)
@@ -74,7 +82,14 @@ class VeloraImeService : InputMethodService() {
             applyTheme(savedTheme)
             setSuggestions(suggestionEngine.getSuggestions("", isMyanmarActive))
             onCandidateSelected = { selectedWord ->
-                if (currentPanel == ActivePanel.HANDWRITING && lastHandwritingCommit.isNotEmpty()) {
+                if (selectedWord.startsWith(OTP_CANDIDATE_PREFIX)) {
+                    val otp = selectedWord.removePrefix(OTP_CANDIDATE_PREFIX).trim()
+                    if (otp.isNotEmpty()) {
+                        currentInputConnection?.commitText(otp, 1)
+                        OtpRepository.consumeOtp()
+                    }
+                    updateSuggestions()
+                } else if (currentPanel == ActivePanel.HANDWRITING && lastHandwritingCommit.isNotEmpty()) {
                     currentInputConnection?.let { connection ->
                         connection.deleteSurroundingText(lastHandwritingCommit.length, 0)
                         connection.commitText(selectedWord, 1)
@@ -437,7 +452,14 @@ class VeloraImeService : InputMethodService() {
         val connection = currentInputConnection ?: return
         val before = connection.getTextBeforeCursor(32, 0)?.toString().orEmpty()
         val prefix = suggestionEngine.extractCurrentWord(before)
-        candidateBar.setSuggestions(suggestionEngine.getSuggestions(prefix, isMyanmarActive))
+        val suggestions = suggestionEngine.getSuggestions(prefix, isMyanmarActive)
+        val activeOtp = OtpRepository.getActiveOtp()
+        val displaySuggestions = if (activeOtp != null) {
+            listOf("$OTP_CANDIDATE_PREFIX$activeOtp") + suggestions.filterNot { it == activeOtp }
+        } else {
+            suggestions
+        }
+        candidateBar.setSuggestions(displaySuggestions)
     }
 
     private fun commitCandidateWord(word: String) {
@@ -453,9 +475,16 @@ class VeloraImeService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        if (OtpRepository.onOtpReceived === otpCallback) {
+            OtpRepository.onOtpReceived = null
+        }
         if (::handwritingManager.isInitialized) handwritingManager.close()
         if (::clipboardManager.isInitialized) clipboardManager.release()
         if (::naraSarEngine.isInitialized) naraSarEngine.release()
         super.onDestroy()
+    }
+
+    private companion object {
+        const val OTP_CANDIDATE_PREFIX = "🔑 "
     }
 }
