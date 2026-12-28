@@ -39,11 +39,11 @@
     ],
     [
       { "label": "⇧", "code": -1, "weight": 1.3, "isSpecial": true },
-      { "label": "ဇ", "commit": "\u1007", "shift": "\u1040", "popup": ["\u1007\u1039\u1007", "\u1007\u1039\u1008"], "weight": 1.0 },
-      { "label": "ဉ", "commit": "\u1009", "shift": "\u104E", "popup": ["\u1009\u1039\u1005", "\u1009\u1039\u1006", "\u1009\u1039\u1007"], "weight": 1.0 },
-      { "label": "ဒ", "commit": "\u1012", "shift": "\u104F", "popup": ["\u1012\u1039\u1012", "\u1012\u1039\u1013", "\u1012\u103D"], "weight": 1.0 },
-      { "label": "ဓ", "commit": "\u1013", "shift": "\u200C", "popup": ["\u1012\u1039\u1013", "\u1013\u103D"], "weight": 1.0 },
-      { "label": "ဗ", "commit": "\u1017", "shift": "\u200B", "popup": ["\u1017\u1039\u1017", "\u1017\u1039\u1018", "\u1017\u103B", "\u1017\u103C"], "weight": 1.0 },
+      { "label": "ဇ", "commit": "\u1007", "shift": "\u100F\u1039\u100D", "popup": ["\u1007\u1039\u1007", "\u1007\u1039\u1008"], "weight": 1.0 },
+      { "label": "ဉ", "commit": "\u1009", "shift": "\u100B\u1039\u100C", "popup": ["\u1009\u1039\u1005", "\u1009\u1039\u1006", "\u1009\u1039\u1007"], "weight": 1.0 },
+      { "label": "ဒ", "commit": "\u1012", "shift": "\u104E", "popup": ["\u1012\u1039\u1012", "\u1012\u1039\u1013", "\u1012\u103D"], "weight": 1.0 },
+      { "label": "ဓ", "commit": "\u1013", "shift": "\u104F", "popup": ["\u1012\u1039\u1013", "\u1013\u103D"], "weight": 1.0 },
+      { "label": "ဗ", "commit": "\u1017", "shift": "\u1004\u103A\u1039", "popup": ["\u1017\u1039\u1017", "\u1017\u1039\u1018", "\u1017\u103B", "\u1017\u103C"], "weight": 1.0 },
       { "label": "⌫", "code": -5, "weight": 1.4, "isSpecial": true }
     ],
     [
