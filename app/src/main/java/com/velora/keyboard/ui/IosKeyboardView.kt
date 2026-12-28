@@ -297,8 +297,10 @@ class IosKeyboardView @JvmOverloads constructor(
                 }
 
                 if (showKeyHints && key.popup.isNotEmpty() && !key.isSpecial && !isShifted) {
-                    hintPaint.textSize = 7.5f * density
-                    hintPaint.alpha = 85
+                    hintPaint.textSize = 8.5f * density
+                    // Keep hints readable on dark Liquid Glass and light keycaps.
+                    hintPaint.color = theme.textColor
+                    hintPaint.alpha = 190
                     canvas.drawText(
                         key.popup.first(),
                         faceRect.right - (3f * density),
