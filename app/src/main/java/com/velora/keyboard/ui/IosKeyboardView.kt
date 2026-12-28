@@ -62,8 +62,8 @@ class IosKeyboardView @JvmOverloads constructor(
     var onBackspaceRepeat: (() -> Unit)? = null
 
     private val density = resources.displayMetrics.density
-    private val cornerRadius = 5f * density
-    private val shadowOffset = 1f * density
+    private val cornerRadius = 8f * density
+    private val shadowOffset = 0f
     private val hGap = 3.5f * density
     private val vGap = 7f * density
 
@@ -219,21 +219,13 @@ class IosKeyboardView @JvmOverloads constructor(
                     key.rect.left,
                     key.rect.top,
                     key.rect.right,
-                    key.rect.bottom - shadowOffset
+                    key.rect.bottom
                 )
                 canvas.drawRoundRect(faceRect, cornerRadius, cornerRadius, keyPaint)
 
-                if (theme.isGlass) {
+                // iOS Light နှင့် Liquid Glass ၂ ခုလုံးတွင် 1dp Keycap Border ဆွဲခြင်း
+                if (theme.keyBorderColor != android.graphics.Color.TRANSPARENT) {
                     canvas.drawRoundRect(faceRect, cornerRadius, cornerRadius, borderPaint)
-                }
-
-                if (key.popup.isNotEmpty() && !key.isSpecial) {
-                    canvas.drawText(
-                        key.popup.first(),
-                        faceRect.right - (3f * density),
-                        faceRect.top + (10f * density),
-                        hintPaint
-                    )
                 }
 
                 if (KeyIconRenderer.hasVectorIcon(key.code)) {
