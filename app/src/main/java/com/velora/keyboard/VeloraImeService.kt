@@ -156,7 +156,7 @@ class VeloraImeService : InputMethodService() {
                             else connection.commitText(best, 1)
                             lastHandwritingCommit = best
                         }
-                        candidateBar.setSuggestions(candidates)
+                        candidateBar.showSuggestions(candidates, true)
                     }
                 }
             }
@@ -485,7 +485,7 @@ class VeloraImeService : InputMethodService() {
         }
         suggestionEngine.learnWord(word)
         connection.commitText("$word ", 1)
-        candidateBar.setSuggestions(suggestionEngine.getSuggestions("", isMyanmarActive))
+        updateSuggestions()
     }
 
     override fun onDestroy() {
