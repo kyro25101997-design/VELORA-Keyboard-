@@ -56,10 +56,16 @@ class NaraSarEngine(private val context: Context) {
      * under Download/VELORA/models outside the app's private sandbox.
      */
     private val sharedModelDir: File by lazy {
-        File(
-            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-            "VELORA/models"
-        ).apply { mkdirs() }
+        val modelDirectory = if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+            // Android 10 enforces scoped storage for targetSdk 34.
+            File(context.getExternalFilesDir("nara_sar") ?: File(context.filesDir, "nara_sar"))
+        } else {
+            File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                "VELORA/models"
+            )
+        }
+        modelDirectory.apply { mkdirs() }
     }
     private val onnxFile: File get() = File(sharedModelDir, "acoustic.onnx")
     private val lmFile: File get() = File(sharedModelDir, "language.lm")
@@ -77,10 +83,11 @@ class NaraSarEngine(private val context: Context) {
     private var recordingThread: Thread? = null
 
     fun hasStoragePermission(): Boolean {
-        val granted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Environment.isExternalStorageManager()
-        } else {
-            context.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+        val granted = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->
+                Environment.isExternalStorageManager()
+            Build.VERSION.SDK_INT == Build.VERSION_CODES.Q -> true
+            else -> context.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
                 android.content.pm.PackageManager.PERMISSION_GRANTED
         }
         return granted && (sharedModelDir.exists() || sharedModelDir.mkdirs())
