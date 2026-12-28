@@ -141,16 +141,23 @@ class CandidateBarView @JvmOverloads constructor(
         val barBg = when (theme) {
             KeyboardTheme.IOS_LIGHT -> Color.parseColor("#D1D3D9")
             KeyboardTheme.IOS_DARK -> Color.parseColor("#1B1B1B")
-            KeyboardTheme.LIQUID_GLASS -> Color.parseColor("#E61E293B")
+            KeyboardTheme.LIQUID_GLASS -> Color.parseColor("#D4141C2B")
         }
         val dividerColor = when (theme) {
             KeyboardTheme.IOS_LIGHT -> Color.parseColor("#B5BAC4")
             KeyboardTheme.IOS_DARK -> Color.parseColor("#3A3A3C")
             KeyboardTheme.LIQUID_GLASS -> Color.parseColor("#40FFFFFF")
         }
+        val pillColor = when (theme) {
+            KeyboardTheme.IOS_LIGHT -> Color.parseColor("#FFFFFF")
+            KeyboardTheme.IOS_DARK -> Color.parseColor("#3A3A3C")
+            KeyboardTheme.LIQUID_GLASS -> Color.parseColor("#38FFFFFF")
+        }
+
         setBackgroundColor(barBg)
+
         val pillBg = android.graphics.drawable.GradientDrawable().apply {
-            setColor(theme.keySpecialColor)
+            setColor(pillColor)
             cornerRadius = 8f * density
             if (theme.isGlass) {
                 setStroke((1f * density).toInt(), theme.keyBorderColor)
