@@ -1,13 +1,13 @@
 package com.velora.keyboard.prefs
 
 import android.content.Context
-import android.content.SharedPreferences
 import android.content.res.Configuration
 import com.velora.keyboard.theme.KeyboardTheme
 
 object KeyboardPrefs {
     private const val PREF_NAME = "velora_keyboard_prefs"
     private const val KEY_HEIGHT_SCALE = "key_height_scale"
+    private const val KEY_THEME_ID = "key_theme_id"
     private const val KEY_THEME_MODE = "key_theme_mode"
     private const val KEY_HAPTIC_ENABLED = "key_haptic_enabled"
     private const val KEY_SOUND_ENABLED = "key_sound_enabled"
@@ -18,27 +18,21 @@ object KeyboardPrefs {
     const val MODE_IOS_DARK = "ios_dark"
     const val MODE_LIQUID_GLASS = "liquid_glass"
 
-    private val VALID_MODES = setOf(MODE_AUTO, MODE_IOS_LIGHT, MODE_IOS_DARK, MODE_LIQUID_GLASS)
-
-    private fun prefs(context: Context): SharedPreferences =
-        context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-
     fun getHeightScale(context: Context): Int =
-        prefs(context).getInt(KEY_HEIGHT_SCALE, 118).coerceIn(80, 140)
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getInt(KEY_HEIGHT_SCALE, 118).coerceIn(80, 140)
 
     fun setHeightScale(context: Context, scalePercent: Int) {
-        prefs(context).edit()
-            .putInt(KEY_HEIGHT_SCALE, scalePercent.coerceIn(80, 140))
-            .apply()
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
+            .putInt(KEY_HEIGHT_SCALE, scalePercent.coerceIn(80, 140)).apply()
     }
 
     fun getThemeMode(context: Context): String =
-        prefs(context).getString(KEY_THEME_MODE, MODE_AUTO) ?: MODE_AUTO
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getString(KEY_THEME_MODE, MODE_AUTO) ?: MODE_AUTO
 
     fun setThemeMode(context: Context, mode: String) {
-        prefs(context).edit()
-            .putString(KEY_THEME_MODE, mode.takeIf { it in VALID_MODES } ?: MODE_AUTO)
-            .apply()
+        val valid = setOf(MODE_AUTO, MODE_IOS_LIGHT, MODE_IOS_DARK, MODE_LIQUID_GLASS)
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
+            .putString(KEY_THEME_MODE, mode.takeIf { it in valid } ?: MODE_AUTO).apply()
     }
 
     fun resolveActiveTheme(context: Context): KeyboardTheme = when (getThemeMode(context)) {
@@ -71,34 +65,36 @@ object KeyboardPrefs {
     fun getTheme(context: Context): KeyboardTheme = resolveActiveTheme(context)
 
     fun setTheme(context: Context, theme: KeyboardTheme) {
-        setThemeMode(
-            context,
-            when (theme) {
-                KeyboardTheme.IOS_LIGHT -> MODE_IOS_LIGHT
-                KeyboardTheme.IOS_DARK -> MODE_IOS_DARK
-                KeyboardTheme.LIQUID_GLASS -> MODE_LIQUID_GLASS
-            }
-        )
+        setThemeMode(context, when (theme) {
+            KeyboardTheme.IOS_LIGHT -> MODE_IOS_LIGHT
+            KeyboardTheme.IOS_DARK -> MODE_IOS_DARK
+            KeyboardTheme.LIQUID_GLASS -> MODE_LIQUID_GLASS
+        })
     }
 
     fun isHapticEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_HAPTIC_ENABLED, true)
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getBoolean(KEY_HAPTIC_ENABLED, true)
 
     fun setHapticEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_HAPTIC_ENABLED, enabled).apply()
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putBoolean(KEY_HAPTIC_ENABLED, enabled).apply()
     }
 
     fun isSoundEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_SOUND_ENABLED, true)
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getBoolean(KEY_SOUND_ENABLED, true)
 
     fun setSoundEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_SOUND_ENABLED, enabled).apply()
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putBoolean(KEY_SOUND_ENABLED, enabled).apply()
     }
 
-    fun isShowHintsEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_SHOW_HINTS, false)
+    fun isShowHintsEnabled(context: Context): Boolean {
+        return context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_SHOW_HINTS, false)
+    }
 
     fun setShowHintsEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_SHOW_HINTS, enabled).apply()
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_SHOW_HINTS, enabled)
+            .apply()
     }
 }
