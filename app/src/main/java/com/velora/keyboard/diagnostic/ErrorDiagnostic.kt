@@ -17,7 +17,9 @@ object ErrorDiagnostic {
     private const val DIRECTORY = "diagnostics"
     private const val HISTORY_FILE = "error_history.json"
     private const val LATEST_FILE = "latest_error.txt"
+    private const val TRACE_FILE = "interaction_trace.txt"
     private const val MAX_ERRORS = 25
+    private const val MAX_TRACE_LINES = 200
     private const val MAX_REPORT_CHARS = 64 * 1024
 
     @Synchronized
@@ -57,6 +59,17 @@ object ErrorDiagnostic {
     }
 
     @Synchronized
+    fun recordEvent(context: Context, source: String) {
+        runCatching {
+            val directory = File(context.filesDir, DIRECTORY).apply { mkdirs() }
+            val file = File(directory, TRACE_FILE)
+            val stamp = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date())
+            val oldLines = if (file.exists()) file.readLines().takeLast(MAX_TRACE_LINES - 1) else emptyList()
+            file.writeText((oldLines + "$stamp | \${source.take(180)}").joinToString("\n", postfix = "\n"))
+        }
+    }
+
+    @Synchronized
     fun readHistory(context: Context): String {
         val file = File(File(context.filesDir, DIRECTORY), HISTORY_FILE)
         val entries = runCatching {
@@ -77,6 +90,11 @@ object ErrorDiagnostic {
                 appendLine("========== ERROR ${i + 1} ==========")
                 appendLine(formatEntry(item))
                 appendLine()
+            }
+            val traceFile = File(File(context.filesDir, DIRECTORY), TRACE_FILE)
+            if (traceFile.exists()) {
+                appendLine("========== RECENT KEY / LAYOUT TRACE ==========")
+                append(traceFile.readText())
             }
         }
     }
@@ -102,6 +120,7 @@ object ErrorDiagnostic {
         File(directory, HISTORY_FILE).delete()
         File(directory, LATEST_FILE).delete()
         File(directory, "$HISTORY_FILE.tmp").delete()
+        File(directory, TRACE_FILE).delete()
     }
 
     private fun formatEntry(item: JSONObject): String {
