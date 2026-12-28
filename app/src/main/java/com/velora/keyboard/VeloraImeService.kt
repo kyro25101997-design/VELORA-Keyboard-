@@ -77,6 +77,8 @@ class VeloraImeService : InputMethodService() {
 
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
         }
 
         candidateBar = CandidateBarView(this).apply {
@@ -255,6 +257,7 @@ class VeloraImeService : InputMethodService() {
         }
 
         container.addView(candidateBar)
+        keyboardView.elevation = 8f
         container.addView(keyboardView)
         container.addView(handwritingView)
         container.addView(emojiPanelView)
