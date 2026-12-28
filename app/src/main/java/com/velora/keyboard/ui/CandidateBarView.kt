@@ -1,188 +1,283 @@
 package com.velora.keyboard.ui
 
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
 import android.util.AttributeSet
-import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
-import android.widget.FrameLayout
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.TextView
 import com.velora.keyboard.feedback.KeyFeedbackManager
 import com.velora.keyboard.theme.KeyboardTheme
+import kotlin.math.min
 
+/**
+ * Canvas-rendered 46dp candidate/toolbar bar.
+ *
+ * Drawing and hit-testing share the same calculated bounds, avoiding nested
+ * child layouts and keeping the touch targets aligned with their visuals.
+ */
 class CandidateBarView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
-) : FrameLayout(context, attrs) {
+) : View(context, attrs) {
 
     var onCandidateSelected: ((String) -> Unit)? = null
     var onToolbarAction: ((Int) -> Unit)? = null // -104=Clipboard, -102=Handwriting, -105=Voice, -100=Theme
 
     private val density = resources.displayMetrics.density
-    private val toolbarRow: LinearLayout
-    private val suggestionsRow: LinearLayout
+    private val barHeightPx = 46f * density
+    private val toolbarCodes = intArrayOf(-104, -102, -105, -100)
 
-    private val toolbarIcons = mutableListOf<Pair<Int, ImageView>>()
-    private val slotViews = mutableListOf<TextView>()
-    private val dividerViews = mutableListOf<View>()
-    private val btnShowToolbar: ImageView
+    private val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        isSubpixelText = true
+    }
+    private val buttonPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val buttonBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = density
+    }
 
-    private var isToolbarForced = false
+    private val toolbarBounds = ArrayList<RectF>(4)
+    private val suggestionBounds = ArrayList<RectF>(3)
+    private val backButtonBounds = RectF()
+    private val dividerBounds = ArrayList<RectF>(2)
+
     private var currentTheme = KeyboardTheme.IOS_LIGHT
+    private var isToolbarVisible = true
+    private var isToolbarForced = false
+    private var currentWords: List<String> = emptyList()
+    private var pressedTarget = -1
+    private var pressedIsToolbar = false
 
     init {
-        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (46f * density).toInt())
-
-        // ၁။ Toolbar Row (Vector Icon ၄ ခုကို တန်းစီထားသော ပုံစံ)
-        toolbarRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
-            setPadding((8f * density).toInt(), 0, (8f * density).toInt(), 0)
-        }
-
-        val toolCodes = listOf(
-            -104, // Clipboard
-            -102, // Handwriting
-            -105, // Voice Typing
-            -100  // Theme Switcher
-        )
-
-        for (code in toolCodes) {
-            val iconView = ImageView(context).apply {
-                scaleType = ImageView.ScaleType.CENTER
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
-                setOnClickListener {
-                    KeyFeedbackManager.performFeedback(this, 32)
-                    onToolbarAction?.invoke(code)
-                }
-            }
-            toolbarIcons.add(code to iconView)
-            toolbarRow.addView(iconView)
-        }
-
-        // ၂။ Suggestions Row (ခန့်မှန်းချက် ၃ ခု + Toolbar ပြန်ဖွင့်ခလုတ်)
-        suggestionsRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
-            visibility = View.GONE
-        }
-
-        btnShowToolbar = ImageView(context).apply {
-            scaleType = ImageView.ScaleType.CENTER
-            layoutParams = LinearLayout.LayoutParams((42f * density).toInt(), (32f * density).toInt()).apply {
-                marginStart = (6f * density).toInt()
-                marginEnd = (4f * density).toInt()
-            }
-            setOnClickListener {
-                KeyFeedbackManager.performFeedback(this, 32)
-                showToolbar()
-            }
-        }
-        suggestionsRow.addView(btnShowToolbar)
-
-        for (i in 0 until 3) {
-            val tv = TextView(context).apply {
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
-                gravity = Gravity.CENTER
-                textSize = 15f
-                maxLines = 1
-                setPadding((6f * density).toInt(), 0, (6f * density).toInt(), 0)
-                setOnClickListener {
-                    val word = text?.toString().orEmpty()
-                    if (word.isNotEmpty()) {
-                        KeyFeedbackManager.performFeedback(this, 32)
-                        onCandidateSelected?.invoke(word)
-                    }
-                }
-            }
-            slotViews.add(tv)
-            suggestionsRow.addView(tv)
-
-            if (i < 2) {
-                val divider = View(context).apply {
-                    layoutParams = LinearLayout.LayoutParams((1f * density).toInt(), (20f * density).toInt())
-                }
-                dividerViews.add(divider)
-                suggestionsRow.addView(divider)
-            }
-        }
-
-        addView(toolbarRow)
-        addView(suggestionsRow)
+        isClickable = true
+        contentDescription = "Candidate suggestions and keyboard toolbar"
+        setLayerType(View.LAYER_TYPE_SOFTWARE, null)
         applyTheme(KeyboardTheme.IOS_LIGHT)
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val measuredWidth = MeasureSpec.getSize(widthMeasureSpec)
+        val desiredHeight = barHeightPx.toInt()
+        val measuredHeight = when (MeasureSpec.getMode(heightMeasureSpec)) {
+            MeasureSpec.EXACTLY -> MeasureSpec.getSize(heightMeasureSpec)
+            MeasureSpec.AT_MOST -> min(desiredHeight, MeasureSpec.getSize(heightMeasureSpec))
+            else -> desiredHeight
+        }
+        setMeasuredDimension(measuredWidth, measuredHeight)
     }
 
     fun showToolbar() {
         isToolbarForced = true
-        toolbarRow.visibility = View.VISIBLE
-        suggestionsRow.visibility = View.GONE
+        isToolbarVisible = true
+        invalidate()
     }
 
     fun showSuggestions(words: List<String>, hasActiveTypingOrOtp: Boolean) {
-        for (i in slotViews.indices) {
-            slotViews[i].text = words.getOrNull(i).orEmpty()
-        }
+        currentWords = words.take(3).map { it.toString() }
         if (hasActiveTypingOrOtp) {
             isToolbarForced = false
-            toolbarRow.visibility = View.GONE
-            suggestionsRow.visibility = View.VISIBLE
+            isToolbarVisible = false
         } else if (!isToolbarForced) {
-            toolbarRow.visibility = View.VISIBLE
-            suggestionsRow.visibility = View.GONE
+            isToolbarVisible = true
         }
+        invalidate()
     }
 
     fun applyTheme(theme: KeyboardTheme) {
         currentTheme = theme
-        setBackgroundColor(theme.bgColor)
-
-        val dividerColor = when (theme) {
+        backgroundPaint.color = theme.bgColor
+        dividerPaint.color = when (theme) {
             KeyboardTheme.IOS_LIGHT -> Color.parseColor("#C5CBD6")
             KeyboardTheme.IOS_DARK -> Color.parseColor("#384358")
-            KeyboardTheme.LIQUID_GLASS -> Color.parseColor("#59FFFFFF")
+            KeyboardTheme.LIQUID_GLASS -> 0x59FFFFFF
         }
+        textPaint.color = theme.textColor
+        iconPaint.color = theme.textColor
+        buttonBorderPaint.color = theme.keyBorderColor
+        invalidate()
+    }
 
-        btnShowToolbar.background = null
-        btnShowToolbar.setImageDrawable(
-            KeyIconRenderer.createIconDrawable(context, -107, theme.textColor, 18f)
-        )
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        canvas.drawColor(currentTheme.bgColor)
+        if (width <= 0 || height <= 0) return
 
-        for (tv in slotViews) {
-            tv.setTextColor(theme.textColor)
+        if (isToolbarVisible) {
+            drawToolbar(canvas)
+        } else {
+            drawSuggestions(canvas)
         }
-        for (div in dividerViews) {
-            div.setBackgroundColor(dividerColor)
-        }
-        for ((code, imgView) in toolbarIcons) {
-            imgView.background = null
-            imgView.setImageDrawable(
-                KeyIconRenderer.createIconDrawable(context, code, theme.textColor, 20f)
+    }
+
+    private fun drawToolbar(canvas: Canvas) {
+        toolbarBounds.clear()
+        val horizontalPadding = 8f * density
+        val availableWidth = (width - horizontalPadding * 2f).coerceAtLeast(0f)
+        val itemWidth = availableWidth / toolbarCodes.size
+        for (i in toolbarCodes.indices) {
+            val left = horizontalPadding + itemWidth * i
+            val rect = RectF(left, 0f, left + itemWidth, height.toFloat())
+            toolbarBounds.add(rect)
+            KeyIconRenderer.drawKeyIcon(
+                canvas,
+                toolbarCodes[i],
+                RectF(rect.centerX() - 12f * density, rect.centerY() - 12f * density,
+                    rect.centerX() + 12f * density, rect.centerY() + 12f * density),
+                currentTheme.textColor,
+                density
             )
         }
     }
 
-    private fun createKeycapDrawable(theme: KeyboardTheme, radiusPx: Float): GradientDrawable {
-        return if (theme.isGlass) {
-            GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0x4DFFFFFF, 0x1AFFFFFF)
-            ).apply {
-                cornerRadius = radiusPx
-                setStroke((1f * density).toInt(), theme.keyBorderColor)
+    private fun drawSuggestions(canvas: Canvas) {
+        suggestionBounds.clear()
+        dividerBounds.clear()
+
+        val backWidth = 52f * density
+        val leftInset = 6f * density
+        val rightInset = 6f * density
+        val contentLeft = leftInset + backWidth
+        val contentWidth = (width - contentLeft - rightInset).coerceAtLeast(0f)
+        val slotWidth = contentWidth / 3f
+
+        backButtonBounds.set(
+            leftInset,
+            (height - 32f * density) / 2f,
+            leftInset + 42f * density,
+            (height + 32f * density) / 2f
+        )
+        drawBackButton(canvas)
+
+        for (i in 0 until 3) {
+            val left = contentLeft + slotWidth * i
+            val rect = RectF(left, 0f, left + slotWidth, height.toFloat())
+            suggestionBounds.add(rect)
+
+            if (i > 0) {
+                val dividerX = left
+                val divider = RectF(
+                    dividerX,
+                    height / 2f - 10f * density,
+                    dividerX + density,
+                    height / 2f + 10f * density
+                )
+                dividerBounds.add(divider)
+                canvas.drawRect(divider, dividerPaint)
             }
+
+            val word = currentWords.getOrNull(i).orEmpty()
+            if (word.isNotEmpty()) drawCenteredText(canvas, word, rect)
+        }
+    }
+
+    private fun drawBackButton(canvas: Canvas) {
+        val radius = 8f * density
+        if (currentTheme.isGlass) {
+            buttonPaint.shader = LinearGradient(
+                backButtonBounds.left,
+                backButtonBounds.top,
+                backButtonBounds.left,
+                backButtonBounds.bottom,
+                intArrayOf(0x4DFFFFFF, 0x1AFFFFFF),
+                null,
+                Shader.TileMode.CLAMP
+            )
         } else {
-            GradientDrawable().apply {
-                setColor(theme.keyNormalColor)
-                cornerRadius = radiusPx
-                if (theme.keyBorderColor != Color.TRANSPARENT) {
-                    setStroke((1f * density).toInt(), theme.keyBorderColor)
+            buttonPaint.shader = null
+            buttonPaint.color = currentTheme.keySpecialColor
+        }
+        canvas.drawRoundRect(backButtonBounds, radius, radius, buttonPaint)
+        buttonPaint.shader = null
+        buttonBorderPaint.color = currentTheme.keyBorderColor
+        if (currentTheme.isGlass || currentTheme.keyBorderColor != Color.TRANSPARENT) {
+            canvas.drawRoundRect(backButtonBounds, radius, radius, buttonBorderPaint)
+        }
+        KeyIconRenderer.drawKeyIcon(
+            canvas,
+            -107,
+            RectF(backButtonBounds.centerX() - 10f * density, backButtonBounds.centerY() - 10f * density,
+                backButtonBounds.centerX() + 10f * density, backButtonBounds.centerY() + 10f * density),
+            currentTheme.textColor,
+            density
+        )
+    }
+
+    private fun drawCenteredText(canvas: Canvas, value: String, bounds: RectF) {
+        val available = (bounds.width() - 12f * density).coerceAtLeast(1f)
+        val baseSize = 15f * density
+        textPaint.textSize = baseSize
+        val measured = textPaint.measureText(value)
+        if (measured > available) {
+            textPaint.textSize = (baseSize * available / measured).coerceAtLeast(10f * density)
+        }
+        canvas.save()
+        canvas.clipRect(bounds)
+        val baseline = bounds.centerY() - (textPaint.ascent() + textPaint.descent()) / 2f
+        canvas.drawText(value, bounds.centerX(), baseline, textPaint)
+        canvas.restore()
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                pressedIsToolbar = isToolbarVisible
+                pressedTarget = findTarget(event.x, event.y)
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> return true
+            MotionEvent.ACTION_UP -> {
+                val target = findTarget(event.x, event.y)
+                if (target >= 0 && target == pressedTarget && pressedIsToolbar == isToolbarVisible) {
+                    KeyFeedbackManager.performFeedback(this, 32)
+                    if (isToolbarVisible) {
+                        toolbarCodes.getOrNull(target)?.let { onToolbarAction?.invoke(it) }
+                    } else if (target == 0) {
+                        showToolbar()
+                    } else {
+                        currentWords.getOrNull(target - 1)
+                            ?.takeIf { it.isNotEmpty() }
+                            ?.let { onCandidateSelected?.invoke(it) }
+                    }
                 }
+                pressedTarget = -1
+                pressedIsToolbar = false
+                performClick()
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                pressedTarget = -1
+                pressedIsToolbar = false
+                return true
             }
         }
+        return true
+    }
+
+    private fun findTarget(x: Float, y: Float): Int {
+        if (isToolbarVisible) {
+            toolbarBounds.forEachIndexed { index, rect ->
+                if (rect.contains(x, y)) return index
+            }
+            return -1
+        }
+        if (backButtonBounds.contains(x, y)) return 0
+        suggestionBounds.forEachIndexed { index, rect ->
+            if (rect.contains(x, y)) return index + 1
+        }
+        return -1
+    }
+
+    override fun performClick(): Boolean {
+        super.performClick()
+        return true
     }
 }
