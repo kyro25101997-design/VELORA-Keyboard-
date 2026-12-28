@@ -198,6 +198,37 @@ class MainActivity : Activity() {
             }
         }
 
+        val keyHintsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(12), 0, dp(12))
+        }
+        val keyHintsTextColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val keyHintsTitle = TextView(this).apply {
+            text = "Show Key Hints"
+            textSize = 16f
+            setTextColor(Color.parseColor("#E2E8F0"))
+        }
+        val keyHintsSubtitle = TextView(this).apply {
+            text = "ခလုတ်အပေါ်ထောင့်တွင် ပါဠိဆင့်/ဂဏန်း အရိပ်အမြွက်ပြရန်"
+            textSize = 12f
+            setTextColor(secondaryTextColor)
+            setPadding(0, dp(3), 0, 0)
+        }
+        keyHintsTextColumn.addView(keyHintsTitle)
+        keyHintsTextColumn.addView(keyHintsSubtitle)
+        val switchKeyHints = Switch(this).apply {
+            isChecked = KeyboardPrefs.isShowHintsEnabled(this@MainActivity)
+            setOnCheckedChangeListener { _, checked ->
+                KeyboardPrefs.setShowHintsEnabled(this@MainActivity, checked)
+            }
+        }
+        keyHintsRow.addView(keyHintsTextColumn)
+        keyHintsRow.addView(switchKeyHints)
+
         val testBoxBackground = GradientDrawable().apply {
             setColor(Color.parseColor("#1E293B"))
             cornerRadius = 24f
@@ -240,6 +271,8 @@ class MainActivity : Activity() {
         layout.addView(heightSlider)
         layout.addView(switchHaptic)
         layout.addView(switchSound)
+        layout.addView(createDivider())
+        layout.addView(keyHintsRow)
         layout.addView(testInput)
 
         scrollView.addView(layout)
