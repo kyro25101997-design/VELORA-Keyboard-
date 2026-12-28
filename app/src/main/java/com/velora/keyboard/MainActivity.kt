@@ -24,6 +24,7 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import com.velora.keyboard.otp.VeloraNotificationListener
 import com.velora.keyboard.prefs.KeyboardPrefs
 import com.velora.keyboard.voice.NaraSarEngine
@@ -192,12 +193,12 @@ class MainActivity : Activity() {
             refreshAllStatuses()
             if (!voiceReceiverRegistered) {
                 val filter = IntentFilter(VoiceDownloadService.ACTION_PROGRESS)
-                if (Build.VERSION.SDK_INT >= 33) {
-                    registerReceiver(voiceProgressReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-                } else {
-                    @Suppress("DEPRECATION")
-                    registerReceiver(voiceProgressReceiver, filter)
-                }
+                ContextCompat.registerReceiver(
+                    this,
+                    voiceProgressReceiver,
+                    filter,
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+                )
                 voiceReceiverRegistered = true
             }
         }
