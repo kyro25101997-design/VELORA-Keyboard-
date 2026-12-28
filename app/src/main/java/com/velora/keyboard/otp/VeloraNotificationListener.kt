@@ -6,15 +6,23 @@ import android.service.notification.StatusBarNotification
 
 class VeloraNotificationListener : NotificationListenerService() {
 
-    override fun onNotificationPosted(sbn: StatusBarNotification) {
-        val extras = sbn.notification?.extras ?: return
+    companion object {
+        private val ignoredPackages = setOf(
+            "android",
+            "com.android.systemui",
+            "com.velora.keyboard"
+        )
+    }
 
+    override fun onNotificationPosted(sbn: StatusBarNotification) {
+        if (sbn.packageName in ignoredPackages) return
+
+        val extras = sbn.notification?.extras ?: return
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
         val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
-        val subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString().orEmpty()
 
-        val combined = listOf(title, text, bigText, subText)
+        val combined = listOf(title, text, bigText)
             .filter { it.isNotBlank() }
             .joinToString(" ")
 
