@@ -118,7 +118,10 @@ class CandidateBarView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         canvas.drawColor(currentTheme.bgColor)
-        if (width <= 0 || height <= 0) return
+        if (width <= 0 || height <= 0) {
+            reportUiIssue("invalidBounds=${width}x$height")
+            return
+        }
 
         if (isToolbarVisible) {
             drawToolbar(canvas)
@@ -128,15 +131,43 @@ class CandidateBarView @JvmOverloads constructor(
         validateRenderedUi()
     }
 
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w <= 0 || h <= 0) reportUiIssue("invalidBounds=${w}x$h")
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (changedView === this && visibility != View.VISIBLE) {
+            reportUiIssue("viewVisibility=$visibility")
+        }
+    }
+
+    private fun reportUiIssue(details: String) {
+        val mode = if (isToolbarVisible) "TOOLBAR" else "SUGGESTIONS"
+        ErrorDiagnostic.recordUiHealth(context, "CandidateBar", "mode=$mode size=${width}x$height $details")
+    }
+
     private fun validateRenderedUi() {
         val mode = if (isToolbarVisible) "TOOLBAR" else "SUGGESTIONS"
         val issues = mutableListOf<String>()
-        if (visibility != View.VISIBLE) issues += "viewVisibility=$visibility"
-        if (width <= 0 || height <= 0) issues += "invalidBounds=${width}x$height"
-        if (isToolbarVisible && toolbarBounds.size != toolbarCodes.size) issues += "toolbarBounds=${toolbarBounds.size}/${toolbarCodes.size}"
-        if (!isToolbarVisible && (suggestionBounds.size != 3 || backButtonBounds.isEmpty)) issues += "suggestionBounds=${suggestionBounds.size}/3 backButtonEmpty=${backButtonBounds.isEmpty}"
-        if (toolbarBounds.any { it.left < 0f || it.right > width || it.top < 0f || it.bottom > height }) issues += "toolbarHitBoundsOutsideView"
-        if (suggestionBounds.any { it.left < 0f || it.right > width || it.top < 0f || it.bottom > height }) issues += "suggestionHitBoundsOutsideView"
+        if (isToolbarVisible) {
+            if (toolbarBounds.size != toolbarCodes.size) issues += "toolbarBounds=${toolbarBounds.size}/${toolbarCodes.size}"
+            if (toolbarBounds.any { it.left < 0f || it.right > width || it.top < 0f || it.bottom > height }) {
+                issues += "toolbarHitBoundsOutsideView"
+            }
+        } else {
+            if (suggestionBounds.size != 3 || backButtonBounds.isEmpty) {
+                issues += "suggestionBounds=${suggestionBounds.size}/3 backButtonEmpty=${backButtonBounds.isEmpty}"
+            }
+            if (suggestionBounds.any { it.left < 0f || it.right > width || it.top < 0f || it.bottom > height }) {
+                issues += "suggestionHitBoundsOutsideView"
+            }
+            if (!backButtonBounds.isEmpty && (backButtonBounds.left < 0f || backButtonBounds.right > width ||
+                    backButtonBounds.top < 0f || backButtonBounds.bottom > height)) {
+                issues += "backButtonOutsideView"
+            }
+        }
         val signature = "$mode|${width}x$height|${issues.joinToString(";")}"
         if (signature != lastReportedMode) {
             lastReportedMode = signature
