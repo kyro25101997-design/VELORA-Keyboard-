@@ -280,7 +280,7 @@ class MainActivity : Activity() {
         layout.addView(testInput)
 
         val diagnosticButton = Button(this).apply {
-            text = "Error Diagnostic — နောက်ဆုံး 25 ခု ကြည့်ရန်"
+            text = "Error & UI Health Diagnostic — နောက်ဆုံး 25 ခု ကြည့်ရန်"
             setOnClickListener { showErrorDiagnostic() }
         }
         layout.addView(createDivider())
