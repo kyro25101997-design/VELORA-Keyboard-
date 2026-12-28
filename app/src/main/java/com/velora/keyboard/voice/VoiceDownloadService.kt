@@ -179,7 +179,7 @@ class VoiceDownloadService : Service() {
                 error("$label SHA-256 စစ်ဆေးမှု မအောင်မြင်ပါ")
             }
             if (destination.exists()) destination.delete()
-            check(part.renameTo(destination)) {
+            if (!part.renameTo(destination)) {
                 part.copyTo(destination, overwrite = true)
                 part.delete()
             }
