@@ -5,6 +5,7 @@ import android.os.Build
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
+import com.velora.keyboard.composition.MyanmarComposer
 import com.velora.keyboard.model.KeySpec
 import com.velora.keyboard.model.KeyboardLayoutSpec
 import com.velora.keyboard.model.LayoutJsonLoader
@@ -31,7 +32,16 @@ class VeloraImeService : InputMethodService() {
         keyboardView = IosKeyboardView(this).apply {
             layoutSpec = activeLayout()
             onKeyTriggered = { key, shifted -> handleKey(key, shifted) }
-            onPopupCommitted = { text -> currentInputConnection?.commitText(text, 1) }
+            onPopupCommitted = { text ->
+                val ic = currentInputConnection
+                if (ic != null) {
+                    if (isMyanmarActive) {
+                        MyanmarComposer.commitMyanmarText(ic, text)
+                    } else {
+                        ic.commitText(text, 1)
+                    }
+                }
+            }
         }
         enableBlurIfSupported()
         return keyboardView
@@ -55,10 +65,7 @@ class VeloraImeService : InputMethodService() {
                 keyboardView.layoutSpec = activeLayout()
             }
             -5 -> ic.deleteSurroundingText(1, 0)
-            10 -> {
-                ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
-                ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
-            }
+            10 -> ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
             else -> {
                 val textToCommit = when {
                     shifted && !key.shift.isNullOrEmpty() -> key.shift
@@ -66,7 +73,11 @@ class VeloraImeService : InputMethodService() {
                     else -> key.commit
                 }
                 if (textToCommit != null) {
-                    ic.commitText(textToCommit, 1)
+                    if (isMyanmarActive && !isSymbolsActive) {
+                        MyanmarComposer.commitMyanmarText(ic, textToCommit)
+                    } else {
+                        ic.commitText(textToCommit, 1)
+                    }
                 }
             }
         }
