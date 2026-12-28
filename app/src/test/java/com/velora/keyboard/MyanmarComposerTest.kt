@@ -1,0 +1,39 @@
+package com.velora.keyboard
+
+import android.view.inputmethod.BaseInputConnection
+import android.view.View
+import com.velora.keyboard.composition.MyanmarComposer
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class MyanmarComposerTest {
+
+    @Test
+    fun composer_reordersEVowelAfterConsonant() {
+        val buffer = StringBuilder()
+        val fakeIc = object : BaseInputConnection(View(null), false) {
+            override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence {
+                return buffer.takeLast(n)
+            }
+
+            override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+                val start = (buffer.length - beforeLength).coerceAtLeast(0)
+                buffer.delete(start, buffer.length)
+                return true
+            }
+
+            override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                buffer.append(text)
+                return true
+            }
+        }
+
+        // ေ အရင်ရိုက်ပြီး က ရိုက်ခြင်း -> ကေ ဖြစ်ရမည်
+        MyanmarComposer.commitMyanmarText(fakeIc, "\u1031")
+        MyanmarComposer.commitMyanmarText(fakeIc, "\u1000")
+        assertEquals("\u1000\u1031", buffer.toString())
+    }
+}
