@@ -86,30 +86,37 @@ object ErrorDiagnostic {
 
     @Synchronized
     fun readHistory(context: Context): String {
-        val file = File(File(context.filesDir, DIRECTORY), HISTORY_FILE)
+        val directory = File(context.filesDir, DIRECTORY)
+        val historyFile = File(directory, HISTORY_FILE)
         val entries = runCatching {
-            if (file.exists()) JSONArray(file.readText()) else JSONArray()
+            if (historyFile.exists()) JSONArray(historyFile.readText()) else JSONArray()
         }.getOrDefault(JSONArray())
-        if (entries.length() == 0) {
-            val legacy = File(File(context.filesDir, DIRECTORY), LATEST_FILE)
-            return if (legacy.exists()) legacy.readText()
-            else "Error မတွေ့ရသေးပါ။ Key နဲ့ Layout ကို စမ်းသပ်ပြီး ပြန်စစ်နိုင်ပါတယ်။"
-        }
+        val traceFile = File(directory, TRACE_FILE)
         return buildString {
             appendLine("VELORA Keyboard — Error History (${entries.length()}/$MAX_ERRORS)")
-            appendLine("မှတ်တမ်းအသစ်ဆုံးမှ အဟောင်းဆုံးသို့")
-            appendLine("Typed text / Clipboard / OTP values မသိမ်းပါ။")
+            appendLine("Error အသစ်ဆုံးမှ အဟောင်းဆုံးသို့")
+            appendLine("Typed text / Clipboard / Password / OTP values မသိမ်းပါ။")
             appendLine()
-            for (i in 0 until entries.length()) {
-                val item = entries.optJSONObject(i) ?: continue
-                appendLine("========== ERROR ${i + 1} ==========")
-                appendLine(formatEntry(item))
-                appendLine()
+            if (entries.length() == 0) {
+                appendLine("Error မတွေ့ရသေးပါ။")
+                val legacy = File(directory, LATEST_FILE)
+                if (legacy.exists()) {
+                    appendLine()
+                    appendLine(legacy.readText())
+                }
+            } else {
+                for (i in 0 until entries.length()) {
+                    val item = entries.optJSONObject(i) ?: continue
+                    appendLine("========== ERROR ${i + 1} ==========")
+                    appendLine(formatEntry(item))
+                    appendLine()
+                }
             }
-            val traceFile = File(File(context.filesDir, DIRECTORY), TRACE_FILE)
             if (traceFile.exists()) {
                 appendLine("========== RECENT KEY / LAYOUT TRACE ==========")
                 append(traceFile.readText())
+            } else {
+                appendLine("Key / Layout Trace မရှိသေးပါ။ Keyboard ကို စမ်းသုံးပြီး ပြန်ဖွင့်ပါ။")
             }
         }
     }
