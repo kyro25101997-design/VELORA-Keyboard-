@@ -8,8 +8,13 @@ object OtpExtractor {
         "activation", "ကုဒ်", "အတည်ပြု", "လျှို့ဝှက်", "နံပါတ်"
     )
 
+    // Accept explicit OTP labels and short provider prefixes such as G-123456,
+    // but never arbitrary words (for example, "is 123456").
     private val prefixedOtpRegex =
-        Regex("""\b[A-Za-z]{1,4}[-:\s]+(\d{4,8})\b""")
+        Regex("""\b(?:OTP|PIN|CODE|AUTH|VERIFICATION|[A-Z])[-:\s]+(\d{4,8})\b""", RegexOption.IGNORE_CASE)
+
+    private val providerHyphenOtpRegex =
+        Regex("""\b[A-Z]-(\d{4,8})\b""", RegexOption.IGNORE_CASE)
 
     private val hyphenOtpRegex =
         Regex("""(?<!\d)(\d{3,4}-\d{3,4})(?!\d)""")
@@ -35,13 +40,15 @@ object OtpExtractor {
 
     /**
      * Extracts a likely OTP from notification, clipboard, or other candidate text.
-     * It deliberately requires context for codes embedded in longer text to reduce
-     * accidental capture of phone numbers, dates, and amounts.
+     * Codes embedded in longer text require an explicit OTP label/context to avoid
+     * capturing balances, phone numbers, dates, and unrelated numeric values.
      */
     fun extractOtp(rawText: String?): String? {
         if (rawText.isNullOrBlank()) return null
         val text = normalizeDigits(rawText.trim())
         if (text.isEmpty()) return null
+
+        providerHyphenOtpRegex.find(text)?.let { return it.groupValues[1] }
 
         if (standaloneCodeRegex.matches(text) && text.any(Char::isDigit)) {
             val digitsOnlyHyphenCode = text.matches(Regex("""\d{3,4}-\d{3,4}"""))
