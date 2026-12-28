@@ -171,7 +171,8 @@ class VeloraImeService : InputMethodService() {
                 ErrorDiagnostic.recordEvent(this@VeloraImeService, "KEY label=${key.label} code=${key.code} shifted=$shifted")
                 runDiagnostic("KEY label=${key.label} code=${key.code} shifted=$shifted") {
                     handleKey(key, shifted)
-                    updateSuggestions()
+                    val isPanelAction = key.code in setOf(-100, -102, -103, -104, -105)
+                    updateSuggestions(forceSuggestions = !isPanelAction)
                 }
             }
             onPopupCommitted = { text ->
@@ -560,8 +561,13 @@ class VeloraImeService : InputMethodService() {
         if (finishedWord.isNotEmpty()) suggestionEngine.learnWord(finishedWord)
     }
 
-    private fun updateSuggestions() {
-        val ic = currentInputConnection ?: return
+    private fun updateSuggestions(forceSuggestions: Boolean = false) {
+        val ic = currentInputConnection
+        if (ic == null) {
+            candidateBar.showSuggestions(emptyList(), hasActiveTyping = false)
+            return
+        }
+
         val before = ic.getTextBeforeCursor(32, 0)?.toString().orEmpty()
         val currentPrefix = suggestionEngine.extractCurrentWord(before)
         val activeOtp = OtpRepository.getActiveOtp()
@@ -577,9 +583,14 @@ class VeloraImeService : InputMethodService() {
         }
         suggestions.addAll(suggestionEngine.getSuggestions(currentPrefix, isMyanmarActive))
 
-        val hasSpecialOrTyping =
-            currentPrefix.isNotEmpty() || activeOtp != null || activeClip != null
-        candidateBar.showSuggestions(suggestions.take(3), hasSpecialOrTyping)
+        // OTP/clipboard availability alone is not typing. Idle must always show
+        // the toolbar; their candidates are shown only while a word is being typed.
+        val hasActiveTyping = currentPrefix.isNotEmpty()
+        candidateBar.showSuggestions(
+            suggestions.take(3),
+            hasActiveTyping = hasActiveTyping,
+            forceSuggestions = forceSuggestions
+        )
     }
 
     private fun commitCandidateWord(word: String) {
