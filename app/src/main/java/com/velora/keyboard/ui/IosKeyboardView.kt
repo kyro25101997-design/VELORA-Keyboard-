@@ -140,7 +140,7 @@ class IosKeyboardView @JvmOverloads constructor(
         super.onSizeChanged(w, h, oldw, oldh)
         cachedGlassShader = LinearGradient(
             0f, 0f, 0f, h.toFloat(),
-            intArrayOf(0xD91A2436.toInt(), 0xE60F172A.toInt()),
+            intArrayOf(0xB31E293B.toInt(), 0xCC0F172A.toInt()),
             null,
             Shader.TileMode.CLAMP
         )
@@ -222,6 +222,19 @@ class IosKeyboardView @JvmOverloads constructor(
                     key.rect.bottom
                 )
                 canvas.drawRoundRect(faceRect, cornerRadius, cornerRadius, keyPaint)
+
+                // Liquid Glass ဖြစ်ပါက ခလုတ်မျက်နှာပြင်ပေါ်တွင် ဖန်သားအလင်းပြန် (Glass Sheen) ဆွဲခြင်း
+                if (theme.isGlass) {
+                    val sheenShader = LinearGradient(
+                        0f, faceRect.top, 0f, faceRect.bottom,
+                        intArrayOf(0x45FFFFFF, 0x08FFFFFF),
+                        null,
+                        Shader.TileMode.CLAMP
+                    )
+                    keyPaint.shader = sheenShader
+                    canvas.drawRoundRect(faceRect, cornerRadius, cornerRadius, keyPaint)
+                    keyPaint.shader = null
+                }
 
                 // iOS Light နှင့် Liquid Glass ၂ ခုလုံးတွင် 1dp Keycap Border ဆွဲခြင်း
                 if (theme.keyBorderColor != android.graphics.Color.TRANSPARENT) {
