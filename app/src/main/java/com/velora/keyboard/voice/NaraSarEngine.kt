@@ -39,6 +39,13 @@ class NaraSarEngine(private val context: Context) {
         private const val MODEL_URL = "https://huggingface.co/YeeNyunn/nara-sar/resolve/main/onnx/acoustic.onnx"
         private const val LM_URL = "https://huggingface.co/YeeNyunn/nara-sar/resolve/main/language.lm"
         private const val CONFIG_URL = "https://huggingface.co/YeeNyunn/nara-sar/resolve/main/sar.json"
+        private const val LICENSE_URL = "https://huggingface.co/YeeNyunn/nara-sar/resolve/main/LICENSE"
+        private const val NOTICE_URL = "https://huggingface.co/YeeNyunn/nara-sar/resolve/main/NOTICE"
+        private const val MODEL_SHA = "f16c6e4bc3274699004bef99af18bb4be08add6ec7d8b0a036fa48210cdab058"
+        private const val LM_SHA = "a3d35159009285b32973acbfea40ebc1dd03df71032b83119217f255d4ce3558"
+        private const val CONFIG_SHA = "ccd3f72f3db378ec2a2749d99ed8e28e532a356d8ed0ab634c2962f75852571"
+        private const val LICENSE_SHA = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        private const val NOTICE_SHA = "e30fea7207e29fdf6f5b8c9d071f74593fe8410af85df19af67597a12fb7
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -88,16 +95,18 @@ class NaraSarEngine(private val context: Context) {
                 if (!isModelCachedOnDevice()) {
                     sharedModelDir.mkdirs()
                     postMain { onProgress("Nara SAR acoustic model ဒေါင်းလုဒ်...") }
-                    downloadFile(MODEL_URL, onnxFile) { percent ->
+                    downloadFile(MODEL_URL, onnxFile, MODEL_SHA) { percent ->
                         postMain { onProgress("Acoustic model: " + percent + "%") }
                     }
                     postMain { onProgress("Nara SAR bilingual language model ဒေါင်းလုဒ်...") }
-                    downloadFile(LM_URL, lmFile) { percent ->
+                    downloadFile(LM_URL, lmFile, LM_SHA) { percent ->
                         postMain { onProgress("Language model: " + percent + "%") }
                     }
-                    downloadFile(CONFIG_URL, configFile) { percent ->
+                    downloadFile(CONFIG_URL, configFile, CONFIG_SHA) { percent ->
                         postMain { onProgress("Nara config: " + percent + "%") }
                     }
+                    downloadFile(LICENSE_URL, File(sharedModelDir, "LICENSE"), LICENSE_SHA) { }
+                    downloadFile(NOTICE_URL, File(sharedModelDir, "NOTICE"), NOTICE_SHA) { }
                 }
                 loadOnnxSession()
                 NaraSarFinalDecoder(sharedModelDir).close()
@@ -114,6 +123,7 @@ class NaraSarEngine(private val context: Context) {
     private fun downloadFile(
         urlString: String,
         destination: File,
+        expectedSha256: String? = null,
         onPercent: (Int) -> Unit
     ) {
         val temporary = File(destination.parentFile, destination.name + ".part")
@@ -153,6 +163,21 @@ class NaraSarEngine(private val context: Context) {
             }
             check(temporary.exists() && temporary.length() > 100L) {
                 "Downloaded file is empty"
+            }
+            if (expectedSha256 != null) {
+                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                temporary.inputStream().buffered().use { input ->
+                    val bytes = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = input.read(bytes)
+                        if (count < 0) break
+                        digest.update(bytes, 0, count)
+                    }
+                }
+                val actual = digest.digest().joinToString("") { "%02x".format(it) }
+                check(actual.equals(expectedSha256, true)) {
+                    "SHA-256 verification failed for " + destination.name
+                }
             }
             if (destination.exists()) destination.delete()
             if (!temporary.renameTo(destination)) {
