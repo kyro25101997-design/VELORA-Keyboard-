@@ -126,7 +126,19 @@ class IosKeyboardView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        canvas.drawColor(theme.bgColor)
+        if (theme.isGlass) {
+            val glassShader = android.graphics.LinearGradient(
+                0f, 0f, 0f, height.toFloat(),
+                intArrayOf(0xE61E293B.toInt(), 0xF20F172A.toInt()),
+                null,
+                android.graphics.Shader.TileMode.CLAMP
+            )
+            keyPaint.shader = glassShader
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), keyPaint)
+            keyPaint.shader = null
+        } else {
+            canvas.drawColor(theme.bgColor)
+        }
 
         val rows = layoutSpec?.rows ?: return
         shadowPaint.color = theme.keyShadowColor
