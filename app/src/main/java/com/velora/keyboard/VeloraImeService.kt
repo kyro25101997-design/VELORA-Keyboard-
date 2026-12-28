@@ -51,6 +51,7 @@ class VeloraImeService : InputMethodService() {
     private var isVoiceModelLoaded = false
     private var isVoiceModelLoading = false
     private var lastHandwritingCommit = ""
+    private var displayedClipboardClip: String? = null
 
     private enum class ActivePanel { KEYBOARD, HANDWRITING, EMOJI, CLIPBOARD, VOICE }
     private var currentPanel = ActivePanel.KEYBOARD
@@ -118,16 +119,23 @@ class VeloraImeService : InputMethodService() {
                     OtpRepository.consumeOtp()
                     showToolbar()
                 } else if (selectedWord.startsWith("📋 ")) {
-                    val clipToPaste = clipboardManager.consumeActiveBarClip()
-                    if (clipToPaste != null) {
+                    // Paste the exact clip whose preview was rendered.
+                    val clipToPaste = displayedClipboardClip
+                    if (!clipToPaste.isNullOrEmpty()) {
                         currentInputConnection?.commitText(clipToPaste, 1)
                     }
+                    displayedClipboardClip = null
                     updateSuggestions()
                 } else if (selectedWord.startsWith("Theme:")) {
                     updateSuggestions()
                 } else if (currentPanel == ActivePanel.HANDWRITING) {
-                    currentInputConnection?.let { MyanmarComposer.smartDelete(it) }
-                    currentInputConnection?.commitText(selectedWord, 1)
+                    currentInputConnection?.let { connection ->
+                        if (lastHandwritingCommit.isNotEmpty()) {
+                            connection.deleteSurroundingText(lastHandwritingCommit.length, 0)
+                        }
+                        connection.commitText(selectedWord, 1)
+                    }
+                    lastHandwritingCommit = selectedWord
                 } else {
                     commitCandidateWord(selectedWord)
                 }
@@ -235,9 +243,7 @@ class VeloraImeService : InputMethodService() {
             }
             onEnterClicked = {
                 learnCurrentWordBeforeCursor()
-                currentInputConnection?.sendKeyEvent(
-                    KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)
-                )
+                performEnterAction()
                 lastHandwritingCommit = ""
                 updateSuggestions()
             }
@@ -546,9 +552,7 @@ class VeloraImeService : InputMethodService() {
             }
             10 -> {
                 learnCurrentWordBeforeCursor()
-                connection?.sendKeyEvent(
-                    KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)
-                )
+                performEnterAction()
                 lastHandwritingCommit = ""
             }
             32 -> {
@@ -573,6 +577,20 @@ class VeloraImeService : InputMethodService() {
         }
     }
 
+    private fun performEnterAction() {
+        val handled = try {
+            sendDefaultEditorAction(true)
+        } catch (_: Exception) {
+            false
+        }
+        if (!handled) {
+            currentInputConnection?.let { connection ->
+                connection.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+                connection.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+            }
+        }
+    }
+
     private fun learnCurrentWordBeforeCursor() {
         val connection = currentInputConnection ?: return
         val before = connection.getTextBeforeCursor(32, 0)?.toString().orEmpty()
@@ -591,6 +609,7 @@ class VeloraImeService : InputMethodService() {
         val currentPrefix = suggestionEngine.extractCurrentWord(before)
         val activeOtp = OtpRepository.getActiveOtp()
         val activeClip = clipboardManager.activeBarClip
+        displayedClipboardClip = activeClip
 
         val suggestions = mutableListOf<String>()
         if (activeOtp != null) {
@@ -600,7 +619,12 @@ class VeloraImeService : InputMethodService() {
             val preview = if (activeClip.length > 14) activeClip.take(14) + "…" else activeClip
             suggestions.add("📋 $preview")
         }
-        suggestions.addAll(suggestionEngine.getSuggestions(currentPrefix, isMyanmarActive))
+        val engineSuggestions = suggestionEngine.getSuggestions(currentPrefix, isMyanmarActive)
+        suggestions.addAll(engineSuggestions)
+        ErrorDiagnostic.recordEvent(
+            this,
+            "SUGGESTION_TRACE prefixLength=${currentPrefix.length} prefix=${currentPrefix} myanmar=${isMyanmarActive} engineCount=${engineSuggestions.size} first=${engineSuggestions.firstOrNull().orEmpty()}"
+        )
 
         // OTP/clipboard availability alone is not typing. Idle must always show
         // the toolbar; their candidates are shown only while a word is being typed.
