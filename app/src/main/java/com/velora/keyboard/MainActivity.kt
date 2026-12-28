@@ -280,7 +280,7 @@ class MainActivity : Activity() {
         layout.addView(testInput)
 
         val diagnosticButton = Button(this).apply {
-            text = "Error Diagnostic — Log ကြည့် / Copy / Share"
+            text = "Error Diagnostic — နောက်ဆုံး 25 ခု ကြည့်ရန်"
             setOnClickListener { showErrorDiagnostic() }
         }
         layout.addView(createDivider())
@@ -291,7 +291,8 @@ class MainActivity : Activity() {
     }
 
     private fun showErrorDiagnostic() {
-        val report = ErrorDiagnostic.readLatest(this)
+        val report = ErrorDiagnostic.readHistory(this)
+        val count = ErrorDiagnostic.errorCount(this)
         val reportView = TextView(this).apply {
             text = report
             textSize = 12f
@@ -299,22 +300,34 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(12), dp(12), dp(12))
             setTextIsSelectable(true)
         }
-        val scroll = ScrollView(this).apply { addView(reportView) }
+        val scroll = ScrollView(this).apply {
+            addView(reportView)
+            isFillViewport = true
+        }
         val dialog = AlertDialog.Builder(this)
-            .setTitle("VELORA Error Diagnostic")
+            .setTitle("VELORA Error History ($count/25)")
             .setView(scroll)
-            .setNeutralButton("Copy") { _, _ ->
+            .setNeutralButton("Copy All") { _, _ ->
                 val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("VELORA Error Report", report))
+                clipboard.setPrimaryClip(ClipData.newPlainText("VELORA Error History", report))
             }
-            .setNegativeButton("Close", null)
+            .setNegativeButton("Clear") { _, _ ->
+                AlertDialog.Builder(this)
+                    .setTitle("Error History ဖျက်မလား?")
+                    .setMessage("သိမ်းထားတဲ့ Error မှတ်တမ်း $count ခုလုံး ဖျက်ပစ်မယ်။")
+                    .setNegativeButton("မဖျက်ပါ", null)
+                    .setPositiveButton("ဖျက်မယ်") { _, _ ->
+                        ErrorDiagnostic.clear(this)
+                    }
+                    .show()
+            }
             .setPositiveButton("Share") { _, _ ->
                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
-                    putExtra(Intent.EXTRA_SUBJECT, "VELORA Keyboard Error Report")
+                    putExtra(Intent.EXTRA_SUBJECT, "VELORA Keyboard Error History")
                     putExtra(Intent.EXTRA_TEXT, report)
                 }
-                startActivity(Intent.createChooser(shareIntent, "Error Report ပို့ရန်"))
+                startActivity(Intent.createChooser(shareIntent, "Error History ပို့ရန်"))
             }
             .create()
         dialog.show()
