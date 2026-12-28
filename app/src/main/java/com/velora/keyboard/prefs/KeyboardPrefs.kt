@@ -11,6 +11,7 @@ object KeyboardPrefs {
     private const val KEY_THEME_MODE = "key_theme_mode"
     private const val KEY_HAPTIC_ENABLED = "key_haptic_enabled"
     private const val KEY_SOUND_ENABLED = "key_sound_enabled"
+    private const val KEY_SHOW_HINTS = "key_show_hints"
 
     const val MODE_AUTO = "auto"
     const val MODE_IOS_LIGHT = "ios_light"
@@ -83,5 +84,17 @@ object KeyboardPrefs {
 
     fun setSoundEnabled(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putBoolean(KEY_SOUND_ENABLED, enabled).apply()
+    }
+
+    fun isShowHintsEnabled(context: Context): Boolean {
+        return context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_SHOW_HINTS, false)
+    }
+
+    fun setShowHintsEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_SHOW_HINTS, enabled)
+            .apply()
     }
 }
