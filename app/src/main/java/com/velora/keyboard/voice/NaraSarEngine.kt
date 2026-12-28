@@ -45,7 +45,7 @@ class NaraSarEngine(private val context: Context) {
         private const val LM_SHA = "a3d35159009285b32973acbfea40ebc1dd03df71032b83119217f255d4ce3558"
         private const val CONFIG_SHA = "2ccd3f72f3db378ec2a2749d99ed8e28e532a356d8ed0ab634c2962f75852571"
         private const val LICENSE_SHA = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
-        private const val NOTICE_SHA = "5608e30fea7207e29fdf6f5b8c9d071f74593fe8410af85df19af67597a12fb6
+        private const val NOTICE_SHA = "5608e30fea7207e29fdf6f5b8c9d071f74593fe8410af85df19af67597a12fb6"
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
