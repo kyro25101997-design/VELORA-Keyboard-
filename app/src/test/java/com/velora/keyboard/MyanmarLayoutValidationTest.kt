@@ -3,8 +3,11 @@ package com.velora.keyboard
 import com.velora.keyboard.model.LayoutJsonLoader
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 import java.io.File
 
+@RunWith(RobolectricTestRunner::class)
 class MyanmarLayoutValidationTest {
 
     @Test
