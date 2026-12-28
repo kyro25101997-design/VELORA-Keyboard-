@@ -6,10 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
-import android.os.Environment
 import android.provider.Settings
 import android.view.Gravity
 import android.view.inputmethod.InputMethodManager
@@ -161,67 +158,29 @@ class MainActivity : Activity() {
     private fun refreshVoiceButtonStatus() {
         val hasMic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
-        val hasStorage = voiceEngine.hasStoragePermission()
         val hasModel = voiceEngine.isModelCachedOnDevice()
-
         btnVoiceSetup.text = when {
-            hasStorage && hasModel && hasMic ->
-                "✓ Nara SAR Voice Model အသင့်ရှိနေပါပြီ (Offline Ready)"
-            hasStorage && hasModel ->
-                "✓ Model တွေ့ရှိပြီး — Mic Permission နှိပ်ဖွင့်ပါ"
-            !hasStorage ->
-                "3. Setup Offline Voice (Storage Permission)"
-            !hasMic ->
-                "3. Setup Offline Voice (Mic Permission)"
-            else ->
-                "3. Setup Offline Voice (Download Model)"
+            hasModel && hasMic -> "✓ Nara SAR Voice Model အသင့်ရှိနေပါပြီ (Offline Ready)"
+            hasModel -> "✓ Model တွေ့ရှိပြီး — Mic Permission ဖွင့်ပါ"
+            !hasMic -> "3. Setup Offline Voice (Mic Permission)"
+            else -> "3. Setup Offline Voice (Download Model)"
         }
     }
 
     private fun handleVoiceSetupClick() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            if (!Environment.isExternalStorageManager()) {
-                try {
-                    val intent = Intent(
-                        Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                        Uri.parse("package:$packageName")
-                    )
-                    startActivity(intent)
-                } catch (_: Exception) {
-                    startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
-                }
-                return
-            }
-        } else if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissions(
-                arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
-                REQUEST_STORAGE_PERMISSION
-            )
-            return
-        }
-
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
             PackageManager.PERMISSION_GRANTED
         ) {
-            requestPermissions(
-                arrayOf(Manifest.permission.RECORD_AUDIO),
-                REQUEST_MIC_PERMISSION
-            )
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC_PERMISSION)
             return
         }
-
         btnVoiceSetup.isEnabled = false
         voiceEngine.ensureModelReady(
-            onProgress = { message ->
-                runOnUiThread { btnVoiceSetup.text = message }
-            },
+            onProgress = { message -> runOnUiThread { btnVoiceSetup.text = message } },
             onReady = {
                 runOnUiThread {
                     btnVoiceSetup.isEnabled = true
-                    btnVoiceSetup.text =
-                        "✓ Nara SAR Model အသင့်ဖြစ်ပါပြီ (Download/VELORA_Voice_Model)"
+                    btnVoiceSetup.text = "✓ Nara SAR Model အသင့်ဖြစ်ပါပြီ (Offline Ready)"
                 }
             },
             onError = { error ->
@@ -241,8 +200,7 @@ class MainActivity : Activity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         when (requestCode) {
-            REQUEST_MIC_PERMISSION,
-            REQUEST_STORAGE_PERMISSION -> {
+            REQUEST_MIC_PERMISSION -> {
                 if (grantResults.isNotEmpty() &&
                     grantResults.all { it == PackageManager.PERMISSION_GRANTED }
                 ) {
@@ -261,6 +219,5 @@ class MainActivity : Activity() {
 
     private companion object {
         const val REQUEST_MIC_PERMISSION = 1001
-        const val REQUEST_STORAGE_PERMISSION = 1002
     }
 }
