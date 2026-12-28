@@ -137,6 +137,15 @@ class IosKeyboardView @JvmOverloads constructor(
         }
     }
 
+    private fun getDisplayLabel(key: KeySpec): String {
+        return when {
+            key.isSpecial || key.code == 32 -> key.label
+            isShifted && !key.shift.isNullOrEmpty() -> key.shift
+            isShifted && key.commit != null -> key.commit.uppercase()
+            else -> key.label
+        }
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (theme.isGlass) {
@@ -196,14 +205,17 @@ class IosKeyboardView @JvmOverloads constructor(
                     )
                 }
 
-                val displayLabel = when {
-                    key.isSpecial -> key.label
-                    isShifted && !key.shift.isNullOrEmpty() -> key.shift
-                    isShifted && key.commit != null -> key.commit.uppercase()
-                    else -> key.label
+                val displayLabel = getDisplayLabel(key)
+                var targetTextSize = if (displayLabel.length > 2) 14f * density else 21f * density
+                textPaint.textSize = targetTextSize
+
+                val maxTextWidth = faceRect.width() - (6f * density)
+                val measuredWidth = textPaint.measureText(displayLabel)
+                if (measuredWidth > maxTextWidth && maxTextWidth > 0f) {
+                    targetTextSize *= (maxTextWidth / measuredWidth)
+                    textPaint.textSize = targetTextSize
                 }
 
-                textPaint.textSize = if (displayLabel.length > 2) 14f * density else 21f * density
                 val textY = faceRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
                 canvas.drawText(displayLabel, faceRect.centerX(), textY, textPaint)
             }
