@@ -158,7 +158,7 @@ internal class NaraSarFinalDecoder(modelDir: File) : AutoCloseable {
             var high = count
             while (low < high) {
                 val mid = (low + high) ushr 1
-                val view = data.duplicate()
+                val view = data.duplicate().order(ByteOrder.LITTLE_ENDIAN)
                 view.position(start + offset + mid * recordSize)
                 var cmp = 0
                 for (i in key.indices) {
