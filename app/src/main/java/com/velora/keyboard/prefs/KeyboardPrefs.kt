@@ -5,12 +5,14 @@ import com.velora.keyboard.theme.KeyboardTheme
 
 object KeyboardPrefs {
     private const val PREF_NAME = "velora_keyboard_prefs"
-    private const val KEY_HEIGHT_SCALE = "key_height_scale" // 80 to 140 (%)
+    private const val KEY_HEIGHT_SCALE = "key_height_scale"
     private const val KEY_THEME_ID = "key_theme_id"
+    private const val KEY_HAPTIC_ENABLED = "key_haptic_enabled"
+    private const val KEY_SOUND_ENABLED = "key_sound_enabled"
 
     fun getHeightScale(context: Context): Int {
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-        return prefs.getInt(KEY_HEIGHT_SCALE, 110) // Default 110% (လက်နှစ်ဖက်နဲ့ရိုက်ရန် သင့်တော်သောအမြင့်)
+        return context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_HEIGHT_SCALE, 110)
     }
 
     fun setHeightScale(context: Context, scalePercent: Int) {
@@ -30,6 +32,30 @@ object KeyboardPrefs {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_THEME_ID, theme.id)
+            .apply()
+    }
+
+    fun isHapticEnabled(context: Context): Boolean {
+        return context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_HAPTIC_ENABLED, true)
+    }
+
+    fun setHapticEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_HAPTIC_ENABLED, enabled)
+            .apply()
+    }
+
+    fun isSoundEnabled(context: Context): Boolean {
+        return context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_SOUND_ENABLED, true)
+    }
+
+    fun setSoundEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_SOUND_ENABLED, enabled)
             .apply()
     }
 }
