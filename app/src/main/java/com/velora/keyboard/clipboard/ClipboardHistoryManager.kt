@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
+import com.velora.keyboard.otp.OtpRepository
 import org.json.JSONArray
 
 class ClipboardHistoryManager(context: Context) {
@@ -51,6 +52,7 @@ class ClipboardHistoryManager(context: Context) {
         val clean = text.trim()
         if (clean.isEmpty() || clean == activeBarClip) return
 
+        OtpRepository.submitCandidateText(clean)
         activeBarClip = clean
         history.remove(clean)
         history.add(0, clean)
