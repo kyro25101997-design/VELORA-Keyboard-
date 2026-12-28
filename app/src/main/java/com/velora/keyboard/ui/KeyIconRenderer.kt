@@ -63,7 +63,7 @@ object KeyIconRenderer {
             -104 -> drawClipboardIcon(canvas, cx, cy, s)
             -105 -> drawMicIcon(canvas, cx, cy, s)
             -106 -> drawKeyboardIcon(canvas, cx, cy, s)
-            -107 -> drawBackArrowIcon(canvas, cx, cy, s)
+            -107 -> drawAppsGridIcon(canvas, cx, cy, s)
         }
     }
 
@@ -191,13 +191,16 @@ object KeyIconRenderer {
         }
         canvas.drawLine(cx - w * 0.45f, cy + h * 0.44f, cx + w * 0.45f, cy + h * 0.44f, strokePaint)
     }
-    // Back navigation chevron used by the candidate bar.
-    private fun drawBackArrowIcon(canvas: Canvas, cx: Float, cy: Float, s: Float) {
-        path.reset()
-        path.moveTo(cx + s * 0.55f, cy - s * 0.82f)
-        path.lineTo(cx - s * 0.35f, cy)
-        path.lineTo(cx + s * 0.55f, cy + s * 0.82f)
-        canvas.drawPath(path, strokePaint)
+    // Toolbar / Apps 4-Square Rounded Grid Icon (⊞)
+    private fun drawAppsGridIcon(canvas: Canvas, cx: Float, cy: Float, s: Float) {
+        val gap = s * 0.16f
+        val box = s * 0.58f
+        val r = s * 0.16f
+
+        canvas.drawRoundRect(RectF(cx - gap - box, cy - gap - box, cx - gap, cy - gap), r, r, strokePaint)
+        canvas.drawRoundRect(RectF(cx + gap, cy - gap - box, cx + gap + box, cy - gap), r, r, strokePaint)
+        canvas.drawRoundRect(RectF(cx - gap - box, cy + gap, cx - gap, cy + gap + box), r, r, strokePaint)
+        canvas.drawRoundRect(RectF(cx + gap, cy + gap, cx + gap + box, cy + gap + box), r, r, strokePaint)
     }
 
 }
