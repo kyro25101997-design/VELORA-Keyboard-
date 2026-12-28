@@ -1,10 +1,15 @@
 package com.velora.keyboard
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.provider.Settings
 import android.view.Gravity
 import android.view.inputmethod.InputMethodManager
@@ -16,10 +21,16 @@ import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 import com.velora.keyboard.prefs.KeyboardPrefs
+import com.velora.keyboard.voice.NaraSarEngine
 
 class MainActivity : Activity() {
+
+    private lateinit var voiceEngine: NaraSarEngine
+    private lateinit var btnVoiceSetup: Button
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        voiceEngine = NaraSarEngine(this)
 
         val scrollView = ScrollView(this).apply {
             setBackgroundColor(Color.parseColor("#101827"))
@@ -50,10 +61,15 @@ class MainActivity : Activity() {
         val btnSelect = Button(this).apply {
             text = "2. Select Input Method"
             setOnClickListener {
-                val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
-                imm.showInputMethodPicker()
+                val manager = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+                manager.showInputMethodPicker()
             }
         }
+
+        btnVoiceSetup = Button(this).apply {
+            setOnClickListener { handleVoiceSetupClick() }
+        }
+        refreshVoiceButtonStatus()
 
         val currentScale = KeyboardPrefs.getHeightScale(this)
         val heightLabel = TextView(this).apply {
@@ -65,16 +81,20 @@ class MainActivity : Activity() {
 
         val heightSlider = SeekBar(this).apply {
             max = 60
-            progress = currentScale - 80
+            progress = (currentScale - 80).coerceIn(0, 60)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                override fun onProgressChanged(
+                    seekBar: SeekBar?,
+                    progress: Int,
+                    fromUser: Boolean
+                ) {
                     val newScale = progress + 80
                     heightLabel.text = "Key Height (ခလုတ်အမြင့်): $newScale%"
                     KeyboardPrefs.setHeightScale(this@MainActivity, newScale)
                 }
 
-                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
             })
         }
 
@@ -84,8 +104,8 @@ class MainActivity : Activity() {
             setTextColor(Color.parseColor("#E2E8F0"))
             isChecked = KeyboardPrefs.isHapticEnabled(this@MainActivity)
             setPadding(0, 36, 0, 16)
-            setOnCheckedChangeListener { _, isChecked ->
-                KeyboardPrefs.setHapticEnabled(this@MainActivity, isChecked)
+            setOnCheckedChangeListener { _, checked ->
+                KeyboardPrefs.setHapticEnabled(this@MainActivity, checked)
             }
         }
 
@@ -95,12 +115,12 @@ class MainActivity : Activity() {
             setTextColor(Color.parseColor("#E2E8F0"))
             isChecked = KeyboardPrefs.isSoundEnabled(this@MainActivity)
             setPadding(0, 16, 0, 36)
-            setOnCheckedChangeListener { _, isChecked ->
-                KeyboardPrefs.setSoundEnabled(this@MainActivity, isChecked)
+            setOnCheckedChangeListener { _, checked ->
+                KeyboardPrefs.setSoundEnabled(this@MainActivity, checked)
             }
         }
 
-        val testBoxBg = GradientDrawable().apply {
+        val testBoxBackground = GradientDrawable().apply {
             setColor(Color.parseColor("#1E293B"))
             cornerRadius = 24f
             setStroke(2, Color.parseColor("#38BDF8"))
@@ -114,12 +134,13 @@ class MainActivity : Activity() {
             minLines = 3
             gravity = Gravity.TOP or Gravity.START
             setPadding(36, 28, 36, 28)
-            background = testBoxBg
+            background = testBoxBackground
         }
 
         layout.addView(title)
         layout.addView(btnEnable)
         layout.addView(btnSelect)
+        layout.addView(btnVoiceSetup)
         layout.addView(heightLabel)
         layout.addView(heightSlider)
         layout.addView(switchHaptic)
@@ -128,5 +149,118 @@ class MainActivity : Activity() {
 
         scrollView.addView(layout)
         setContentView(scrollView)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::voiceEngine.isInitialized && ::btnVoiceSetup.isInitialized) {
+            refreshVoiceButtonStatus()
+        }
+    }
+
+    private fun refreshVoiceButtonStatus() {
+        val hasMic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        val hasStorage = voiceEngine.hasStoragePermission()
+        val hasModel = voiceEngine.isModelCachedOnDevice()
+
+        btnVoiceSetup.text = when {
+            hasStorage && hasModel && hasMic ->
+                "✓ Nara SAR Voice Model အသင့်ရှိနေပါပြီ (Offline Ready)"
+            hasStorage && hasModel ->
+                "✓ Model တွေ့ရှိပြီး — Mic Permission နှိပ်ဖွင့်ပါ"
+            !hasStorage ->
+                "3. Setup Offline Voice (Storage Permission)"
+            !hasMic ->
+                "3. Setup Offline Voice (Mic Permission)"
+            else ->
+                "3. Setup Offline Voice (Download Model)"
+        }
+    }
+
+    private fun handleVoiceSetupClick() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (!Environment.isExternalStorageManager()) {
+                try {
+                    val intent = Intent(
+                        Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        Uri.parse("package:$packageName")
+                    )
+                    startActivity(intent)
+                } catch (_: Exception) {
+                    startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                }
+                return
+            }
+        } else if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(
+                arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
+                REQUEST_STORAGE_PERMISSION
+            )
+            return
+        }
+
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(
+                arrayOf(Manifest.permission.RECORD_AUDIO),
+                REQUEST_MIC_PERMISSION
+            )
+            return
+        }
+
+        btnVoiceSetup.isEnabled = false
+        voiceEngine.ensureModelReady(
+            onProgress = { message ->
+                runOnUiThread { btnVoiceSetup.text = message }
+            },
+            onReady = {
+                runOnUiThread {
+                    btnVoiceSetup.isEnabled = true
+                    btnVoiceSetup.text =
+                        "✓ Nara SAR Model အသင့်ဖြစ်ပါပြီ (Download/VELORA_Voice_Model)"
+                }
+            },
+            onError = { error ->
+                runOnUiThread {
+                    btnVoiceSetup.isEnabled = true
+                    btnVoiceSetup.text = error
+                }
+            }
+        )
+    }
+
+    @Deprecated("Deprecated in Android API 23; retained for compatibility with this setup flow")
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        when (requestCode) {
+            REQUEST_MIC_PERMISSION,
+            REQUEST_STORAGE_PERMISSION -> {
+                if (grantResults.isNotEmpty() &&
+                    grantResults.all { it == PackageManager.PERMISSION_GRANTED }
+                ) {
+                    handleVoiceSetupClick()
+                } else {
+                    refreshVoiceButtonStatus()
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        if (::voiceEngine.isInitialized) voiceEngine.release()
+        super.onDestroy()
+    }
+
+    private companion object {
+        const val REQUEST_MIC_PERMISSION = 1001
+        const val REQUEST_STORAGE_PERMISSION = 1002
     }
 }
