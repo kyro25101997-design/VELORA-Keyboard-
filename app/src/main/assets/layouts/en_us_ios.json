@@ -1,11 +1,47 @@
 {
   "id": "en_us_ios",
-  "language": "en_US",
-  "displayName": "English (US)",
-  "style": "ios",
+  "locale": "en_US",
   "rows": [
-    ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
-    ["a", "s", "d", "f", "g", "h", "j", "k", "l"],
-    ["z", "x", "c", "v", "b", "n", "m"]
+    [
+      { "label": "q", "commit": "q", "popup": ["1"] },
+      { "label": "w", "commit": "w", "popup": ["2"] },
+      { "label": "e", "commit": "e", "popup": ["3", "é", "è"] },
+      { "label": "r", "commit": "r", "popup": ["4"] },
+      { "label": "t", "commit": "t", "popup": ["5"] },
+      { "label": "y", "commit": "y", "popup": ["6"] },
+      { "label": "u", "commit": "u", "popup": ["7", "ü", "ú"] },
+      { "label": "i", "commit": "i", "popup": ["8", "í", "ï"] },
+      { "label": "o", "commit": "o", "popup": ["9", "ó", "ö"] },
+      { "label": "p", "commit": "p", "popup": ["0"] }
+    ],
+    [
+      { "label": "a", "commit": "a", "popup": ["@", "á", "à"] },
+      { "label": "s", "commit": "s", "popup": ["$", "ß"] },
+      { "label": "d", "commit": "d" },
+      { "label": "f", "commit": "f" },
+      { "label": "g", "commit": "g" },
+      { "label": "h", "commit": "h" },
+      { "label": "j", "commit": "j" },
+      { "label": "k", "commit": "k" },
+      { "label": "l", "commit": "l" }
+    ],
+    [
+      { "label": "⇧", "code": -1, "weight": 1.4, "isSpecial": true },
+      { "label": "z", "commit": "z" },
+      { "label": "x", "commit": "x" },
+      { "label": "c", "commit": "c", "popup": ["ç"] },
+      { "label": "v", "commit": "v" },
+      { "label": "b", "commit": "b" },
+      { "label": "n", "commit": "n", "popup": ["ñ"] },
+      { "label": "m", "commit": "m" },
+      { "label": "⌫", "code": -5, "weight": 1.4, "isSpecial": true }
+    ],
+    [
+      { "label": "123", "code": -2, "weight": 1.3, "isSpecial": true },
+      { "label": "Theme", "code": -100, "weight": 1.3, "isSpecial": true },
+      { "label": "🌐", "code": -101, "weight": 1.1, "isSpecial": true },
+      { "label": "space", "commit": " ", "code": 32, "weight": 3.5, "isSpecial": false },
+      { "label": "return", "code": 10, "weight": 1.8, "isSpecial": true }
+    ]
   ]
 }
