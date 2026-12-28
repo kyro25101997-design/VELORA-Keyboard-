@@ -75,4 +75,30 @@ object MyanmarComposer {
         // ပုံမှန်စာလုံးအတိုင်း ရိုက်သွင်းခြင်း
         ic.commitText(text, 1)
     }
+    fun smartDelete(ic: InputConnection) {
+        val selected = ic.getSelectedText(0)
+        if (!selected.isNullOrEmpty()) {
+            ic.commitText("", 1)
+            return
+        }
+        val before = ic.getTextBeforeCursor(8, 0)?.toString().orEmpty()
+        if (before.isEmpty()) return
+        val last = before.last()
+        if (before.endsWith("င်္")) {
+            ic.deleteSurroundingText(3, 0)
+            return
+        }
+        if (before.length >= 2) {
+            val previous = before[before.length - 2]
+            if (previous == VIRAMA && isConsonant(last)) {
+                ic.deleteSurroundingText(2, 0)
+                return
+            }
+            if (Character.isLowSurrogate(last) && Character.isHighSurrogate(previous)) {
+                ic.deleteSurroundingText(2, 0)
+                return
+            }
+        }
+        ic.deleteSurroundingText(1, 0)
+    }
 }
