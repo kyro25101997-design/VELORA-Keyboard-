@@ -5,6 +5,8 @@ import android.graphics.Color
 import android.util.AttributeSet
 import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.velora.keyboard.feedback.KeyFeedbackManager
@@ -13,26 +15,81 @@ import com.velora.keyboard.theme.KeyboardTheme
 class CandidateBarView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
-) : LinearLayout(context, attrs) {
+) : FrameLayout(context, attrs) {
 
     var onCandidateSelected: ((String) -> Unit)? = null
+    var onToolbarAction: ((Int) -> Unit)? = null // -104=Clipboard, -102=Handwriting, -105=Voice, -100=Theme
 
     private val density = resources.displayMetrics.density
+    private val toolbarRow: LinearLayout
+    private val suggestionsRow: LinearLayout
+
+    private val toolbarIcons = mutableListOf<Pair<Int, ImageView>>()
     private val slotViews = mutableListOf<TextView>()
     private val dividerViews = mutableListOf<View>()
+    private val btnShowToolbar: TextView
+
+    private var isToolbarForced = false
+    private var currentTheme = KeyboardTheme.IOS_LIGHT
 
     init {
-        orientation = HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (40f * density).toInt())
+        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (42f * density).toInt())
+
+        // ၁။ Toolbar Row (စာမရိုက်သေးချိန်တွင် ပြသမည့် iOS Utility Bar)
+        toolbarRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+            setPadding((8f * density).toInt(), 0, (8f * density).toInt(), 0)
+        }
+
+        val toolCodes = listOf(
+            -104, // Clipboard
+            -102, // Handwriting
+            -105, // Voice Typing
+            -100  // Theme Switcher
+        )
+
+        for (code in toolCodes) {
+            val iconView = ImageView(context).apply {
+                scaleType = ImageView.ScaleType.CENTER
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+                setOnClickListener {
+                    KeyFeedbackManager.performFeedback(this, 32)
+                    onToolbarAction?.invoke(code)
+                }
+            }
+            toolbarIcons.add(code to iconView)
+            toolbarRow.addView(iconView)
+        }
+
+        // ၂။ Suggestions Row (စာရိုက်နေချိန်တွင် ပြသမည့် စကားလုံးခန့်မှန်းချက် ၃ ခု + Toolbar ပြန်ဖွင့်ခလုတ်)
+        suggestionsRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+            visibility = View.GONE
+        }
+
+        btnShowToolbar = TextView(context).apply {
+            text = "•••"
+            textSize = 13f
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams((38f * density).toInt(), LinearLayout.LayoutParams.MATCH_PARENT)
+            setOnClickListener {
+                KeyFeedbackManager.performFeedback(this, 32)
+                showToolbar()
+            }
+        }
+        suggestionsRow.addView(btnShowToolbar)
 
         for (i in 0 until 3) {
             val tv = TextView(context).apply {
-                layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
                 gravity = Gravity.CENTER
                 textSize = 15f
                 maxLines = 1
-                setPadding((8f * density).toInt(), 0, (8f * density).toInt(), 0)
+                setPadding((6f * density).toInt(), 0, (6f * density).toInt(), 0)
                 setOnClickListener {
                     val word = text?.toString().orEmpty()
                     if (word.isNotEmpty()) {
@@ -42,26 +99,44 @@ class CandidateBarView @JvmOverloads constructor(
                 }
             }
             slotViews.add(tv)
-            addView(tv)
+            suggestionsRow.addView(tv)
 
             if (i < 2) {
                 val divider = View(context).apply {
-                    layoutParams = LayoutParams((1f * density).toInt(), (20f * density).toInt())
+                    layoutParams = LinearLayout.LayoutParams((1f * density).toInt(), (20f * density).toInt())
                 }
                 dividerViews.add(divider)
-                addView(divider)
+                suggestionsRow.addView(divider)
             }
         }
+
+        addView(toolbarRow)
+        addView(suggestionsRow)
         applyTheme(KeyboardTheme.IOS_LIGHT)
     }
 
-    fun setSuggestions(words: List<String>) {
+    fun showToolbar() {
+        isToolbarForced = true
+        toolbarRow.visibility = View.VISIBLE
+        suggestionsRow.visibility = View.GONE
+    }
+
+    fun showSuggestions(words: List<String>, hasActiveTypingOrOtp: Boolean) {
         for (i in slotViews.indices) {
             slotViews[i].text = words.getOrNull(i).orEmpty()
+        }
+        if (hasActiveTypingOrOtp) {
+            isToolbarForced = false
+            toolbarRow.visibility = View.GONE
+            suggestionsRow.visibility = View.VISIBLE
+        } else if (!isToolbarForced) {
+            toolbarRow.visibility = View.VISIBLE
+            suggestionsRow.visibility = View.GONE
         }
     }
 
     fun applyTheme(theme: KeyboardTheme) {
+        currentTheme = theme
         val barBg = when (theme) {
             KeyboardTheme.IOS_LIGHT -> Color.parseColor("#D1D3D9")
             KeyboardTheme.IOS_DARK -> Color.parseColor("#1B1B1B")
@@ -73,11 +148,17 @@ class CandidateBarView @JvmOverloads constructor(
             KeyboardTheme.LIQUID_GLASS -> Color.parseColor("#40FFFFFF")
         }
         setBackgroundColor(barBg)
+        btnShowToolbar.setTextColor(theme.textColor)
+        btnShowToolbar.alpha = 0.7f
+
         for (tv in slotViews) {
             tv.setTextColor(theme.textColor)
         }
         for (div in dividerViews) {
             div.setBackgroundColor(dividerColor)
+        }
+        for ((code, imgView) in toolbarIcons) {
+            imgView.setImageDrawable(KeyIconRenderer.createIconDrawable(context, code, theme.textColor, 20f))
         }
     }
 }
