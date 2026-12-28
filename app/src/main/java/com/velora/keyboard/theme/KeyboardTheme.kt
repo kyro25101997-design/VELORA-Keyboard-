@@ -16,14 +16,14 @@ enum class KeyboardTheme(
 ) {
     IOS_LIGHT(
         id = "ios_light",
-        bgColor = Color.parseColor("#D1D3D9"),
-        keyNormalColor = Color.parseColor("#FFFFFF"),
-        keyPressedColor = Color.parseColor("#ACB3BF"),
-        keySpecialColor = Color.parseColor("#ACB3BF"),
+        bgColor = Color.parseColor("#E5E8EE"),           // Soft Cool Light Gray Background
+        keyNormalColor = Color.parseColor("#FFFFFF"),    // Pure White Keycap
+        keyPressedColor = Color.parseColor("#DCE1E9"),   // Soft Tap Highlight
+        keySpecialColor = Color.parseColor("#D5DAE3"),   // Subtle Muted Special Key
         keySpecialPressedColor = Color.parseColor("#FFFFFF"),
-        keyShadowColor = Color.parseColor("#898A8D"),
-        keyBorderColor = Color.TRANSPARENT,
-        textColor = Color.parseColor("#000000")
+        keyShadowColor = Color.TRANSPARENT,              // Clean Flat Look (No Dark Shadow)
+        keyBorderColor = Color.parseColor("#C5CBD6"),    // Crisp 1dp Keycap Outline
+        textColor = Color.parseColor("#111827")          // Deep Charcoal Text
     ),
     IOS_DARK(
         id = "ios_dark",
