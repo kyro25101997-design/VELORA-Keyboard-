@@ -76,7 +76,11 @@ class IosKeyboardView @JvmOverloads constructor(
 
     private var cachedGlassShader: LinearGradient? = null
 
-    private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    // Keep background, key fills and glass highlights on separate Paint instances.
+    // Sharing a shader Paint across these layers can cause stale shader/alpha state during rapid redraws.
+    private val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = null; alpha = 255 }
+    private val glassSheenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x18FFFFFF }
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -123,6 +127,7 @@ class IosKeyboardView @JvmOverloads constructor(
     private val popupRect = RectF()
     private val popupItemRects = mutableListOf<RectF>()
     private val faceRect = RectF()
+    private val glassSheenRect = RectF()
 
     private val longPressRunnable = Runnable {
         val key = pressedKey ?: return@Runnable
@@ -204,12 +209,14 @@ class IosKeyboardView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        // Always paint an opaque base first so translucent glass keycaps never reveal
+        // the host app/window underneath during a pressed-state redraw.
+        canvas.drawColor(theme.bgColor)
         if (theme.isGlass && cachedGlassShader != null) {
-            keyPaint.shader = cachedGlassShader
-            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), keyPaint)
-            keyPaint.shader = null
-        } else {
-            canvas.drawColor(theme.bgColor)
+            backgroundPaint.shader = cachedGlassShader
+            backgroundPaint.alpha = 255
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), backgroundPaint)
+            backgroundPaint.shader = null
         }
 
         val rows = layoutSpec?.rows ?: return
@@ -242,17 +249,21 @@ class IosKeyboardView @JvmOverloads constructor(
                 )
                 canvas.drawRoundRect(faceRect, cornerRadius, cornerRadius, keyPaint)
 
-                // Liquid Glass ဖြစ်ပါက ခလုတ်မျက်နှာပြင်ပေါ်တွင် ဖန်သားအလင်းပြန် (Glass Sheen) ဆွဲခြင်း
-                if (theme.isGlass) {
-                    val sheenShader = LinearGradient(
-                        0f, faceRect.top, 0f, faceRect.bottom,
-                        intArrayOf(0x45FFFFFF, 0x08FFFFFF),
-                        null,
-                        Shader.TileMode.CLAMP
+                // A subtle static top sheen avoids allocating/changing shaders on every
+                // key redraw. Suppress it while pressed so a tap cannot flash white.
+                if (theme.isGlass && !isPressed) {
+                    glassSheenRect.set(
+                        faceRect.left,
+                        faceRect.top,
+                        faceRect.right,
+                        faceRect.top + faceRect.height() * 0.42f
                     )
-                    keyPaint.shader = sheenShader
-                    canvas.drawRoundRect(faceRect, cornerRadius, cornerRadius, keyPaint)
-                    keyPaint.shader = null
+                    canvas.drawRoundRect(
+                        glassSheenRect,
+                        cornerRadius,
+                        cornerRadius,
+                        glassSheenPaint
+                    )
                 }
 
                 // iOS Light နှင့် Liquid Glass ၂ ခုလုံးတွင် 1dp Keycap Border ဆွဲခြင်း
