@@ -24,7 +24,7 @@ object KeyIconRenderer {
     private val path = Path()
 
     fun hasVectorIcon(code: Int): Boolean {
-        return code in listOf(-1, -5, 10, -100, -101, -102, -103, -104, -105, -106)
+        return code in listOf(-1, -5, 10, -100, -101, -102, -103, -104, -105, -106, -107)
     }
 
     fun createIconDrawable(context: Context, code: Int, color: Int, sizeDp: Float = 22f): Drawable {
@@ -63,6 +63,7 @@ object KeyIconRenderer {
             -104 -> drawClipboardIcon(canvas, cx, cy, s)
             -105 -> drawMicIcon(canvas, cx, cy, s)
             -106 -> drawKeyboardIcon(canvas, cx, cy, s)
+            -107 -> drawAppsGridIcon(canvas, cx, cy, s)
         }
     }
 
@@ -190,4 +191,16 @@ object KeyIconRenderer {
         }
         canvas.drawLine(cx - w * 0.45f, cy + h * 0.44f, cx + w * 0.45f, cy + h * 0.44f, strokePaint)
     }
+    // Toolbar / Apps 4-Square Rounded Grid Icon (⊞)
+    private fun drawAppsGridIcon(canvas: Canvas, cx: Float, cy: Float, s: Float) {
+        val gap = s * 0.16f
+        val box = s * 0.58f
+        val r = s * 0.16f
+
+        canvas.drawRoundRect(RectF(cx - gap - box, cy - gap - box, cx - gap, cy - gap), r, r, strokePaint)
+        canvas.drawRoundRect(RectF(cx + gap, cy - gap - box, cx + gap + box, cy - gap), r, r, strokePaint)
+        canvas.drawRoundRect(RectF(cx - gap - box, cy + gap, cx - gap, cy + gap + box), r, r, strokePaint)
+        canvas.drawRoundRect(RectF(cx + gap, cy + gap, cx + gap + box, cy + gap + box), r, r, strokePaint)
+    }
+
 }
