@@ -58,7 +58,7 @@ class NaraSarEngine(private val context: Context) {
     private val sharedModelDir: File by lazy {
         val modelDirectory = if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
             // Android 10 enforces scoped storage for targetSdk 34.
-            File(context.getExternalFilesDir("nara_sar") ?: File(context.filesDir, "nara_sar"))
+            context.getExternalFilesDir("nara_sar") ?: File(context.filesDir, "nara_sar")
         } else {
             File(
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
