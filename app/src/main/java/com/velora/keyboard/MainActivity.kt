@@ -1,6 +1,9 @@
 package com.velora.keyboard
 
 import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
@@ -24,12 +27,21 @@ import android.widget.TextView
 import com.velora.keyboard.otp.VeloraNotificationListener
 import com.velora.keyboard.prefs.KeyboardPrefs
 import com.velora.keyboard.voice.NaraSarEngine
+import com.velora.keyboard.voice.VoiceDownloadService
 
 class MainActivity : Activity() {
 
     private lateinit var voiceEngine: NaraSarEngine
     private lateinit var btnVoiceSetup: Button
     private lateinit var btnOtpAccess: Button
+    private lateinit var rowVoiceStatus: TextView
+    private var voiceReceiverRegistered = false
+    private val voiceProgressReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            refreshAllStatuses()
+        }
+    }
+    private val iosOrange = Color.parseColor("#F59E0B")
     private var pendingVoiceSetupAfterStorage = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -84,7 +96,13 @@ class MainActivity : Activity() {
         btnVoiceSetup = Button(this).apply {
             setOnClickListener { handleVoiceSetupClick() }
         }
-        refreshVoiceButtonStatus()
+        rowVoiceStatus = TextView(this).apply {
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            setPadding(20, 12, 20, 12)
+            setBackgroundColor(Color.parseColor("#263449"))
+        }
+        refreshAllStatuses()
 
         val currentScale = KeyboardPrefs.getHeightScale(this)
         val heightLabel = TextView(this).apply {
@@ -157,6 +175,7 @@ class MainActivity : Activity() {
         layout.addView(btnSelect)
         layout.addView(btnOtpAccess)
         layout.addView(btnVoiceSetup)
+        layout.addView(rowVoiceStatus)
         layout.addView(heightLabel)
         layout.addView(heightSlider)
         layout.addView(switchHaptic)
@@ -170,13 +189,43 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (::voiceEngine.isInitialized && ::btnVoiceSetup.isInitialized) {
-            refreshVoiceButtonStatus()
+            refreshAllStatuses()
+            if (!voiceReceiverRegistered) {
+                val filter = IntentFilter(VoiceDownloadService.ACTION_PROGRESS)
+                if (Build.VERSION.SDK_INT >= 33) {
+                    registerReceiver(voiceProgressReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                } else {
+                    @Suppress("DEPRECATION")
+                    registerReceiver(voiceProgressReceiver, filter)
+                }
+                voiceReceiverRegistered = true
+            }
         }
         if (::btnOtpAccess.isInitialized) refreshOtpAccessButtonStatus()
         if (pendingVoiceSetupAfterStorage && hasStorageAccess()) {
             pendingVoiceSetupAfterStorage = false
             handleVoiceSetupClick()
         }
+    }
+
+    override fun onPause() {
+        if (voiceReceiverRegistered) {
+            unregisterReceiver(voiceProgressReceiver)
+            voiceReceiverRegistered = false
+        }
+        super.onPause()
+    }
+
+    private fun refreshAllStatuses() {
+        if (::voiceEngine.isInitialized && ::btnVoiceSetup.isInitialized) {
+            refreshVoiceButtonStatus()
+        }
+        if (::btnOtpAccess.isInitialized) refreshOtpAccessButtonStatus()
+    }
+
+    private fun setBadgeStyle(view: TextView, status: String, color: Int) {
+        view.text = status
+        view.setTextColor(color)
     }
 
     private fun refreshOtpAccessButtonStatus() {
@@ -230,16 +279,36 @@ class MainActivity : Activity() {
             PackageManager.PERMISSION_GRANTED
         val hasModel = voiceEngine.isModelCachedOnDevice()
         val hasStorage = hasStorageAccess()
-        btnVoiceSetup.text = when {
-            !hasStorage -> "3. Setup Offline Voice (Allow All Files Access)"
-            hasModel && hasMic -> "✓ Nara SAR Voice Model အသင့်ရှိနေပါပြီ (Offline Ready)"
-            hasModel -> "✓ Model တွေ့ရှိပြီး — Mic Permission ဖွင့်ပါ"
-            !hasMic -> "3. Setup Offline Voice (Mic Permission)"
-            else -> "3. Setup Offline Voice (Download Model)"
+
+        when {
+            VoiceDownloadService.isDownloading -> {
+                setBadgeStyle(rowVoiceStatus, VoiceDownloadService.latestStatus, iosOrange)
+                btnVoiceSetup.text = "Nara SAR Model ဒေါင်းလုဒ်လုပ်နေသည်…"
+            }
+            hasModel && hasMic -> {
+                setBadgeStyle(rowVoiceStatus, "✓ Offline Voice Ready", Color.parseColor("#4ADE80"))
+                btnVoiceSetup.text = "✓ Nara SAR Voice Model အသင့်ရှိနေပါပြီ (Offline Ready)"
+            }
+            hasModel -> {
+                setBadgeStyle(rowVoiceStatus, "Model ရှိပြီး — Mic Permission လိုအပ်သည်", iosOrange)
+                btnVoiceSetup.text = "✓ Model တွေ့ရှိပြီး — Mic Permission ဖွင့်ပါ"
+            }
+            !hasStorage -> {
+                setBadgeStyle(rowVoiceStatus, "Storage Permission လိုအပ်သည်", iosOrange)
+                btnVoiceSetup.text = "3. Setup Offline Voice (Allow All Files Access)"
+            }
+            else -> {
+                setBadgeStyle(rowVoiceStatus, VoiceDownloadService.latestStatus, Color.LTGRAY)
+                btnVoiceSetup.text = "3. Setup Offline Voice (Download Model)"
+            }
         }
     }
 
     private fun handleVoiceSetupClick() {
+        if (voiceEngine.isModelCachedOnDevice()) {
+            refreshAllStatuses()
+            return
+        }
         if (!hasStorageAccess()) {
             requestStorageAccess()
             return
@@ -250,23 +319,31 @@ class MainActivity : Activity() {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC_PERMISSION)
             return
         }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED &&
+            !getPreferences(MODE_PRIVATE).getBoolean(KEY_NOTIFICATION_PERMISSION_ASKED, false)
+        ) {
+            getPreferences(MODE_PRIVATE).edit()
+                .putBoolean(KEY_NOTIFICATION_PERMISSION_ASKED, true).apply()
+            requestPermissions(
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                REQUEST_NOTIFICATION_PERMISSION
+            )
+            return
+        }
+        startVoiceDownloadService()
+    }
 
-        btnVoiceSetup.isEnabled = false
-        voiceEngine.ensureModelReady(
-            onProgress = { message -> runOnUiThread { btnVoiceSetup.text = message } },
-            onReady = {
-                runOnUiThread {
-                    btnVoiceSetup.isEnabled = true
-                    btnVoiceSetup.text = "✓ Nara SAR Model အသင့်ဖြစ်ပါပြီ (Offline Ready)"
-                }
-            },
-            onError = { error ->
-                runOnUiThread {
-                    btnVoiceSetup.isEnabled = true
-                    btnVoiceSetup.text = error
-                }
-            }
-        )
+    private fun startVoiceDownloadService() {
+        val intent = Intent(this, VoiceDownloadService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(intent)
+        } else {
+            startService(intent)
+        }
+        setBadgeStyle(rowVoiceStatus, "Nara SAR Model ဒေါင်းလုဒ် စတင်နေသည်…", iosOrange)
+        btnVoiceSetup.text = "Nara SAR Model ဒေါင်းလုဒ်လုပ်နေသည်…"
     }
 
     @Deprecated("Deprecated in Android API 23; retained for compatibility with this setup flow")
@@ -293,9 +370,10 @@ class MainActivity : Activity() {
                 ) {
                     handleVoiceSetupClick()
                 } else {
-                    refreshVoiceButtonStatus()
+                    refreshAllStatuses()
                 }
             }
+            REQUEST_NOTIFICATION_PERMISSION -> startVoiceDownloadService()
         }
     }
 
@@ -307,5 +385,7 @@ class MainActivity : Activity() {
     private companion object {
         const val REQUEST_MIC_PERMISSION = 1001
         const val REQUEST_STORAGE_PERMISSION = 1002
+        const val REQUEST_NOTIFICATION_PERMISSION = 1003
+        const val KEY_NOTIFICATION_PERMISSION_ASKED = "notification_permission_asked"
     }
 }
