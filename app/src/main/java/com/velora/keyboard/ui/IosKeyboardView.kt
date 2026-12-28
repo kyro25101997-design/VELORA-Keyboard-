@@ -102,6 +102,11 @@ class IosKeyboardView @JvmOverloads constructor(
     }
     private var pressedKey: KeySpec? = null
     private var activePopupKey: KeySpec? = null
+    private var previewKey: KeySpec? = null
+    private val hidePreviewRunnable = Runnable {
+        previewKey = null
+        invalidate()
+    }
     private var selectedPopupIndex: Int = 0
     private val popupRect = RectF()
     private val popupItemRects = mutableListOf<RectF>()
@@ -253,7 +258,47 @@ class IosKeyboardView @JvmOverloads constructor(
             }
         }
 
-        activePopupKey?.let { drawPopupOverlay(canvas, it) }
+        val popupKey = activePopupKey
+        if (popupKey != null) {
+            drawPopupOverlay(canvas, popupKey)
+        } else {
+            val currentPreview = previewKey
+            if (currentPreview != null && !currentPreview.isSpecial && currentPreview.code != 32) {
+                drawKeyPreview(canvas, currentPreview)
+            }
+        }
+    }
+
+    private fun drawKeyPreview(canvas: Canvas, key: KeySpec) {
+        val previewW = key.rect.width() * 1.45f
+        val previewH = key.rect.height() * 1.15f
+        var left = key.rect.centerX() - (previewW / 2f)
+        if (left < 3f * density) left = 3f * density
+        if (left + previewW > width - 3f * density) left = width - previewW - (3f * density)
+
+        // coerceAtLeast ကို ဖယ်ရှားလိုက်သောကြောင့် အပေါ်ဆုံးအတန်း ခလုတ်များလည်း အပေါ်သို့ လွတ်လပ်စွာ ဖောင်းတက်နိုင်သည်
+        val bottom = key.rect.top - (3f * density)
+        val top = bottom - previewH
+        previewRect.set(left, top, left + previewW, bottom)
+
+        val shadowShift = RectF(
+            previewRect.left,
+            previewRect.top + 2f * density,
+            previewRect.right,
+            previewRect.bottom + 2f * density
+        )
+        shadowPaint.color = 0x55000000
+        canvas.drawRoundRect(shadowShift, 8f * density, 8f * density, shadowPaint)
+
+        keyPaint.color = if (theme.isGlass) 0xF01E293B.toInt() else theme.keyNormalColor
+        canvas.drawRoundRect(previewRect, 8f * density, 8f * density, keyPaint)
+        canvas.drawRoundRect(previewRect, 8f * density, 8f * density, borderPaint)
+
+        val label = getDisplayLabel(key)
+        textPaint.color = theme.textColor
+        textPaint.textSize = 28f * density
+        val textY = previewRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+        canvas.drawText(label, previewRect.centerX(), textY, textPaint)
     }
 
     private fun calculatePopupBounds(key: KeySpec) {
@@ -316,6 +361,8 @@ class IosKeyboardView @JvmOverloads constructor(
             MotionEvent.ACTION_DOWN -> {
                 val hit = findKey(event.x, event.y)
                 pressedKey = hit
+                longPressHandler.removeCallbacks(hidePreviewRunnable)
+                previewKey = if (hit != null && !hit.isSpecial && hit.code != 32) hit else null
                 activePopupKey = null
                 isTrackpadMode = false
                 lastTouchX = event.x
@@ -371,6 +418,7 @@ class IosKeyboardView @JvmOverloads constructor(
                     val hit = findKey(event.x, event.y)
                     if (hit !== pressedKey) {
                         longPressHandler.removeCallbacks(longPressRunnable)
+                        previewKey = if (hit != null && !hit.isSpecial && hit.code != 32) hit else null
                         pressedKey = hit
                         if (hit != null && hit.popup.isNotEmpty()) {
                             longPressHandler.postDelayed(longPressRunnable, 260L)
@@ -411,6 +459,8 @@ class IosKeyboardView @JvmOverloads constructor(
                     }
                 }
                 pressedKey = null
+                longPressHandler.removeCallbacks(hidePreviewRunnable)
+                longPressHandler.postDelayed(hidePreviewRunnable, 90L)
                 activePopupKey = null
                 invalidate()
             }
@@ -421,6 +471,8 @@ class IosKeyboardView @JvmOverloads constructor(
                 longPressHandler.removeCallbacks(backspaceRepeatRunnable)
                 isTrackpadMode = false
                 pressedKey = null
+                longPressHandler.removeCallbacks(hidePreviewRunnable)
+                longPressHandler.postDelayed(hidePreviewRunnable, 90L)
                 activePopupKey = null
                 invalidate()
             }
