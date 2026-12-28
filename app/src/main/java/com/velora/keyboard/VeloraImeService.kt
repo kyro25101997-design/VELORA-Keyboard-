@@ -168,7 +168,7 @@ class VeloraImeService : InputMethodService() {
                 }
             }
             onKeyTriggered = { key, shifted ->
-                ErrorDiagnostic.recordEvent(this, "KEY label=${key.label} code=${key.code} shifted=$shifted")
+                ErrorDiagnostic.recordEvent(this@VeloraImeService, "KEY label=${key.label} code=${key.code} shifted=$shifted")
                 runDiagnostic("KEY label=${key.label} code=${key.code} shifted=$shifted") {
                     handleKey(key, shifted)
                     updateSuggestions()
