@@ -2,6 +2,7 @@ package com.velora.keyboard
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.pm.ApplicationInfo
 import android.inputmethodservice.InputMethodService
 import android.inputmethodservice.InputMethodService.Insets
 import android.view.KeyEvent
@@ -622,7 +623,7 @@ class VeloraImeService : InputMethodService() {
         val engineSuggestions = suggestionEngine.getSuggestions(currentPrefix, isMyanmarActive)
         suggestions.addAll(engineSuggestions)
         val suggestionUiTestActive =
-            BuildConfig.DEBUG &&
+            (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0 &&
                 currentPrefix.isNotEmpty() &&
                 engineSuggestions.isEmpty() &&
                 activeOtp == null &&
