@@ -621,9 +621,21 @@ class VeloraImeService : InputMethodService() {
         }
         val engineSuggestions = suggestionEngine.getSuggestions(currentPrefix, isMyanmarActive)
         suggestions.addAll(engineSuggestions)
+        val suggestionUiTestActive =
+            BuildConfig.DEBUG &&
+                currentPrefix.isNotEmpty() &&
+                engineSuggestions.isEmpty() &&
+                activeOtp == null &&
+                activeClip == null
+        if (suggestionUiTestActive) {
+            // Temporary debug-only probe: if these render, CandidateBar UI works
+            // and the empty result is coming from the prediction/dictionary path.
+            suggestions.clear()
+            suggestions.addAll(listOf("စမ်းသပ်", "မင်္ဂလာပါ", "ကောင်းပါတယ်"))
+        }
         ErrorDiagnostic.recordEvent(
             this,
-            "SUGGESTION_TRACE prefixLength=${currentPrefix.length} prefix=${currentPrefix} myanmar=${isMyanmarActive} engineCount=${engineSuggestions.size} dict=${suggestionEngine.dictionaryStats()} first=${engineSuggestions.firstOrNull().orEmpty()}"
+            "SUGGESTION_TRACE prefixLength=${currentPrefix.length} prefix=${currentPrefix} myanmar=${isMyanmarActive} engineCount=${engineSuggestions.size} dict=${suggestionEngine.dictionaryStats()} uiTest=${suggestionUiTestActive} first=${engineSuggestions.firstOrNull().orEmpty()}"
         )
 
         // OTP/clipboard availability alone is not typing. Idle must always show
