@@ -4,13 +4,13 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
 import android.view.Gravity
 import android.view.View
-import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.graphics.drawable.GradientDrawable
 import com.velora.keyboard.feedback.KeyFeedbackManager
 import com.velora.keyboard.theme.KeyboardTheme
 
@@ -26,22 +26,17 @@ class IosVoicePanelView @JvmOverloads constructor(
     private val density = resources.displayMetrics.density
     private val statusText: TextView
     private val creditText: TextView
-    private val micButton: TextView
+    private val micButton: ImageView
+    private val btnKeyboardIcon: ImageView
+    private val btnBackspaceIcon: ImageView
     private val waveView: WaveformBarView
+    private var currentTheme: KeyboardTheme = KeyboardTheme.IOS_LIGHT
 
     init {
         orientation = VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
-        layoutParams = LayoutParams(
-            LayoutParams.MATCH_PARENT,
-            (240f * density).toInt()
-        )
-        setPadding(
-            (16f * density).toInt(),
-            (12f * density).toInt(),
-            (16f * density).toInt(),
-            (10f * density).toInt()
-        )
+        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (240f * density).toInt())
+        setPadding((12f * density).toInt(), (10f * density).toInt(), (12f * density).toInt(), (6f * density).toInt())
 
         statusText = TextView(context).apply {
             text = "မိုက်ခရိုဖုန်းကို နှိပ်ပြီး စကားပြောပါ (မြန်မာ / English)"
@@ -50,28 +45,22 @@ class IosVoicePanelView @JvmOverloads constructor(
         }
 
         waveView = WaveformBarView(context).apply {
-            layoutParams = LayoutParams(
-                LayoutParams.MATCH_PARENT,
-                (48f * density).toInt()
-            ).apply {
-                topMargin = (10f * density).toInt()
-                bottomMargin = (10f * density).toInt()
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (44f * density).toInt()).apply {
+                topMargin = (8f * density).toInt()
+                bottomMargin = (8f * density).toInt()
             }
         }
 
-        micButton = TextView(context).apply {
-            text = "🎙️"
-            textSize = 28f
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#007AFF"))
-            }
-            layoutParams = LayoutParams(
-                (68f * density).toInt(),
-                (68f * density).toInt()
-            )
-            contentDescription = "Start or stop voice recording"
+        val micBg = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.parseColor("#007AFF"))
+        }
+
+        micButton = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.CENTER
+            background = micBg
+            setImageDrawable(KeyIconRenderer.createIconDrawable(context, -105, Color.WHITE, 28f))
+            layoutParams = LayoutParams((66f * density).toInt(), (66f * density).toInt())
             setOnClickListener {
                 KeyFeedbackManager.performFeedback(this, 32)
                 onMicToggleClicked?.invoke()
@@ -82,41 +71,39 @@ class IosVoicePanelView @JvmOverloads constructor(
             text = "Powered by Nara SAR (Offline ASR)"
             textSize = 11f
             gravity = Gravity.CENTER
-            setPadding(0, (8f * density).toInt(), 0, (6f * density).toInt())
+            setPadding(0, (6f * density).toInt(), 0, (6f * density).toInt())
         }
 
         val bottomRow = LinearLayout(context).apply {
             orientation = HORIZONTAL
-            gravity = Gravity.CENTER
-            layoutParams = LayoutParams(
-                LayoutParams.MATCH_PARENT,
-                (40f * density).toInt()
-            )
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (42f * density).toInt())
         }
 
-        val btnKeyboard = Button(context).apply {
-            text = "⌨️ Keyboard"
-            textSize = 13f
-            layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)
+        btnKeyboardIcon = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.CENTER
+            layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply {
+                marginEnd = (4f * density).toInt()
+            }
             setOnClickListener {
                 KeyFeedbackManager.performFeedback(this, 32)
                 onSwitchToKeyboard?.invoke()
             }
         }
 
-        val btnDelete = Button(context).apply {
-            text = "⌫"
-            textSize = 15f
-            contentDescription = "Backspace"
-            layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)
+        btnBackspaceIcon = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.CENTER
+            layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply {
+                marginStart = (4f * density).toInt()
+            }
             setOnClickListener {
                 KeyFeedbackManager.performFeedback(this, -5)
                 onBackspaceClicked?.invoke()
             }
         }
 
-        bottomRow.addView(btnKeyboard)
-        bottomRow.addView(btnDelete)
+        bottomRow.addView(btnKeyboardIcon)
+        bottomRow.addView(btnBackspaceIcon)
+
         addView(statusText)
         addView(waveView)
         addView(micButton)
@@ -126,12 +113,8 @@ class IosVoicePanelView @JvmOverloads constructor(
 
     fun setListeningState(listening: Boolean, message: String) {
         statusText.text = message
-        (micButton.background as? GradientDrawable)?.setColor(
-            if (listening) Color.parseColor("#FF3B30")
-            else Color.parseColor("#007AFF")
-        )
-        micButton.text = if (listening) "⏹️" else "🎙️"
-        micButton.contentDescription = if (listening) "Stop voice recording" else "Start voice recording"
+        val micBg = micButton.background as GradientDrawable
+        micBg.setColor(if (listening) Color.parseColor("#FF3B30") else Color.parseColor("#007AFF"))
         if (!listening) waveView.updateAmplitude(0f)
     }
 
@@ -144,23 +127,33 @@ class IosVoicePanelView @JvmOverloads constructor(
     }
 
     fun applyTheme(theme: KeyboardTheme) {
-        val backgroundColor = when (theme) {
+        currentTheme = theme
+        val bg = when (theme) {
             KeyboardTheme.IOS_LIGHT -> Color.parseColor("#D1D3D9")
             KeyboardTheme.IOS_DARK -> Color.parseColor("#1B1B1B")
             KeyboardTheme.LIQUID_GLASS -> Color.parseColor("#E61E293B")
         }
-        setBackgroundColor(backgroundColor)
+        setBackgroundColor(bg)
         statusText.setTextColor(theme.textColor)
         creditText.setTextColor(theme.textColor)
         creditText.alpha = 0.65f
+
+        val keyBg = GradientDrawable().apply {
+            setColor(theme.keySpecialColor)
+            cornerRadius = 5f * density
+        }
+        btnKeyboardIcon.background = keyBg
+        btnBackspaceIcon.background = keyBg.constantState?.newDrawable()?.mutate()
+
+        btnKeyboardIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -106, theme.textColor))
+        btnBackspaceIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -5, theme.textColor))
     }
 
     private class WaveformBarView(context: Context) : View(context) {
-        private val density = resources.displayMetrics.density
         private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#007AFF")
             strokeCap = Paint.Cap.ROUND
-            strokeWidth = 6f * density
+            strokeWidth = 6f
         }
         private val levels = FloatArray(16) { 0.1f }
 
@@ -168,24 +161,18 @@ class IosVoicePanelView @JvmOverloads constructor(
             for (i in 0 until levels.size - 1) {
                 levels[i] = levels[i + 1]
             }
-            levels[levels.lastIndex] = (rms * 5f).coerceIn(0.08f, 1f)
+            levels[levels.lastIndex] = (rms * 5f).coerceIn(0.08f, 1.0f)
             invalidate()
         }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val step = width / (levels.size + 1).toFloat()
-            val centerY = height / 2f
+            val cy = height / 2f
             for (i in levels.indices) {
                 val x = step * (i + 1)
-                val halfHeight = (height * 0.45f) * levels[i]
-                canvas.drawLine(
-                    x,
-                    centerY - halfHeight,
-                    x,
-                    centerY + halfHeight,
-                    barPaint
-                )
+                val halfH = (height * 0.45f) * levels[i]
+                canvas.drawLine(x, cy - halfH, x, cy + halfH, barPaint)
             }
         }
     }
