@@ -121,6 +121,10 @@ class VeloraImeService : InputMethodService() {
             theme = savedTheme
             heightScale = savedScale
             layoutSpec = activeLayout()
+            onBackspaceRepeat = {
+                currentInputConnection?.let { MyanmarComposer.smartDelete(it) }
+                updateSuggestions()
+            }
             onCursorMove = { steps ->
                 val direction = if (steps > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
                 repeat(kotlin.math.abs(steps).coerceAtMost(40)) {
