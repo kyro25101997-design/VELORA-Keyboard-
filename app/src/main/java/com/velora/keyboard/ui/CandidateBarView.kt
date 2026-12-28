@@ -27,7 +27,7 @@ class CandidateBarView @JvmOverloads constructor(
     private val toolbarIcons = mutableListOf<Pair<Int, ImageView>>()
     private val slotViews = mutableListOf<TextView>()
     private val dividerViews = mutableListOf<View>()
-    private val btnShowToolbar: TextView
+    private val btnShowToolbar: ImageView
 
     private var isToolbarForced = false
     private var currentTheme = KeyboardTheme.IOS_LIGHT
@@ -71,11 +71,12 @@ class CandidateBarView @JvmOverloads constructor(
             visibility = View.GONE
         }
 
-        btnShowToolbar = TextView(context).apply {
-            text = "•••"
-            textSize = 13f
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams((38f * density).toInt(), LinearLayout.LayoutParams.MATCH_PARENT)
+        btnShowToolbar = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.CENTER
+            layoutParams = LinearLayout.LayoutParams((42f * density).toInt(), (32f * density).toInt()).apply {
+                marginStart = (6f * density).toInt()
+                marginEnd = (4f * density).toInt()
+            }
             setOnClickListener {
                 KeyFeedbackManager.performFeedback(this, 32)
                 showToolbar()
@@ -148,8 +149,15 @@ class CandidateBarView @JvmOverloads constructor(
             KeyboardTheme.LIQUID_GLASS -> Color.parseColor("#40FFFFFF")
         }
         setBackgroundColor(barBg)
-        btnShowToolbar.setTextColor(theme.textColor)
-        btnShowToolbar.alpha = 0.7f
+        val pillBg = android.graphics.drawable.GradientDrawable().apply {
+            setColor(theme.keySpecialColor)
+            cornerRadius = 8f * density
+            if (theme.isGlass) {
+                setStroke((1f * density).toInt(), theme.keyBorderColor)
+            }
+        }
+        btnShowToolbar.background = pillBg
+        btnShowToolbar.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -107, theme.textColor, 18f))
 
         for (tv in slotViews) {
             tv.setTextColor(theme.textColor)
