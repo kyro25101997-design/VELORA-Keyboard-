@@ -80,22 +80,35 @@ class VeloraImeService : InputMethodService() {
 
         candidateBar = CandidateBarView(this).apply {
             applyTheme(savedTheme)
-            setSuggestions(suggestionEngine.getSuggestions("", isMyanmarActive))
+            showToolbar()
+            onToolbarAction = { code ->
+                when (code) {
+                    -100 -> {
+                        val nextTheme = keyboardView.theme.next()
+                        keyboardView.theme = nextTheme
+                        KeyboardPrefs.setTheme(this@VeloraImeService, nextTheme)
+                    }
+                    -102 -> {
+                        handwritingView.isMyanmarMode = isMyanmarActive
+                        handwritingView.clearCanvas()
+                        switchPanel(ActivePanel.HANDWRITING)
+                        handwritingManager.setLanguage(isMyanmarActive) { status ->
+                            handwritingView.statusHint = status
+                        }
+                    }
+                    -104 -> switchPanel(ActivePanel.CLIPBOARD)
+                    -105 -> switchPanel(ActivePanel.VOICE)
+                }
+            }
             onCandidateSelected = { selectedWord ->
-                if (selectedWord.startsWith(OTP_CANDIDATE_PREFIX)) {
-                    val otp = selectedWord.removePrefix(OTP_CANDIDATE_PREFIX).trim()
-                    if (otp.isNotEmpty()) {
-                        currentInputConnection?.commitText(otp, 1)
-                        OtpRepository.consumeOtp()
-                    }
-                    updateSuggestions()
-                } else if (currentPanel == ActivePanel.HANDWRITING && lastHandwritingCommit.isNotEmpty()) {
-                    currentInputConnection?.let { connection ->
-                        connection.deleteSurroundingText(lastHandwritingCommit.length, 0)
-                        connection.commitText(selectedWord, 1)
-                        lastHandwritingCommit = selectedWord
-                    }
-                    updateSuggestions()
+                if (selectedWord.startsWith("🔑 ")) {
+                    val otpCode = selectedWord.removePrefix("🔑 ").trim()
+                    currentInputConnection?.commitText(otpCode, 1)
+                    OtpRepository.consumeOtp()
+                    showToolbar()
+                } else if (currentPanel == ActivePanel.HANDWRITING) {
+                    currentInputConnection?.deleteSurroundingText(1, 0)
+                    currentInputConnection?.commitText(selectedWord, 1)
                 } else {
                     commitCandidateWord(selectedWord)
                 }
@@ -448,18 +461,19 @@ class VeloraImeService : InputMethodService() {
     }
 
     private fun updateSuggestions() {
-        if (!::candidateBar.isInitialized || !::suggestionEngine.isInitialized) return
-        val connection = currentInputConnection ?: return
-        val before = connection.getTextBeforeCursor(32, 0)?.toString().orEmpty()
-        val prefix = suggestionEngine.extractCurrentWord(before)
-        val suggestions = suggestionEngine.getSuggestions(prefix, isMyanmarActive)
-        val activeOtp = OtpRepository.getActiveOtp()
-        val displaySuggestions = if (activeOtp != null) {
-            listOf("$OTP_CANDIDATE_PREFIX$activeOtp") + suggestions.filterNot { it == activeOtp }
-        } else {
-            suggestions
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(32, 0)?.toString().orEmpty()
+        val currentPrefix = suggestionEngine.extractCurrentWord(before)
+        val activeOtp = com.velora.keyboard.otp.OtpRepository.getActiveOtp()
+
+        val suggestions = mutableListOf<String>()
+        if (activeOtp != null) {
+            suggestions.add("🔑 $activeOtp")
         }
-        candidateBar.setSuggestions(displaySuggestions)
+        suggestions.addAll(suggestionEngine.getSuggestions(currentPrefix, isMyanmarActive))
+
+        val hasTypingOrOtp = currentPrefix.isNotEmpty() || activeOtp != null
+        candidateBar.showSuggestions(suggestions.take(3), hasTypingOrOtp)
     }
 
     private fun commitCandidateWord(word: String) {
