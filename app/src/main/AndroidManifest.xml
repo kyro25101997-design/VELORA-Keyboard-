@@ -33,7 +33,8 @@
             android:name=".VeloraImeService"
             android:exported="true"
             android:label="VELORA Keyboard"
-            android:permission="android.permission.BIND_INPUT_METHOD">
+            android:permission="android.permission.BIND_INPUT_METHOD"
+            android:configChanges="uiMode|screenSize|orientation">
             <intent-filter>
                 <action android:name="android.view.InputMethod" />
             </intent-filter>
