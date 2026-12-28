@@ -3,9 +3,22 @@
 
     <application
         android:allowBackup="true"
+        android:icon="@android:drawable/ic_dialog_dialer"
         android:label="VELORA Keyboard"
         android:supportsRtl="true">
 
+        <!-- App Icon ပေါ်စေရန်နှင့် Setup လုပ်ရန် Main Activity -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="VELORA Keyboard">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- VELORA IME Service -->
         <service
             android:name=".VeloraImeService"
             android:exported="true"
