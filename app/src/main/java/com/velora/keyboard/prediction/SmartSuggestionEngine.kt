@@ -125,6 +125,9 @@ class SmartSuggestionEngine(private val context: Context) {
         }
     }
 
+    fun dictionaryStats(): String =
+        "myanmar=${myanmarWords.size},pali=${paliWords.size},english=${englishWords.size},learned=${userWordCounts.size}"
+
     private fun containsMyanmar(text: String): Boolean {
         return text.any { it in '\u1000'..'\u109F' }
     }
