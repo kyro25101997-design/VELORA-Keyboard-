@@ -2,6 +2,7 @@ package com.velora.keyboard.ui
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
 import android.view.Gravity
 import android.view.View
@@ -18,13 +19,14 @@ class CandidateBarView @JvmOverloads constructor(
 ) : FrameLayout(context, attrs) {
 
     var onCandidateSelected: ((String) -> Unit)? = null
-    var onToolbarAction: ((Int) -> Unit)? = null // -104=Clipboard, -102=Handwriting, -105=Voice, -100=Theme
+    var onToolbarAction: ((Int) -> Unit)? = null // -102=Handwriting, -104=Clipboard, -105=Voice, -100=Theme
 
     private val density = resources.displayMetrics.density
     private val toolbarRow: LinearLayout
     private val suggestionsRow: LinearLayout
 
-    private val toolbarIcons = mutableListOf<Pair<Int, ImageView>>()
+    private val pillButtons = mutableListOf<TextView>()
+    private val iconButtons = mutableListOf<Pair<Int, ImageView>>()
     private val slotViews = mutableListOf<TextView>()
     private val dividerViews = mutableListOf<View>()
     private val btnShowToolbar: ImageView
@@ -33,37 +35,38 @@ class CandidateBarView @JvmOverloads constructor(
     private var currentTheme = KeyboardTheme.IOS_LIGHT
 
     init {
-        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (42f * density).toInt())
+        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (46f * density).toInt())
 
-        // ၁။ Toolbar Row (စာမရိုက်သေးချိန်တွင် ပြသမည့် iOS Utility Bar)
+        // ၁။ Toolbar Row (Handwriting Pill + Clipboard, Voice, Theme Icons)
         toolbarRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
-            setPadding((8f * density).toInt(), 0, (8f * density).toInt(), 0)
+            setPadding((6f * density).toInt(), (5f * density).toInt(), (6f * density).toInt(), (5f * density).toInt())
         }
 
-        val toolCodes = listOf(
-            -104, // Clipboard
-            -102, // Handwriting
-            -105, // Voice Typing
-            -100  // Theme Switcher
-        )
+        // Pill: Handwriting တစ်ခုတည်းသာ ထားရှိခြင်း
+        val btnHandwriting = createToolbarPill("✎  Handwriting", -102, 1.8f)
+        toolbarRow.addView(btnHandwriting)
 
-        for (code in toolCodes) {
-            val iconView = ImageView(context).apply {
+        // Right Icons: Clipboard (-104), Voice (-105), Theme (-100)
+        val rightCodes = listOf(-104, -105, -100)
+        for (code in rightCodes) {
+            val iconBtn = ImageView(context).apply {
                 scaleType = ImageView.ScaleType.CENTER
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.0f).apply {
+                    marginStart = (5f * density).toInt()
+                }
                 setOnClickListener {
                     KeyFeedbackManager.performFeedback(this, 32)
                     onToolbarAction?.invoke(code)
                 }
             }
-            toolbarIcons.add(code to iconView)
-            toolbarRow.addView(iconView)
+            iconButtons.add(code to iconBtn)
+            toolbarRow.addView(iconBtn)
         }
 
-        // ၂။ Suggestions Row (စာရိုက်နေချိန်တွင် ပြသမည့် စကားလုံးခန့်မှန်းချက် ၃ ခု + Toolbar ပြန်ဖွင့်ခလုတ်)
+        // ၂။ Suggestions Row (စာရိုက်နေချိန်တွင် ပြသမည့် စကားလုံးခန့်မှန်းချက် ၃ ခု)
         suggestionsRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -73,7 +76,7 @@ class CandidateBarView @JvmOverloads constructor(
 
         btnShowToolbar = ImageView(context).apply {
             scaleType = ImageView.ScaleType.CENTER
-            layoutParams = LinearLayout.LayoutParams((42f * density).toInt(), (32f * density).toInt()).apply {
+            layoutParams = LinearLayout.LayoutParams((42f * density).toInt(), (34f * density).toInt()).apply {
                 marginStart = (6f * density).toInt()
                 marginEnd = (4f * density).toInt()
             }
@@ -116,6 +119,24 @@ class CandidateBarView @JvmOverloads constructor(
         applyTheme(KeyboardTheme.IOS_LIGHT)
     }
 
+    private fun createToolbarPill(label: String, actionCode: Int, weight: Float): TextView {
+        val tv = TextView(context).apply {
+            text = label
+            textSize = 13.5f
+            gravity = Gravity.CENTER
+            maxLines = 1
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, weight).apply {
+                marginEnd = (2f * density).toInt()
+            }
+            setOnClickListener {
+                KeyFeedbackManager.performFeedback(this, 32)
+                onToolbarAction?.invoke(actionCode)
+            }
+        }
+        pillButtons.add(tv)
+        return tv
+    }
+
     fun showToolbar() {
         isToolbarForced = true
         toolbarRow.visibility = View.VISIBLE
@@ -138,32 +159,25 @@ class CandidateBarView @JvmOverloads constructor(
 
     fun applyTheme(theme: KeyboardTheme) {
         currentTheme = theme
-        val barBg = when (theme) {
-            KeyboardTheme.IOS_LIGHT -> Color.parseColor("#D1D3D9")
-            KeyboardTheme.IOS_DARK -> Color.parseColor("#1B1B1B")
-            KeyboardTheme.LIQUID_GLASS -> Color.parseColor("#D4141C2B")
-        }
+        setBackgroundColor(theme.bgColor)
+
         val dividerColor = when (theme) {
-            KeyboardTheme.IOS_LIGHT -> Color.parseColor("#B5BAC4")
+            KeyboardTheme.IOS_LIGHT -> Color.parseColor("#C5CBD6")
             KeyboardTheme.IOS_DARK -> Color.parseColor("#3A3A3C")
             KeyboardTheme.LIQUID_GLASS -> Color.parseColor("#40FFFFFF")
         }
-        val pillColor = when (theme) {
-            KeyboardTheme.IOS_LIGHT -> Color.parseColor("#FFFFFF")
-            KeyboardTheme.IOS_DARK -> Color.parseColor("#3A3A3C")
-            KeyboardTheme.LIQUID_GLASS -> Color.parseColor("#38FFFFFF")
+
+        for (pill in pillButtons) {
+            pill.setTextColor(theme.textColor)
+            pill.background = createKeycapDrawable(theme, 18f * density)
         }
 
-        setBackgroundColor(barBg)
-
-        val pillBg = android.graphics.drawable.GradientDrawable().apply {
-            setColor(pillColor)
-            cornerRadius = 8f * density
-            if (theme.isGlass) {
-                setStroke((1f * density).toInt(), theme.keyBorderColor)
-            }
+        for ((code, imgView) in iconButtons) {
+            imgView.background = createKeycapDrawable(theme, 8f * density)
+            imgView.setImageDrawable(KeyIconRenderer.createIconDrawable(context, code, theme.textColor, 18f))
         }
-        btnShowToolbar.background = pillBg
+
+        btnShowToolbar.background = createKeycapDrawable(theme, 8f * density)
         btnShowToolbar.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -107, theme.textColor, 18f))
 
         for (tv in slotViews) {
@@ -172,8 +186,15 @@ class CandidateBarView @JvmOverloads constructor(
         for (div in dividerViews) {
             div.setBackgroundColor(dividerColor)
         }
-        for ((code, imgView) in toolbarIcons) {
-            imgView.setImageDrawable(KeyIconRenderer.createIconDrawable(context, code, theme.textColor, 20f))
+    }
+
+    private fun createKeycapDrawable(theme: KeyboardTheme, radiusPx: Float): GradientDrawable {
+        return GradientDrawable().apply {
+            setColor(theme.keyNormalColor)
+            cornerRadius = radiusPx
+            if (theme.keyBorderColor != Color.TRANSPARENT) {
+                setStroke((1f * density).toInt(), theme.keyBorderColor)
+            }
         }
     }
 }
