@@ -586,6 +586,8 @@ class VeloraImeService : InputMethodService() {
         // OTP/clipboard availability alone is not typing. Idle must always show
         // the toolbar; their candidates are shown only while a word is being typed.
         val hasActiveTyping = currentPrefix.isNotEmpty()
+        val selectedMode = if (hasActiveTyping && !forceSuggestions) "SUGGESTIONS" else "TOOLBAR"
+        ErrorDiagnostic.recordEvent(this, "CANDIDATE_EXPECTED mode=$selectedMode typing=$hasActiveTyping otpAvailable=${activeOtp != null} clipboardAvailable=${activeClip != null} force=$forceSuggestions")
         candidateBar.showSuggestions(
             suggestions.take(3),
             hasActiveTyping = hasActiveTyping,
