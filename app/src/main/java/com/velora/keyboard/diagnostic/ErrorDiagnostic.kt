@@ -2,49 +2,122 @@ package com.velora.keyboard.diagnostic
 
 import android.content.Context
 import android.os.Build
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /**
- * On-device crash diagnostics. Never records editor text, clipboard contents, or OTP values.
+ * Persistent on-device diagnostics. Keeps the newest 25 failures.
+ * Never records typed text, clipboard contents, passwords, or OTP values.
  */
 object ErrorDiagnostic {
     private const val DIRECTORY = "diagnostics"
+    private const val HISTORY_FILE = "error_history.json"
     private const val LATEST_FILE = "latest_error.txt"
-    private const val MAX_REPORT_BYTES = 512 * 1024
+    private const val MAX_ERRORS = 25
+    private const val MAX_REPORT_CHARS = 64 * 1024
 
     @Synchronized
     fun record(context: Context, source: String, error: Throwable) {
         runCatching {
-            val report = buildString {
-                appendLine("VELORA Keyboard Error Report")
-                appendLine("Time: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ssZ", Locale.US).format(Date())}")
-                appendLine("Source: $source")
-                appendLine("Package: ${context.packageName}")
-                appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
-                appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
-                appendLine()
-                appendLine("Exception:")
-                appendLine(error.stackTraceToString())
+            val entry = JSONObject().apply {
+                put("time", System.currentTimeMillis())
+                put("source", source.take(180))
+                put("type", error.javaClass.name)
+                put("message", (error.message ?: "(no message)").take(2000))
+                put("stack", error.stackTraceToString().takeLast(MAX_REPORT_CHARS))
+                put("android", Build.VERSION.RELEASE ?: "unknown")
+                put("sdk", Build.VERSION.SDK_INT)
+                put("device", "${Build.MANUFACTURER} ${Build.MODEL}".take(160))
             }
             val directory = File(context.filesDir, DIRECTORY).apply { mkdirs() }
-            val file = File(directory, LATEST_FILE)
-            file.writeText(report.takeLast(MAX_REPORT_BYTES))
+            val historyFile = File(directory, HISTORY_FILE)
+            val old = runCatching {
+                if (historyFile.exists()) JSONArray(historyFile.readText()) else JSONArray()
+            }.getOrDefault(JSONArray())
+            val next = JSONArray()
+            next.put(entry)
+            for (i in 0 until old.length()) {
+                if (next.length() >= MAX_ERRORS) break
+                val item = old.optJSONObject(i) ?: continue
+                next.put(item)
+            }
+            val serialized = next.toString()
+            val temp = File(directory, "$HISTORY_FILE.tmp")
+            temp.writeText(serialized)
+            if (!temp.renameTo(historyFile)) {
+                historyFile.writeText(serialized)
+                temp.delete()
+            }
+            File(directory, LATEST_FILE).writeText(formatEntry(entry))
+        }
+    }
+
+    @Synchronized
+    fun readHistory(context: Context): String {
+        val file = File(File(context.filesDir, DIRECTORY), HISTORY_FILE)
+        val entries = runCatching {
+            if (file.exists()) JSONArray(file.readText()) else JSONArray()
+        }.getOrDefault(JSONArray())
+        if (entries.length() == 0) {
+            val legacy = File(File(context.filesDir, DIRECTORY), LATEST_FILE)
+            return if (legacy.exists()) legacy.readText()
+            else "Error မတွေ့ရသေးပါ။ Key နဲ့ Layout ကို စမ်းသပ်ပြီး ပြန်စစ်နိုင်ပါတယ်။"
+        }
+        return buildString {
+            appendLine("VELORA Keyboard — Error History (${entries.length()}/$MAX_ERRORS)")
+            appendLine("မှတ်တမ်းအသစ်ဆုံးမှ အဟောင်းဆုံးသို့")
+            appendLine("Typed text / Clipboard / OTP values မသိမ်းပါ။")
+            appendLine()
+            for (i in 0 until entries.length()) {
+                val item = entries.optJSONObject(i) ?: continue
+                appendLine("========== ERROR ${i + 1} ==========")
+                appendLine(formatEntry(item))
+                appendLine()
+            }
         }
     }
 
     fun readLatest(context: Context): String {
         val file = File(File(context.filesDir, DIRECTORY), LATEST_FILE)
-        return if (file.exists()) file.readText() else
-            "Error မတွေ့ရသေးပါ။ Crash ဖြစ်ပြီးနောက် ဒီနေရာမှာ ပြန်စစ်နိုင်ပါတယ်။"
+        return if (file.exists()) file.readText() else readHistory(context)
     }
 
-    fun hasReport(context: Context): Boolean =
+    fun errorCount(context: Context): Int {
+        val file = File(File(context.filesDir, DIRECTORY), HISTORY_FILE)
+        return runCatching {
+            if (file.exists()) JSONArray(file.readText()).length() else 0
+        }.getOrDefault(0)
+    }
+
+    fun hasReport(context: Context): Boolean = errorCount(context) > 0 ||
         File(File(context.filesDir, DIRECTORY), LATEST_FILE).exists()
 
+    @Synchronized
     fun clear(context: Context) {
-        File(File(context.filesDir, DIRECTORY), LATEST_FILE).delete()
+        val directory = File(context.filesDir, DIRECTORY)
+        File(directory, HISTORY_FILE).delete()
+        File(directory, LATEST_FILE).delete()
+        File(directory, "$HISTORY_FILE.tmp").delete()
+    }
+
+    private fun formatEntry(item: JSONObject): String {
+        val time = runCatching {
+            SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSSZ", Locale.US)
+                .format(Date(item.optLong("time")))
+        }.getOrDefault("unknown")
+        return buildString {
+            appendLine("Time: $time")
+            appendLine("Source: ${item.optString("source", "unknown")}")
+            appendLine("Error: ${item.optString("type", "unknown")}")
+            appendLine("Message: ${item.optString("message", "(no message)")}")
+            appendLine("Device: ${item.optString("device", "unknown")}")
+            appendLine("Android: ${item.optString("android", "unknown")} (SDK ${item.optInt("sdk")})")
+            appendLine("Stack Trace:")
+            append(item.optString("stack", "(stack trace unavailable)"))
+        }
     }
 }
