@@ -8,6 +8,8 @@ import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.os.Build
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -49,8 +51,15 @@ class NaraSarEngine(private val context: Context) {
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    /**
+     * Public model directory. Users can find and keep the Nara SAR files
+     * under Download/VELORA/models outside the app's private sandbox.
+     */
     private val sharedModelDir: File by lazy {
-        (context.getExternalFilesDir("nara_sar") ?: File(context.filesDir, "nara_sar")).apply { mkdirs() }
+        File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+            "VELORA/models"
+        ).apply { mkdirs() }
     }
     private val onnxFile: File get() = File(sharedModelDir, "acoustic.onnx")
     private val lmFile: File get() = File(sharedModelDir, "language.lm")
@@ -67,7 +76,15 @@ class NaraSarEngine(private val context: Context) {
     private var audioRecord: AudioRecord? = null
     private var recordingThread: Thread? = null
 
-    fun hasStoragePermission(): Boolean = sharedModelDir.exists() || sharedModelDir.mkdirs()
+    fun hasStoragePermission(): Boolean {
+        val granted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager()
+        } else {
+            context.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        }
+        return granted && (sharedModelDir.exists() || sharedModelDir.mkdirs())
+    }
 
     fun isModelCachedOnDevice(): Boolean {
         return onnxFile.exists() && onnxFile.length() > MIN_MODEL_BYTES &&
