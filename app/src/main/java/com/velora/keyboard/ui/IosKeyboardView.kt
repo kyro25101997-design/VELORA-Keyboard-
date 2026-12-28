@@ -56,6 +56,7 @@ class IosKeyboardView @JvmOverloads constructor(
 
     var onKeyTriggered: ((KeySpec, Boolean) -> Unit)? = null
     var onPopupCommitted: ((String) -> Unit)? = null
+    var onCursorMove: ((Int) -> Unit)? = null
 
     private val density = resources.displayMetrics.density
     private val cornerRadius = 5f * density
@@ -79,6 +80,17 @@ class IosKeyboardView @JvmOverloads constructor(
     }
 
     private val longPressHandler = Handler(Looper.getMainLooper())
+    private var isTrackpadMode = false
+    private var lastTouchX = 0f
+    private var trackpadRemainder = 0f
+    private val trackpadStepPx = 12f * density
+    private val spaceLongPressRunnable = Runnable {
+        if (pressedKey?.code == 32) {
+            isTrackpadMode = true
+            trackpadRemainder = 0f
+            invalidate()
+        }
+    }
     private var pressedKey: KeySpec? = null
     private var activePopupKey: KeySpec? = null
     private var selectedPopupIndex: Int = 0
@@ -296,7 +308,12 @@ class IosKeyboardView @JvmOverloads constructor(
                 val hit = findKey(event.x, event.y)
                 pressedKey = hit
                 activePopupKey = null
+                isTrackpadMode = false
+                lastTouchX = event.x
+                trackpadRemainder = 0f
                 longPressHandler.removeCallbacks(longPressRunnable)
+                longPressHandler.removeCallbacks(spaceLongPressRunnable)
+                if (hit?.code == 32) longPressHandler.postDelayed(spaceLongPressRunnable, 280L)
                 if (hit != null) {
                     KeyFeedbackManager.performFeedback(this, hit.code)
                     if (hit.popup.isNotEmpty()) {
@@ -307,6 +324,20 @@ class IosKeyboardView @JvmOverloads constructor(
             }
 
             MotionEvent.ACTION_MOVE -> {
+                if (isTrackpadMode) {
+                    trackpadRemainder += event.x - lastTouchX
+                    lastTouchX = event.x
+                    val steps = (trackpadRemainder / trackpadStepPx).toInt()
+                    if (steps != 0) {
+                        onCursorMove?.invoke(steps)
+                        trackpadRemainder -= steps * trackpadStepPx
+                    }
+                    return true
+                }
+                if (pressedKey?.code == 32 && abs(event.x - lastTouchX) > 8f * density) {
+                    longPressHandler.removeCallbacks(spaceLongPressRunnable)
+                }
+                lastTouchX = event.x
                 val popupKey = activePopupKey
                 if (popupKey != null) {
                     var closestIdx = 0
@@ -337,18 +368,21 @@ class IosKeyboardView @JvmOverloads constructor(
 
             MotionEvent.ACTION_UP -> {
                 longPressHandler.removeCallbacks(longPressRunnable)
+                longPressHandler.removeCallbacks(spaceLongPressRunnable)
+                val wasTrackpad = isTrackpadMode
+                isTrackpadMode = false
                 val popupKey = activePopupKey
                 if (popupKey != null) {
                     val chosen = popupKey.popup.getOrNull(selectedPopupIndex)
                     if (chosen != null) {
                         onPopupCommitted?.invoke(chosen)
                     }
-                } else {
+                } else if (!wasTrackpad) {
                     pressedKey?.let { key ->
                         when (key.code) {
                             -100 -> {
-                                theme = theme.next()
-                                KeyboardPrefs.setTheme(context, theme)
+                                val (_, resolvedTheme) = KeyboardPrefs.cycleNextThemeMode(context)
+                                theme = resolvedTheme
                             }
                             -1 -> isShifted = !isShifted
                             else -> {
@@ -367,6 +401,8 @@ class IosKeyboardView @JvmOverloads constructor(
 
             MotionEvent.ACTION_CANCEL -> {
                 longPressHandler.removeCallbacks(longPressRunnable)
+                longPressHandler.removeCallbacks(spaceLongPressRunnable)
+                isTrackpadMode = false
                 pressedKey = null
                 activePopupKey = null
                 invalidate()
