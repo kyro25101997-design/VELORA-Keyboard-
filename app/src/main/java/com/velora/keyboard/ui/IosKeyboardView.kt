@@ -205,19 +205,30 @@ class IosKeyboardView @JvmOverloads constructor(
                     )
                 }
 
-                val displayLabel = getDisplayLabel(key)
-                var targetTextSize = if (displayLabel.length > 2) 14f * density else 21f * density
-                textPaint.textSize = targetTextSize
-
-                val maxTextWidth = faceRect.width() - (6f * density)
-                val measuredWidth = textPaint.measureText(displayLabel)
-                if (measuredWidth > maxTextWidth && maxTextWidth > 0f) {
-                    targetTextSize *= (maxTextWidth / measuredWidth)
+                if (KeyIconRenderer.hasVectorIcon(key.code)) {
+                    KeyIconRenderer.drawKeyIcon(
+                        canvas = canvas,
+                        code = key.code,
+                        rect = faceRect,
+                        color = theme.textColor,
+                        density = density,
+                        isShifted = isShifted
+                    )
+                } else {
+                    val displayLabel = getDisplayLabel(key)
+                    var targetTextSize = if (displayLabel.length > 2) 14f * density else 21f * density
                     textPaint.textSize = targetTextSize
-                }
 
-                val textY = faceRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
-                canvas.drawText(displayLabel, faceRect.centerX(), textY, textPaint)
+                    val maxTextWidth = faceRect.width() - (6f * density)
+                    val measuredWidth = textPaint.measureText(displayLabel)
+                    if (measuredWidth > maxTextWidth && maxTextWidth > 0f) {
+                        targetTextSize *= (maxTextWidth / measuredWidth)
+                        textPaint.textSize = targetTextSize
+                    }
+
+                    val textY = faceRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+                    canvas.drawText(displayLabel, faceRect.centerX(), textY, textPaint)
+                }
             }
         }
 
