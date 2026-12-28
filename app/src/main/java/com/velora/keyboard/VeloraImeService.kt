@@ -65,6 +65,11 @@ class VeloraImeService : InputMethodService() {
         suggestionEngine = SmartSuggestionEngine(this)
         handwritingManager = HandwritingRecognizerManager()
         clipboardManager = ClipboardHistoryManager(this)
+        clipboardManager.onNewClipAvailable = {
+            if (::candidateBar.isInitialized) {
+                candidateBar.post { updateSuggestions() }
+            }
+        }
         naraSarEngine = NaraSarEngine(this)
         myanmarLayout = LayoutJsonLoader.loadFromAssets(this, "layouts/my_mm_ios.json")
         englishLayout = LayoutJsonLoader.loadFromAssets(this, "layouts/en_us_ios.json")
@@ -110,8 +115,16 @@ class VeloraImeService : InputMethodService() {
                     currentInputConnection?.commitText(otpCode, 1)
                     OtpRepository.consumeOtp()
                     showToolbar()
+                } else if (selectedWord.startsWith("📋 ")) {
+                    val clipToPaste = clipboardManager.consumeActiveBarClip()
+                    if (clipToPaste != null) {
+                        currentInputConnection?.commitText(clipToPaste, 1)
+                    }
+                    updateSuggestions()
+                } else if (selectedWord.startsWith("Theme:")) {
+                    updateSuggestions()
                 } else if (currentPanel == ActivePanel.HANDWRITING) {
-                    currentInputConnection?.deleteSurroundingText(1, 0)
+                    currentInputConnection?.let { MyanmarComposer.smartDelete(it) }
                     currentInputConnection?.commitText(selectedWord, 1)
                 } else {
                     commitCandidateWord(selectedWord)
@@ -405,6 +418,7 @@ class VeloraImeService : InputMethodService() {
             voicePanelView.applyTheme(savedTheme)
             candidateBar.applyTheme(savedTheme)
             keyboardView.heightScale = KeyboardPrefs.getHeightScale(this) / 100f
+            clipboardManager.captureCurrentClip()
             switchPanel(ActivePanel.KEYBOARD)
         }
     }
@@ -502,16 +516,22 @@ class VeloraImeService : InputMethodService() {
         val ic = currentInputConnection ?: return
         val before = ic.getTextBeforeCursor(32, 0)?.toString().orEmpty()
         val currentPrefix = suggestionEngine.extractCurrentWord(before)
-        val activeOtp = com.velora.keyboard.otp.OtpRepository.getActiveOtp()
+        val activeOtp = OtpRepository.getActiveOtp()
+        val activeClip = clipboardManager.activeBarClip
 
         val suggestions = mutableListOf<String>()
         if (activeOtp != null) {
             suggestions.add("🔑 $activeOtp")
         }
+        if (activeClip != null && activeClip != activeOtp) {
+            val preview = if (activeClip.length > 14) activeClip.take(14) + "…" else activeClip
+            suggestions.add("📋 $preview")
+        }
         suggestions.addAll(suggestionEngine.getSuggestions(currentPrefix, isMyanmarActive))
 
-        val hasTypingOrOtp = currentPrefix.isNotEmpty() || activeOtp != null
-        candidateBar.showSuggestions(suggestions.take(3), hasTypingOrOtp)
+        val hasSpecialOrTyping =
+            currentPrefix.isNotEmpty() || activeOtp != null || activeClip != null
+        candidateBar.showSuggestions(suggestions.take(3), hasSpecialOrTyping)
     }
 
     private fun commitCandidateWord(word: String) {
