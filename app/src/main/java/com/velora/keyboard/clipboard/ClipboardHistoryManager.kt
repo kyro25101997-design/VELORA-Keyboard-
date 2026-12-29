@@ -39,7 +39,21 @@ class ClipboardHistoryManager(context: Context) {
         onClipboardUpdated()
     }
 
-    fun captureCurrentClip() = onClipboardUpdated()
+    fun captureCurrentClip() {
+        val currentText = try {
+            clipboardManager?.primaryClip
+                ?.takeIf { it.itemCount > 0 }
+                ?.getItemAt(0)
+                ?.coerceToText(appContext)
+                ?.toString()
+                ?.trim()
+        } catch (_: Exception) {
+            null
+        }
+        // Opening the keyboard must not restart the 30-second timer for the same clip.
+        if (currentText.isNullOrEmpty() || currentText == quickPasteText) return
+        onClipboardUpdated()
+    }
 
     @Synchronized
     fun onClipboardUpdated() {
