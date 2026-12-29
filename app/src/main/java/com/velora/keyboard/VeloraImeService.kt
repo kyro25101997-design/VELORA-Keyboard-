@@ -229,6 +229,7 @@ class VeloraImeService : InputMethodService() {
                 keyboardView.isShifted = isShifted
             }
             onKeyTriggered = { key, shifted ->
+                lastShiftTapTime = 0L
                 ErrorDiagnostic.recordEvent(this@VeloraImeService, "KEY label=${key.label} code=${key.code} shifted=$shifted")
                 runDiagnostic("KEY label=${key.label} code=${key.code} shifted=$shifted") {
                     handleKey(key, shifted)
@@ -516,6 +517,7 @@ class VeloraImeService : InputMethodService() {
         lastShiftTapTime = 0L
         isCapsLock = false
         isShifted = false
+        lastShiftTapTime = 0L
         if (::keyboardView.isInitialized) {
             keyboardView.isCapsLock = false
             keyboardView.isShifted = false
