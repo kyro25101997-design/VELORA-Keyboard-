@@ -87,10 +87,11 @@ class IosHandwritingView @JvmOverloads constructor(
         val startY: Float,
         var endX: Float,
         var endY: Float,
-        var totalDistance: Float = 0f,
-        val dotThresholdPx: Float,
+        var totalDistance: Float,
+        val dotThresholdPx: Float
+    ) {
         val isDot: Boolean get() = totalDistance < dotThresholdPx
-    )
+    }
     private val strokeMetas = mutableListOf<StrokeMeta>()
     private var currentMeta: StrokeMeta? = null
     private var candidateOptions: List<String> = emptyList()
