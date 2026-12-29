@@ -24,7 +24,7 @@ import com.velora.keyboard.i18n.AppStrings
 import com.velora.keyboard.theme.ThemeablePanel
 import com.velora.keyboard.theme.PanelThemeHelper
 
-enum class HandwritingState { CHECKING, DOWNLOADING, ERROR, READY }
+enum class HandwritingState { CHECKING, NEEDS_DOWNLOAD, DOWNLOADING, ERROR, READY }
 
 class IosHandwritingView @JvmOverloads constructor(
     context: Context,
@@ -61,11 +61,13 @@ class IosHandwritingView @JvmOverloads constructor(
     var onBackspaceClicked: (() -> Unit)? = null
     var onEnterClicked: (() -> Unit)? = null
     var onEnsureHandwritingModelReady: (() -> Unit)? = null
+    var onDownloadHandwritingModel: (() -> Unit)? = null
 
     private var currentState: HandwritingState = HandwritingState.CHECKING
     private var isModelReady: Boolean = false
     private var modelGateMessage: String = "လက်ရေးမော်ဒယ် စစ်ဆေးနေပါသည်..."
     private val modelGatePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val gateButtonRect = RectF()
 
     private val density = resources.displayMetrics.density
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -258,21 +260,63 @@ class IosHandwritingView @JvmOverloads constructor(
         }
 
         if (!isModelReady) {
-            modelGatePaint.color = theme.bgColor
-            modelGatePaint.alpha = 255
+            modelGatePaint.color = Color.rgb(10, 17, 29)
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), modelGatePaint)
-            textPaint.color = theme.textColor
-            textPaint.alpha = 255
-            textPaint.textSize = 14f * density
-            val message = modelGateMessage
-            val lines = message.split('\n')
-            val lineHeight = 20f * density
-            val centerY = height * 0.43f
-            lines.forEachIndexed { index, line ->
-                canvas.drawText(line, width / 2f, centerY + (index - (lines.size - 1) / 2f) * lineHeight, textPaint)
-            }
+
+            val card = RectF(14f * density, 12f * density, width - 14f * density, height - 12f * density)
+            modelGatePaint.color = Color.rgb(23, 36, 54)
+            canvas.drawRoundRect(card, 20f * density, 20f * density, modelGatePaint)
+            borderPaint.color = Color.argb(150, 112, 164, 220)
+            borderPaint.strokeWidth = 1f * density
+            canvas.drawRoundRect(card, 20f * density, 20f * density, borderPaint)
+
+            modelGatePaint.color = Color.rgb(43, 91, 145)
+            canvas.drawCircle(card.centerX(), card.top + 42f * density, 23f * density, modelGatePaint)
+            textPaint.color = Color.WHITE
+            textPaint.textSize = 24f * density
+            canvas.drawText("✍", card.centerX(), card.top + 50f * density, textPaint)
+
+            textPaint.color = Color.rgb(239, 246, 255)
+            textPaint.textSize = 16f * density
+            canvas.drawText("VELORA HANDWRITING", card.centerX(), card.top + 82f * density, textPaint)
+
+            textPaint.color = Color.rgb(177, 196, 220)
             textPaint.textSize = 12f * density
-            canvas.drawText(AppStrings.text(context, "handwriting_retry"), width / 2f, centerY + (lines.size + 1) * lineHeight, textPaint)
+            val lines = modelGateMessage.split('\n')
+            val lineHeight = 18f * density
+            val messageTop = card.top + 105f * density
+            lines.take(3).forEachIndexed { index, line ->
+                canvas.drawText(line, card.centerX(), messageTop + index * lineHeight, textPaint)
+            }
+
+            val buttonTop = (card.bottom - 56f * density).coerceAtLeast(messageTop + 38f * density)
+            val buttonWidth = (width - 64f * density).coerceAtLeast(120f * density)
+            gateButtonRect.set(
+                card.centerX() - buttonWidth / 2f,
+                buttonTop,
+                card.centerX() + buttonWidth / 2f,
+                buttonTop + 40f * density
+            )
+            modelGatePaint.color = when (currentState) {
+                HandwritingState.DOWNLOADING, HandwritingState.CHECKING -> Color.rgb(53, 75, 101)
+                else -> Color.rgb(48, 112, 190)
+            }
+            canvas.drawRoundRect(gateButtonRect, 13f * density, 13f * density, modelGatePaint)
+            textPaint.color = Color.WHITE
+            textPaint.textSize = 13f * density
+            val actionLabel = when (currentState) {
+                HandwritingState.NEEDS_DOWNLOAD -> "DOWNLOAD MODEL"
+                HandwritingState.DOWNLOADING -> "DOWNLOADING…"
+                HandwritingState.CHECKING -> "CHECKING MODEL…"
+                HandwritingState.ERROR -> "TRY AGAIN"
+                HandwritingState.READY -> ""
+            }
+            canvas.drawText(actionLabel, gateButtonRect.centerX(), gateButtonRect.centerY() - (textPaint.ascent() + textPaint.descent()) / 2f, textPaint)
+            if (currentState == HandwritingState.NEEDS_DOWNLOAD) {
+                textPaint.color = Color.rgb(143, 165, 192)
+                textPaint.textSize = 10f * density
+                canvas.drawText("တစ်ကြိမ် Download လုပ်ပြီး Offline သုံးနိုင်သည်", card.centerX(), gateButtonRect.top - 10f * density, textPaint)
+            }
         }
     }
 
@@ -294,7 +338,12 @@ class IosHandwritingView @JvmOverloads constructor(
         isModelReady = state == HandwritingState.READY
         modelGateMessage = when (state) {
             HandwritingState.CHECKING -> AppStrings.text(context, "handwriting_checking")
-            HandwritingState.DOWNLOADING -> "⬇️ လက်ရေးမော်ဒယ် ဒေါင်းလုဒ်ဆွဲနေသည်...\nအင်တာနက် လိုအပ်ပါသည်"
+            HandwritingState.NEEDS_DOWNLOAD -> if (isMyanmarMode) {
+                "မြန်မာ Offline Model မရှိသေးပါ။\nတစ်ကြိမ် Download လုပ်ပြီး Internet မလိုဘဲ သုံးနိုင်ပါသည်။"
+            } else {
+                "English Offline Model မရှိသေးပါ။\nတစ်ကြိမ် Download လုပ်ပြီး Internet မလိုဘဲ သုံးနိုင်ပါသည်။"
+            }
+            HandwritingState.DOWNLOADING -> "လက်ရေးမော်ဒယ် ဒေါင်းလုဒ်ဆွဲနေသည်...\nပြီးဆုံးသည်အထိ ခဏစောင့်ပါ။"
             HandwritingState.ERROR -> errorMessage ?: AppStrings.text(context, "handwriting_error")
             HandwritingState.READY -> if (isMyanmarMode) AppStrings.text(context, "handwriting_ready_my") else AppStrings.text(context, "handwriting_ready_en")
         }
@@ -305,12 +354,19 @@ class IosHandwritingView @JvmOverloads constructor(
     fun setModelGateState(ready: Boolean, message: String) {
         val state = when {
             ready -> HandwritingState.READY
-            message.contains("ဒေါင်းလုဒ်") -> HandwritingState.DOWNLOADING
-            message.contains("မအောင်မြင်") || message.contains("မတွေ့") ||
-                message.contains("မရပါ") || message.contains("ရှာမတွေ့") -> HandwritingState.ERROR
+            message.startsWith("DOWNLOAD_REQUIRED:") -> HandwritingState.NEEDS_DOWNLOAD
+            message.startsWith("DOWNLOADING:") -> HandwritingState.DOWNLOADING
+            message.startsWith("ERROR:") || message.contains("မအောင်မြင်") ||
+                message.contains("မတွေ့") || message.contains("မရပါ") ||
+                message.contains("ရှာမတွေ့") -> HandwritingState.ERROR
             else -> HandwritingState.CHECKING
         }
-        updateHandwritingState(state, message)
+        val displayMessage = when {
+            message.startsWith("ERROR:") -> message.removePrefix("ERROR:")
+            message.startsWith("DOWNLOAD_REQUIRED:") || message.startsWith("DOWNLOADING:") -> ""
+            else -> message
+        }
+        updateHandwritingState(state, displayMessage)
     }
 
     override fun applyTheme(theme: KeyboardTheme) {
@@ -322,7 +378,13 @@ class IosHandwritingView @JvmOverloads constructor(
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!isModelReady) {
-            if (event.actionMasked == MotionEvent.ACTION_UP) ensureHandwritingModelReady()
+            if (event.actionMasked == MotionEvent.ACTION_UP && gateButtonRect.contains(event.x, event.y)) {
+                when (currentState) {
+                    HandwritingState.NEEDS_DOWNLOAD -> onDownloadHandwritingModel?.invoke()
+                    HandwritingState.ERROR -> ensureHandwritingModelReady()
+                    else -> Unit
+                }
+            }
             return true
         }
         val x = event.x
