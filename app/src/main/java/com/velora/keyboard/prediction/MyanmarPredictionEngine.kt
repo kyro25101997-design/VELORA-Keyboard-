@@ -83,7 +83,7 @@ object MyanmarPredictionEngine {
         if (ic == null) return
         val before = ic.getTextBeforeCursor(32, 0)?.toString()?.trim().orEmpty()
         val word = before.split(Regex("\\s+")).lastOrNull().orEmpty()
-        if (word.length >= 2 && word.any { it in '\\u1000'..'\\u1021' }) learnWord(context, word)
+        if (word.length >= 2 && word.any { it in '\u1000'..'\u1021' }) learnWord(context, word)
     }
 
     @Synchronized
