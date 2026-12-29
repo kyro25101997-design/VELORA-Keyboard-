@@ -54,6 +54,8 @@ class VeloraImeService : InputMethodService() {
     private var isVoiceModelLoaded = false
     private var isVoiceModelLoading = false
     private var lastHandwritingCommit = ""
+    private var currentLayoutId = "my_mm_ios"
+    private var expectedComposerSelection: Pair<Int, Int>? = null
 
     private enum class ActivePanel { KEYBOARD, HANDWRITING, EMOJI, CLIPBOARD, VOICE }
     private var currentPanel = ActivePanel.KEYBOARD
@@ -103,7 +105,7 @@ class VeloraImeService : InputMethodService() {
             )
             onBackspaceRepeat = {
                 runDiagnostic("KEY_BACKSPACE_REPEAT") {
-                    currentInputConnection?.let { MyanmarComposer.smartDelete(it) }
+                    handleBackspace()
                     updateSuggestions()
                 }
             }
@@ -535,6 +537,46 @@ class VeloraImeService : InputMethodService() {
             isVoiceRecording = false
         }
         super.onFinishInputView(finishingInput)
+        MyanmarComposer.resetState()
+        expectedComposerSelection = null
+    }
+
+    override fun onUpdateSelection(
+        oldSelStart: Int,
+        oldSelEnd: Int,
+        newSelStart: Int,
+        newSelEnd: Int,
+        candidatesStart: Int,
+        candidatesEnd: Int
+    ) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        if (oldSelStart != newSelStart || oldSelEnd != newSelEnd) {
+            val expected = expectedComposerSelection
+            if (expected != null && expected.first == newSelStart && expected.second == newSelEnd) {
+                expectedComposerSelection = null
+            } else {
+                expectedComposerSelection = null
+                MyanmarComposer.resetState()
+            }
+        }
+    }
+
+    private fun handleCommitCharacter(text: String) {
+        val ic = currentInputConnection ?: return
+        if (currentLayoutId == "my_mm_ios") {
+            MyanmarComposer.commitMyanmarText(ic, text)
+        } else {
+            ic.commitText(text, 1)
+        }
+        val extracted = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
+        if (extracted != null && extracted.selectionStart >= 0) {
+            expectedComposerSelection = extracted.selectionStart to extracted.selectionEnd
+        }
+        onKeyTypedUpdateBar()
+    }
+
+    private fun handleBackspace() {
+        MyanmarComposer.smartDelete(currentInputConnection)
     }
 
     private inline fun runDiagnostic(source: String, action: () -> Unit) {
@@ -546,6 +588,12 @@ class VeloraImeService : InputMethodService() {
     }
 
     private fun applyActiveLayout(source: String) {
+        MyanmarComposer.resetState()
+        currentLayoutId = when {
+            isSymbolsActive -> "symbols_ios"
+            isMyanmarActive -> "my_mm_ios"
+            else -> "en_us_ios"
+        }
         ErrorDiagnostic.recordEvent(this, source)
         runDiagnostic(source) {
             keyboardView.layoutSpec = activeLayout()
@@ -585,7 +633,7 @@ class VeloraImeService : InputMethodService() {
                 updateSuggestions()
             }
             -5 -> {
-                connection?.let { MyanmarComposer.smartDelete(it) }
+                handleBackspace()
                 lastHandwritingCommit = ""
             }
             10 -> {
@@ -608,12 +656,7 @@ class VeloraImeService : InputMethodService() {
                     else -> key.commit
                 }
                 if (textToCommit != null && connection != null) {
-                    if (isMyanmarActive && !isSymbolsActive) {
-                        MyanmarComposer.commitMyanmarText(connection, textToCommit)
-                    } else {
-                        connection.commitText(textToCommit, 1)
-                    }
-                    onKeyTypedUpdateBar()
+                    handleCommitCharacter(textToCommit)
                 }
             }
         }
