@@ -378,6 +378,98 @@ class IosKeyboardView @JvmOverloads constructor(
     }
 
 
+
+    private fun drawKeyboardBackgroundAndHairline(canvas: Canvas, viewWidth: Float, viewHeight: Float) {
+        if (theme.bgColor != theme.bgGradientEndColor) {
+            bgGradientPaint.shader = LinearGradient(0f, 0f, 0f, viewHeight,
+                theme.bgColor, theme.bgGradientEndColor, Shader.TileMode.CLAMP)
+            canvas.drawRect(0f, 0f, viewWidth, viewHeight, bgGradientPaint)
+            bgGradientPaint.shader = null
+        } else {
+            canvas.drawColor(theme.bgColor)
+        }
+        if (theme.isGlassStyle && theme.topBarHairlineColor != 0) {
+            hairlinePaint.color = theme.topBarHairlineColor
+            hairlinePaint.strokeWidth = 0.75f * density
+            canvas.drawLine(0f, 46f * density, viewWidth, 46f * density, hairlinePaint)
+        }
+    }
+
+    private fun drawKeyCap(canvas: Canvas, key: KeySpec, rect: RectF, isPressed: Boolean, isShifted: Boolean) {
+        val radius = (if (theme.isGlassStyle) 6f else 5f) * density
+        val offset = (if (theme.isGlassStyle) 1.5f else 1f) * density
+        shadowRect.set(rect.left, rect.top + offset, rect.right, rect.bottom + offset)
+        keyPaint.shader = null
+        keyPaint.color = theme.keyShadowColor
+        canvas.drawRoundRect(shadowRect, radius, radius, keyPaint)
+
+        val colors = when {
+            key.code == 10 && isActionReturnBlue() ->
+                theme.actionReturnBgColor to if (theme.isGlassStyle) theme.actionReturnBottomColor else theme.actionReturnBgColor
+            key.code == -1 && isShifted ->
+                theme.shiftActiveBgColor to if (theme.isGlassStyle) theme.shiftActiveBottomColor else theme.shiftActiveBgColor
+            isPressed -> theme.keyPressedColor to if (theme.isGlassStyle) theme.keyPressedBottomColor else theme.keyPressedColor
+            key.isSpecial -> theme.keySpecialColor to if (theme.isGlassStyle) theme.keySpecialBottomColor else theme.keySpecialColor
+            else -> theme.keyNormalColor to if (theme.isGlassStyle) theme.keyNormalBottomColor else theme.keyNormalColor
+        }
+        faceRect.set(rect.left, rect.top, rect.right, rect.bottom - offset)
+        if (!theme.isGlassStyle) {
+            keyPaint.color = colors.first
+            canvas.drawRoundRect(faceRect, radius, radius, keyPaint)
+            return
+        }
+
+        glassFillPaint.shader = LinearGradient(0f, faceRect.top, 0f, faceRect.bottom,
+            colors.first, colors.second, Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(faceRect, radius, radius, glassFillPaint)
+        glassFillPaint.shader = null
+
+        if (!key.isSpecial || isPressed) {
+            val glossHeight = faceRect.height() * 0.45f
+            glassGlossRect.set(faceRect.left + density, faceRect.top + density,
+                faceRect.right - density, faceRect.top + glossHeight)
+            innerGlossPaint.shader = LinearGradient(0f, glassGlossRect.top, 0f, glassGlossRect.bottom,
+                theme.glassInnerGlossColor, 0x00FFFFFF, Shader.TileMode.CLAMP)
+            canvas.drawRoundRect(glassGlossRect, radius, radius, innerGlossPaint)
+            innerGlossPaint.shader = null
+        }
+
+        val stroke = density
+        glassBorderRect.set(faceRect.left + stroke / 2f, faceRect.top + stroke / 2f,
+            faceRect.right - stroke / 2f, faceRect.bottom - stroke / 2f)
+        val topRim = if (isPressed && theme.isDark) 0xE6FFFFFF.toInt() else theme.glassBorderTopColor
+        glassStrokePaint.strokeWidth = stroke
+        glassStrokePaint.shader = LinearGradient(0f, glassBorderRect.top, 0f, glassBorderRect.bottom,
+            intArrayOf(topRim, theme.glassBorderMidColor, theme.glassBorderBottomColor),
+            floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(glassBorderRect, radius, radius, glassStrokePaint)
+        glassStrokePaint.shader = null
+    }
+
+    private fun drawPopupBubble(canvas: Canvas, rect: RectF, radius: Float) {
+        shadowRect.set(rect.left, rect.top + 2f * density, rect.right, rect.bottom + 2f * density)
+        keyPaint.color = theme.keyShadowColor
+        canvas.drawRoundRect(shadowRect, radius, radius, keyPaint)
+        if (!theme.isGlassStyle) {
+            keyPaint.color = theme.popupTopBgColor
+            canvas.drawRoundRect(rect, radius, radius, keyPaint)
+            return
+        }
+        glassFillPaint.shader = LinearGradient(0f, rect.top, 0f, rect.bottom,
+            theme.popupTopBgColor, theme.popupBottomBgColor, Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(rect, radius, radius, glassFillPaint)
+        glassFillPaint.shader = null
+        val stroke = density
+        glassBorderRect.set(rect.left + stroke / 2f, rect.top + stroke / 2f,
+            rect.right - stroke / 2f, rect.bottom - stroke / 2f)
+        glassStrokePaint.strokeWidth = stroke
+        glassStrokePaint.shader = LinearGradient(0f, glassBorderRect.top, 0f, glassBorderRect.bottom,
+            intArrayOf(theme.glassBorderTopColor, theme.glassBorderMidColor, theme.glassBorderBottomColor),
+            floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(glassBorderRect, radius, radius, glassStrokePaint)
+        glassStrokePaint.shader = null
+    }
+
     private fun drawTopBar(canvas: Canvas) {
         val barH = topBarHeight
         val viewW = width.toFloat()
