@@ -62,6 +62,9 @@ class IosHandwritingView @JvmOverloads constructor(
         strokeJoin = Paint.Join.ROUND
         strokeWidth = 4.5f * density
     }
+    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
     private val guidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1f * density
@@ -183,6 +186,10 @@ class IosHandwritingView @JvmOverloads constructor(
 
         strokePaint.color = theme.textColor
         canvas.drawPath(drawPath, strokePaint)
+        dotPaint.color = theme.textColor
+        strokeMetas.filter { it.isDot }.forEach { meta ->
+            canvas.drawCircle(meta.startX, meta.startY, 3.5f * density, dotPaint)
+        }
 
         if (candidateOptions.isNotEmpty()) {
             textPaint.color = theme.textColor
