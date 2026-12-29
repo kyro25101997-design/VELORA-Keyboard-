@@ -451,7 +451,7 @@ class IosKeyboardView @JvmOverloads constructor(
                             textPaint.textSize = targetTextSize
 
                             val maxTextWidth = faceRect.width() - (6f * density)
-                            val measuredLabel = prepareKeycapLabel(displayLabel)
+                            val measuredLabel = formatMyanmarDisplayText(displayLabel)
                             val measuredWidth = textPaint.measureText(measuredLabel)
                             if (measuredWidth > maxTextWidth && maxTextWidth > 0f) {
                                 targetTextSize *= (maxTextWidth / measuredWidth)
