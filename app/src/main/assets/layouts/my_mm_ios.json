@@ -240,6 +240,13 @@
         "isSpecial": false
       },
       {
+        "label": "ူ",
+        "commit": "ူ",
+        "code": 4144,
+        "weight": 1,
+        "isSpecial": false
+      },
+      {
         "label": "း",
         "commit": "း",
         "code": 4152,
