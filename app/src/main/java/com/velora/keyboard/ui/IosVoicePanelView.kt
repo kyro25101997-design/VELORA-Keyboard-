@@ -507,10 +507,10 @@ class IosVoicePanelView @JvmOverloads constructor(
         timerText.setTextColor(theme.hintTextColor)
         creditText.setTextColor(theme.hintTextColor)
         creditText.alpha = 0.8f
-        updateMicVisualState()
         micButton.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -105, theme.actionReturnTextColor, 28f))
         waveView.setBarColor(theme.actionReturnBgColor, theme.dividerColor)
         orbView.setThemeColors(theme.actionReturnBgColor, theme.dividerColor)
+        updateMicVisualState()
         btnKeyboardIcon.background = PanelThemeHelper.createCardDrawable(theme, 6f * density, isSpecial = true, density = density)
         btnBackspaceIcon.background = PanelThemeHelper.createCardDrawable(theme, 6f * density, isSpecial = true, density = density)
         btnKeyboardIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -106, theme.iconColor, 24f))
@@ -572,8 +572,12 @@ class IosVoicePanelView @JvmOverloads constructor(
                 post(animator)
             } else {
                 removeCallbacks(animator)
-                targetAmplitude = 0f
-                if (!paused) smoothAmplitude = 0f
+                if (paused) {
+                    targetAmplitude = smoothAmplitude
+                } else {
+                    targetAmplitude = 0f
+                    smoothAmplitude = 0f
+                }
                 invalidate()
             }
         }
