@@ -91,6 +91,12 @@ class ClipboardPanelView @JvmOverloads constructor(
         addView(scrollView)
     }
 
+    fun refreshUiLanguage() {
+        headerTitle.text = AppStrings.clipTitle(context)
+        btnClear.text = AppStrings.clipClearAll(context)
+        setClips(currentItems)
+    }
+
     fun setClips(items: List<String>) {
         currentItems = items.toList()
         listContainer.removeAllViews()
