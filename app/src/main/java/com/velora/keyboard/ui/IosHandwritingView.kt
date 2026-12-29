@@ -323,6 +323,7 @@ class IosHandwritingView @JvmOverloads constructor(
     fun refreshUiLanguage() {
         bottomButtons.firstOrNull { it.id == 2 }?.label = AppStrings.text(context, "handwriting_clear")
         bottomButtons.firstOrNull { it.id == 3 }?.label = AppStrings.text(context, "space")
+        statusHint = AppStrings.text(context, "handwriting_draw_hint")
         updateHandwritingState(currentState)
         invalidate()
     }
