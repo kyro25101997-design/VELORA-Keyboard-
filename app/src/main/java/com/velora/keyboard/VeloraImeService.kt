@@ -387,7 +387,11 @@ class VeloraImeService : InputMethodService() {
     }
 
     private fun switchPanel(target: ActivePanel) {
-        currentInputConnection?.finishComposingText()
+        // Voice finalization replaces its active partial composition asynchronously.
+        // Let its final callback commit/finish; other panels can be finalized immediately.
+        if (currentPanel != ActivePanel.VOICE || target == ActivePanel.VOICE) {
+            currentInputConnection?.finishComposingText()
+        }
         if (::handwritingView.isInitialized && currentPanel == ActivePanel.HANDWRITING &&
             target != ActivePanel.HANDWRITING
         ) {
@@ -575,10 +579,11 @@ class VeloraImeService : InputMethodService() {
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        val wasVoicePanel = currentPanel == ActivePanel.VOICE
         if (::voicePanelView.isInitialized) voicePanelView.stopListening()
         isVoiceRecording = false
         super.onFinishInputView(finishingInput)
-        currentInputConnection?.finishComposingText()
+        if (!wasVoicePanel) currentInputConnection?.finishComposingText()
         MyanmarComposer.resetState()
         expectedComposerSelection = null
     }
