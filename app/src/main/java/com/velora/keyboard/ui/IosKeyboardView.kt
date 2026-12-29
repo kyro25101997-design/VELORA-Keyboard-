@@ -210,9 +210,9 @@ class IosKeyboardView @JvmOverloads constructor(
         val rowHeight = (keysAreaH - vGap * (rows.size + 1)) / rows.size
         var currentY = topBarHeight + vGap
 
-        for (row in rows) {
+        for ((rowIndex, row) in rows.withIndex()) {
             val totalWeight = row.sumOf { it.weight.toDouble() }.toFloat()
-            val sideMargin = if (row.size == 9) (totalW / 10f) * 0.52f else hGap
+            val sideMargin = if (rowIndex == 2) (totalW / 10f) * 0.52f else hGap
             val availableW = totalW - (sideMargin * 2f) - (hGap * (row.size - 1))
             var currentX = sideMargin
 
