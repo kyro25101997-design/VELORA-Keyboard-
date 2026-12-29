@@ -82,7 +82,7 @@ class IosKeyboardView @JvmOverloads constructor(
      * Shift ကို service ဘက်မှ synchronize လုပ်ရာတွင် Caps Lock ဖွင့်ထားပါက
      * false ဖြင့် override မလုပ်နိုင်စေရန် ကာကွယ်သည်။
      */
-    fun setShifted(shifted: Boolean) {
+    fun syncShiftedState(shifted: Boolean) {
         if (!shifted && isCapsLock) return
         if (isShifted != shifted) {
             isShifted = shifted
