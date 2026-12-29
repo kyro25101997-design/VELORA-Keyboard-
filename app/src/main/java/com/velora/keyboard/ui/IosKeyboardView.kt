@@ -401,15 +401,9 @@ class IosKeyboardView @JvmOverloads constructor(
 
         try {
             if (isMark) {
-                paint.textSize = prevSize * 1.25f
+                // Standalone marks use the same base text size as regular key labels.
+                paint.textSize = prevSize
                 paint.getTextBounds(displayText, 0, displayText.length, inkBounds)
-
-                if (inkBounds.width() > targetRect.width() * 0.72f ||
-                    inkBounds.height() > targetRect.height() * 0.72f
-                ) {
-                    paint.textSize = prevSize
-                    paint.getTextBounds(displayText, 0, displayText.length, inkBounds)
-                }
 
                 if (!inkBounds.isEmpty) {
                     // ဘယ်-ညာကို Keycap/Bubble အလယ်တည့်တည့် အမြဲထားမည်။
