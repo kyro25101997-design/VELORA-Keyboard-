@@ -76,6 +76,7 @@ class IosKeyboardView @JvmOverloads constructor(
         }
 
     var onKeyTriggered: ((KeySpec, Boolean) -> Unit)? = null
+    var onShiftTapped: (() -> Unit)? = null
     var onPopupCommitted: ((String) -> Unit)? = null
     var onCursorMove: ((Int) -> Unit)? = null
     var onBackspaceRepeat: (() -> Unit)? = null
@@ -804,7 +805,7 @@ class IosKeyboardView @JvmOverloads constructor(
                                 val (_, resolvedTheme) = KeyboardPrefs.cycleNextThemeMode(context)
                                 theme = resolvedTheme
                             }
-                            -1 -> isShifted = !isShifted
+                            -1 -> if (onShiftTapped != null) onShiftTapped?.invoke() else isShifted = !isShifted
                             -5 -> if (!didBackspaceRepeat) onKeyTriggered?.invoke(key, isShifted)
                             else -> {
                                 onKeyTriggered?.invoke(key, isShifted)
