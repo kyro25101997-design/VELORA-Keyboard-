@@ -69,6 +69,12 @@ class IosKeyboardView @JvmOverloads constructor(
             invalidate()
         }
 
+    var isCapsLock: Boolean = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+
     var showKeyHints: Boolean = false
         set(value) {
             field = value
@@ -809,7 +815,7 @@ class IosKeyboardView @JvmOverloads constructor(
                             -5 -> if (!didBackspaceRepeat) onKeyTriggered?.invoke(key, isShifted)
                             else -> {
                                 onKeyTriggered?.invoke(key, isShifted)
-                                if (isShifted && !key.isSpecial) {
+                                if (isShifted && !isCapsLock && !key.isSpecial) {
                                     isShifted = false
                                 }
                             }
