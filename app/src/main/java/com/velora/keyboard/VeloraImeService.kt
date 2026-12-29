@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
+import android.text.InputType
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.inputmethodservice.InputMethodService
@@ -14,12 +15,15 @@ import android.widget.LinearLayout
 import com.velora.keyboard.clipboard.ClipboardHistoryManager
 import com.velora.keyboard.diagnostic.ErrorDiagnostic
 import com.velora.keyboard.composition.MyanmarComposer
+import com.velora.keyboard.composition.MyanmarTextSanitizer
+import com.velora.keyboard.audio.FeedbackManager
 import com.velora.keyboard.handwriting.HandwritingRecognizerManager
 import com.velora.keyboard.model.KeySpec
 import com.velora.keyboard.model.KeyboardLayoutSpec
 import com.velora.keyboard.model.LayoutJsonLoader
 import com.velora.keyboard.otp.OtpRepository
 import com.velora.keyboard.prediction.SmartSuggestionEngine
+import com.velora.keyboard.prediction.MyanmarPredictionEngine
 import com.velora.keyboard.prefs.KeyboardPrefs
 import com.velora.keyboard.theme.KeyboardTheme
 import com.velora.keyboard.theme.ThemeablePanel
@@ -57,6 +61,9 @@ class VeloraImeService : InputMethodService() {
     private var currentLayoutId = "my_mm_ios"
     private var expectedComposerSelection: Pair<Int, Int>? = null
     private var isCommittingMyanmarText = false
+    private var lastSpaceTapTime: Long = 0L
+    private var isPasswordInput: Boolean = false
+    private val doubleSpaceWindowMs = 350L
 
     private enum class ActivePanel { KEYBOARD, HANDWRITING, EMOJI, CLIPBOARD, VOICE }
     private var currentPanel = ActivePanel.KEYBOARD
@@ -156,15 +163,16 @@ class VeloraImeService : InputMethodService() {
                     keyboardView.showToolbar()
                 } else if (selectedWord.startsWith("📋 ")) {
                     val clipToPaste = clipboardManager.consumeQuickPasteAndClearSystem()
-                    if (clipToPaste != null) {
-                        currentInputConnection?.commitText(clipToPaste, 1)
+                    if (!clipToPaste.isNullOrEmpty()) {
+                        val cleanText = MyanmarTextSanitizer.sanitizeForPaste(clipToPaste)
+                        currentInputConnection?.commitText(cleanText, 1)
                     }
                     updateSuggestions()
                 } else if (selectedWord.startsWith("Theme:")) {
                     updateSuggestions()
-                } else if (currentPanel == ActivePanel.HANDWRITING) {
-                    currentInputConnection?.let { MyanmarComposer.smartDelete(it) }
-                    currentInputConnection?.commitText(selectedWord, 1)
+                } else if (isMyanmarActive && !isSymbolsActive) {
+                    MyanmarPredictionEngine.commitSelectedSuggestion(this@VeloraImeService, currentInputConnection, selectedWord)
+                    updateSuggestions()
                 } else {
                     commitCandidateWord(selectedWord)
                 }
@@ -193,6 +201,19 @@ class VeloraImeService : InputMethodService() {
 
         handwritingView = IosHandwritingView(this).apply {
             theme = savedTheme
+            onTextCommitted = { text ->
+                val sanitized = MyanmarTextSanitizer.sanitizeForPaste(text)
+                val ic = currentInputConnection
+                if (sanitized.any { it in '\u1000'..'\u109F' }) {
+                    MyanmarComposer.commitMyanmarText(ic, sanitized)
+                } else {
+                    ic?.commitText(sanitized, 1)
+                }
+                FeedbackManager.performKeyFeedback(this@VeloraImeService, handwritingView, 0)
+                lastHandwritingCommit = sanitized
+                updateSuggestions()
+            }
+            onKeyAction = { code -> handleKeyAction(code, null) }
             isMyanmarMode = isMyanmarActive
             visibility = View.GONE
 
@@ -223,26 +244,10 @@ class VeloraImeService : InputMethodService() {
                 updateSuggestions()
             }
 
-            onSwitchToKeyboard = { switchPanel(ActivePanel.KEYBOARD) }
-            onSpaceClicked = {
-                learnCurrentWordBeforeCursor()
-                currentInputConnection?.commitText(" ", 1)
-                lastHandwritingCommit = ""
-                updateSuggestions()
-            }
-            onBackspaceClicked = {
-                currentInputConnection?.let { MyanmarComposer.smartDelete(it) }
-                lastHandwritingCommit = ""
-                updateSuggestions()
-            }
-            onEnterClicked = {
-                learnCurrentWordBeforeCursor()
-                currentInputConnection?.sendKeyEvent(
-                    KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)
-                )
-                lastHandwritingCommit = ""
-                updateSuggestions()
-            }
+            onSwitchToKeyboard = { handleKeyAction(-106, null) }
+            onSpaceClicked = { handleKeyAction(32, null) }
+            onBackspaceClicked = { handleKeyAction(-5, null) }
+            onEnterClicked = { handleKeyAction(10, null) }
         }
 
         emojiPanelView = IosEmojiPanelView(this).apply {
@@ -263,7 +268,8 @@ class VeloraImeService : InputMethodService() {
             applyTheme(savedTheme)
             visibility = View.GONE
             onClipSelected = { clipText ->
-                currentInputConnection?.commitText(clipText, 1)
+                val cleanText = MyanmarTextSanitizer.sanitizeForPaste(clipText)
+                currentInputConnection?.commitText(cleanText, 1)
                 switchPanel(ActivePanel.KEYBOARD)
             }
             onClearAllClicked = {
@@ -425,6 +431,7 @@ class VeloraImeService : InputMethodService() {
                 ActivePanel.KEYBOARD -> {
                     applyActiveLayout("PANEL_KEYBOARD_LAYOUT")
                     updateSuggestions()
+                    refreshTopBarChips(forceSuggestions = true)
                 }
                 ActivePanel.HANDWRITING -> {
                     handwritingView.isMyanmarMode = isMyanmarActive
@@ -449,9 +456,35 @@ class VeloraImeService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        MyanmarComposer.resetState()
+        lastSpaceTapTime = 0L
+        val editor = info ?: currentInputEditorInfo
+        val inputType = editor?.inputType ?: 0
+        val inputClass = inputType and InputType.TYPE_MASK_CLASS
+        val variation = inputType and InputType.TYPE_MASK_VARIATION
+        isPasswordInput = isPasswordField(inputClass, variation)
+        val targetLayout = when {
+            inputClass == InputType.TYPE_CLASS_NUMBER ||
+                inputClass == InputType.TYPE_CLASS_PHONE ||
+                inputClass == InputType.TYPE_CLASS_DATETIME -> "symbols_ios"
+            isPasswordInput ||
+                (inputClass == InputType.TYPE_CLASS_TEXT &&
+                    (variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
+                     variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS ||
+                     variation == InputType.TYPE_TEXT_VARIATION_URI)) -> "en_us_ios"
+            else -> currentLayoutId
+        }
+        if (targetLayout != currentLayoutId) {
+            when (targetLayout) {
+                "symbols_ios" -> { isSymbolsActive = true; isMyanmarActive = false }
+                "en_us_ios" -> { isSymbolsActive = false; isMyanmarActive = false }
+                "my_mm_ios" -> { isSymbolsActive = false; isMyanmarActive = true }
+            }
+            if (::keyboardView.isInitialized) applyActiveLayout("INPUT_TYPE_AUTO_LAYOUT")
+        }
         if (::keyboardView.isInitialized) {
-            val action = (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
-            keyboardView.setImeActionType(action, isMyanmarActive && !isSymbolsActive)
+            val action = (editor?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
+            keyboardView.setImeActionType(action, currentLayoutId == "my_mm_ios")
             applyCurrentTheme()
             keyboardView.heightScale = KeyboardPrefs.getHeightScale(this) / 100f
             keyboardView.showKeyHints = KeyboardPrefs.isShowHintsEnabled(this)
@@ -459,6 +492,15 @@ class VeloraImeService : InputMethodService() {
             switchPanel(ActivePanel.KEYBOARD)
             refreshTopBarChips()
         }
+    }
+
+    private fun isPasswordField(inputClass: Int, variation: Int): Boolean {
+        return (inputClass == InputType.TYPE_CLASS_TEXT && (
+            variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            )) || (inputClass == InputType.TYPE_CLASS_NUMBER &&
+                variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
     }
 
     override fun onWindowShown() {
@@ -621,6 +663,7 @@ class VeloraImeService : InputMethodService() {
     }
 
     private fun handleKey(key: KeySpec, shifted: Boolean) {
+        FeedbackManager.performKeyFeedback(this, if (::keyboardView.isInitialized) keyboardView else null, key.code)
         val connection = currentInputConnection
         when (key.code) {
             -105 -> switchPanel(ActivePanel.VOICE)
@@ -654,12 +697,7 @@ class VeloraImeService : InputMethodService() {
                 )
                 lastHandwritingCommit = ""
             }
-            32 -> {
-                learnCurrentWordBeforeCursor()
-                connection?.commitText(" ", 1)
-                lastHandwritingCommit = ""
-                onKeyTypedUpdateBar()
-            }
+            32 -> handleSpacebarDoubleTap()
             else -> {
                 val textToCommit = when {
                     shifted && !key.shift.isNullOrEmpty() -> key.shift
@@ -678,6 +716,52 @@ class VeloraImeService : InputMethodService() {
         val before = connection.getTextBeforeCursor(32, 0)?.toString().orEmpty()
         val finishedWord = suggestionEngine.extractCurrentWord(before)
         if (finishedWord.isNotEmpty()) suggestionEngine.learnWord(finishedWord)
+        MyanmarPredictionEngine.learnFromSpaceCommit(this, connection)
+    }
+
+    private fun handleSpacebarDoubleTap() {
+        val ic = currentInputConnection ?: return
+        MyanmarComposer.resetState()
+        val now = System.currentTimeMillis()
+        val before = ic.getTextBeforeCursor(3, 0)?.toString().orEmpty()
+        val previousIsWord = before.length >= 2 &&
+            before.endsWith(" ") &&
+            !before[before.length - 2].isWhitespace() &&
+            before[before.length - 2] != '။' &&
+            before[before.length - 2] != '.'
+        if (now - lastSpaceTapTime <= doubleSpaceWindowMs && previousIsWord) {
+            val period = if (currentLayoutId == "my_mm_ios") "။ " else ". "
+            ic.beginBatchEdit()
+            try {
+                ic.deleteSurroundingText(1, 0)
+                ic.commitText(period, 1)
+            } finally {
+                ic.endBatchEdit()
+            }
+            lastSpaceTapTime = 0L
+        } else {
+            learnCurrentWordBeforeCursor()
+            ic.commitText(" ", 1)
+            lastSpaceTapTime = now
+        }
+        lastHandwritingCommit = ""
+        onKeyTypedUpdateBar()
+    }
+
+    private fun handleKeyAction(code: Int, label: String?) {
+        FeedbackManager.performKeyFeedback(this, if (::handwritingView.isInitialized) handwritingView else null, code)
+        when (code) {
+            -106 -> switchPanel(ActivePanel.KEYBOARD)
+            -5 -> { handleBackspace(); lastHandwritingCommit = ""; updateSuggestions() }
+            32 -> handleSpacebarDoubleTap()
+            10 -> {
+                learnCurrentWordBeforeCursor()
+                currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+                lastHandwritingCommit = ""
+                updateSuggestions()
+            }
+            else -> if (!label.isNullOrEmpty()) handleCommitCharacter(label)
+        }
     }
 
     private fun updateSuggestions(forceSuggestions: Boolean = false) {
@@ -691,6 +775,10 @@ class VeloraImeService : InputMethodService() {
 
     private fun refreshTopBarChips(forceSuggestions: Boolean = false) {
         if (currentPanel != ActivePanel.KEYBOARD || !::keyboardView.isInitialized) return
+        if (isPasswordInput) {
+            keyboardView.showSuggestions(emptyList(), hasActiveTyping = false, forceSuggestions = true)
+            return
+        }
 
         val validOtp = OtpRepository.getValidOtp()
         val validClip = clipboardManager.getValidQuickPaste()
@@ -707,9 +795,12 @@ class VeloraImeService : InputMethodService() {
         }
 
         val remainingSlots = (3 - barItems.size).coerceAtLeast(0)
-        barItems.addAll(
-            suggestionEngine.getSuggestions(currentPrefix, isMyanmarActive).take(remainingSlots)
-        )
+        val dynamicSuggestions = if (isMyanmarActive && !isSymbolsActive) {
+            MyanmarPredictionEngine.getSuggestions(this, currentInputConnection, true)
+        } else {
+            suggestionEngine.getSuggestions(currentPrefix, false)
+        }
+        barItems.addAll(dynamicSuggestions.take(remainingSlots))
 
         val hasActiveTyping = forceSuggestions || currentPrefix.isNotEmpty() ||
             validOtp != null || validClip != null
