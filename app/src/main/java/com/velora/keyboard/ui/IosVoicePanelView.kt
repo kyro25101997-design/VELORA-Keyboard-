@@ -5,6 +5,9 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -89,7 +92,7 @@ class IosVoicePanelView @JvmOverloads constructor(
     private val pauseButton: TextView
     private val creditText: TextView
     private val micContainer: FrameLayout
-    private val micCircleBg = GradientDrawable().apply { shape = GradientDrawable.OVAL }
+    private val orbView: GlassOrbView
     private val micButton: ImageView
     private val btnKeyboardIcon: ImageView
     private val btnBackspaceIcon: ImageView
@@ -127,15 +130,18 @@ class IosVoicePanelView @JvmOverloads constructor(
             }
         }
         micContainer = FrameLayout(context).apply {
-            layoutParams = LayoutParams((78f * density).toInt(), (78f * density).toInt())
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(0x333B82F6)
-            }
+            layoutParams = LayoutParams((82f * density).toInt(), (82f * density).toInt())
+            background = null
+            clipChildren = false
+            clipToPadding = false
         }
+        orbView = GlassOrbView(context).apply {
+            layoutParams = FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.CENTER)
+        }
+        micContainer.addView(orbView)
         micButton = ImageView(context).apply {
             scaleType = ImageView.ScaleType.CENTER
-            background = micCircleBg.apply { setColor(KeyboardTheme.IOS_LIGHT.actionReturnBgColor) }
+            background = null
             setImageDrawable(KeyIconRenderer.createIconDrawable(context, -105, Color.WHITE, 28f))
             layoutParams = FrameLayout.LayoutParams((66f * density).toInt(), (66f * density).toInt(), Gravity.CENTER)
             setOnClickListener {
@@ -402,6 +408,8 @@ class IosVoicePanelView @JvmOverloads constructor(
         recordingThread = null
         timerText.text = formatDuration(accumulatedRecordingMs)
         pauseButton.text = "ဆက်ပြော"
+        updateMicVisualState()
+        waveView.updateAmplitude(0.08f, false)
         setStatusMessage("ခဏရပ်ထားသည်")
     }
 
@@ -477,33 +485,9 @@ class IosVoicePanelView @JvmOverloads constructor(
             finalizing -> 0xFFFF9500.toInt()
             else -> currentTheme.actionReturnBgColor
         }
-        micCircleBg.setColor(circleColor)
-        micContainer.animate().cancel()
-        if (listening) {
-            startMicBreathingAnimation()
-        } else {
-            micContainer.scaleX = 1.0f
-            micContainer.scaleY = 1.0f
-        }
+        orbView.setState(listening, paused, finalizing)
+        orbView.setThemeColors(circleColor, currentTheme.dividerColor)
         micContainer.invalidate()
-    }
-
-    private fun startMicBreathingAnimation() {
-        if (!listening) return
-        micContainer.animate()
-            .scaleX(1.09f)
-            .scaleY(1.09f)
-            .setDuration(650L)
-            .withEndAction {
-                if (!listening) return@withEndAction
-                micContainer.animate()
-                    .scaleX(1.0f)
-                    .scaleY(1.0f)
-                    .setDuration(650L)
-                    .withEndAction { startMicBreathingAnimation() }
-                    .start()
-            }
-            .start()
     }
 
     fun setStatusMessage(message: String) {
@@ -511,7 +495,9 @@ class IosVoicePanelView @JvmOverloads constructor(
         updateMicVisualState()
     }
     fun updateAmplitude(rms: Float) {
-        waveView.updateAmplitude((rms * 5f).coerceIn(0.08f, 1.0f), listening)
+        val level = rms.coerceIn(0f, 1f)
+        orbView.updateAmplitude(level)
+        waveView.updateAmplitude((level * 5f).coerceIn(0.08f, 1.0f), listening)
     }
 
     override fun applyTheme(theme: KeyboardTheme) {
@@ -524,6 +510,7 @@ class IosVoicePanelView @JvmOverloads constructor(
         updateMicVisualState()
         micButton.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -105, theme.actionReturnTextColor, 28f))
         waveView.setBarColor(theme.actionReturnBgColor, theme.dividerColor)
+        orbView.setThemeColors(theme.actionReturnBgColor, theme.dividerColor)
         btnKeyboardIcon.background = PanelThemeHelper.createCardDrawable(theme, 6f * density, isSpecial = true, density = density)
         btnBackspaceIcon.background = PanelThemeHelper.createCardDrawable(theme, 6f * density, isSpecial = true, density = density)
         btnKeyboardIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -106, theme.iconColor, 24f))
@@ -534,8 +521,152 @@ class IosVoicePanelView @JvmOverloads constructor(
     override fun onDetachedFromWindow() {
         repeatDeleteHandler.removeCallbacks(repeatDeleteRunnable)
         mainHandler.removeCallbacks(timerRunnable)
-        micContainer.animate().cancel()
+        orbView.stopAnimation()
         super.onDetachedFromWindow()
+    }
+
+    /**
+     * Premium glass microphone orb. Ring expansion and core motion follow the real
+     * RMS level delivered by AudioRecord; no synthetic audio level is generated.
+     */
+    private class GlassOrbView(context: Context) : View(context) {
+        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+        private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+        private val bounds = RectF()
+        private var accentColor = 0xFF0A84FF.toInt()
+        private var secondaryColor = 0x668E8E93
+        private var active = false
+        private var paused = false
+        private var processing = false
+        private var targetAmplitude = 0f
+        private var smoothAmplitude = 0f
+        private var phase = 0f
+        private var coreShader: RadialGradient? = null
+        private var glowShader: RadialGradient? = null
+        private val animator = object : Runnable {
+            override fun run() {
+                if (!active) return
+                smoothAmplitude += (targetAmplitude - smoothAmplitude) * 0.22f
+                phase += 0.075f + smoothAmplitude * 0.11f
+                invalidate()
+                postDelayed(this, 16L)
+            }
+        }
+
+        fun setThemeColors(primary: Int, secondary: Int) {
+            accentColor = primary
+            secondaryColor = secondary
+            rebuildShaders(width.toFloat(), height.toFloat())
+            invalidate()
+        }
+
+        fun setState(isActive: Boolean, isPaused: Boolean, isProcessing: Boolean) {
+            active = isActive
+            paused = isPaused
+            processing = isProcessing
+            if (active) {
+                removeCallbacks(animator)
+                post(animator)
+            } else {
+                removeCallbacks(animator)
+                targetAmplitude = 0f
+                if (!paused) smoothAmplitude = 0f
+                invalidate()
+            }
+        }
+
+        fun updateAmplitude(level: Float) {
+            if (active) targetAmplitude = level.coerceIn(0f, 1f)
+        }
+
+        fun stopAnimation() {
+            active = false
+            removeCallbacks(animator)
+        }
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            super.onSizeChanged(w, h, oldw, oldh)
+            rebuildShaders(w.toFloat(), h.toFloat())
+        }
+
+        private fun rebuildShaders(w: Float, h: Float) {
+            if (w <= 0f || h <= 0f) return
+            val cx = w * 0.5f
+            val cy = h * 0.5f
+            val radius = minOf(w, h) * 0.36f
+            val r = Color.red(accentColor)
+            val g = Color.green(accentColor)
+            val b = Color.blue(accentColor)
+            coreShader = RadialGradient(
+                cx - radius * 0.30f, cy - radius * 0.38f, radius * 1.45f,
+                intArrayOf(Color.argb(245, 255, 255, 255), accentColor, Color.argb(235, r, g, b)),
+                floatArrayOf(0f, 0.42f, 1f), Shader.TileMode.CLAMP
+            )
+            glowShader = RadialGradient(
+                cx, cy, minOf(w, h) * 0.49f,
+                intArrayOf(Color.argb(78, r, g, b), Color.argb(0, r, g, b)),
+                floatArrayOf(0f, 1f), Shader.TileMode.CLAMP
+            )
+            fillPaint.shader = coreShader
+            glowPaint.shader = glowShader
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val size = minOf(width, height).toFloat()
+            if (size <= 0f) return
+            val cx = width * 0.5f
+            val cy = height * 0.5f
+            val amp = smoothAmplitude
+            val pulse = if (active) kotlin.math.sin(phase).toFloat() * 0.012f else 0f
+            val base = size * 0.5f
+
+            glowPaint.alpha = when {
+                active -> 220
+                processing -> 155
+                paused -> 110
+                else -> 85
+            }
+            canvas.drawCircle(cx, cy, base * (0.96f + amp * 0.08f), glowPaint)
+
+            ringPaint.color = when {
+                active -> accentColor
+                processing -> 0xFFFF9F0A.toInt()
+                paused -> 0xFF8E8E93.toInt()
+                else -> secondaryColor
+            }
+            ringPaint.alpha = if (active) 185 + (amp * 65f).toInt() else 115
+            ringPaint.strokeWidth = size * 0.018f
+            canvas.drawCircle(cx, cy, base * (0.79f + amp * 0.13f + pulse), ringPaint)
+            ringPaint.alpha = if (active) 105 + (amp * 80f).toInt() else 65
+            ringPaint.strokeWidth = size * 0.012f
+            canvas.drawCircle(cx, cy, base * (0.91f + amp * 0.09f - pulse), ringPaint)
+
+            val coreRadius = base * (0.62f + amp * 0.035f + pulse)
+            fillPaint.alpha = 255
+            canvas.drawCircle(cx, cy, coreRadius, fillPaint)
+
+            highlightPaint.color = Color.WHITE
+            highlightPaint.alpha = if (active) 76 else 58
+            bounds.set(cx - coreRadius * 0.62f, cy - coreRadius * 0.73f,
+                cx + coreRadius * 0.32f, cy - coreRadius * 0.05f)
+            canvas.drawOval(bounds, highlightPaint)
+
+            arcPaint.color = Color.WHITE
+            arcPaint.alpha = if (active) 170 else 95
+            arcPaint.strokeWidth = size * 0.018f
+            val arcRadius = coreRadius * 1.12f
+            bounds.set(cx - arcRadius, cy - arcRadius, cx + arcRadius, cy + arcRadius)
+            canvas.drawArc(bounds, 205f, if (active) 105f + amp * 65f else 92f, false, arcPaint)
+        }
+
+        override fun onDetachedFromWindow() {
+            stopAnimation()
+            super.onDetachedFromWindow()
+        }
     }
 
     private class AudioWaveformView(context: Context) : View(context) {
