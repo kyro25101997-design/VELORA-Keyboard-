@@ -365,6 +365,12 @@ class VeloraImeService : InputMethodService() {
             applyTheme(savedTheme)
             visibility = View.GONE
             onMicToggleClicked = { handleVoiceMicToggle() }
+            onAutoStopDetected = {
+                if (isVoiceRecording) {
+                    isVoiceRecording = false
+                    voicePanelView.stopListening()
+                }
+            }
             onSwitchToKeyboard = { switchPanel(ActivePanel.KEYBOARD) }
             onBackspaceClicked = { handleKeyAction(-5, null) }
         }
@@ -399,8 +405,10 @@ class VeloraImeService : InputMethodService() {
         }
         if (isVoiceModelLoaded) {
             try {
-                voicePanelView.startListening()
-                isVoiceRecording = true
+                isVoiceRecording = voicePanelView.startListening()
+                if (!isVoiceRecording) {
+                    voicePanelView.setStatusMessage("စာသားပြောင်းလဲနေပါသည် — ခဏစောင့်ပါ")
+                }
             } catch (error: Exception) {
                 ErrorDiagnosticLogger.logSilent("Voice panel failed to start AudioRecord", error)
                 isVoiceRecording = false
