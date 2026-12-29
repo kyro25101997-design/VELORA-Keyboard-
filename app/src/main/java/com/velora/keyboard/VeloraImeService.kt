@@ -250,6 +250,11 @@ class VeloraImeService : InputMethodService() {
             isMyanmarMode = isMyanmarActive
             visibility = View.GONE
 
+            onEnsureHandwritingModelReady = {
+                handwritingManager.ensureModelsReady(isMyanmarActive) { status, ready ->
+                    handwritingView.post { handwritingView.setModelGateState(ready, status) }
+                }
+            }
             onInkRecognized = { ink ->
                 handwritingManager.recognize(ink) { candidates ->
                     if (candidates.isNotEmpty()) {
@@ -266,7 +271,7 @@ class VeloraImeService : InputMethodService() {
                 lastHandwritingCommit = ""
                 applyActiveLayout("LAYOUT_SWITCH")
                 handwritingManager.setLanguage(isMyanmarActive) { status ->
-                    statusHint = status
+                    post { setModelGateState(handwritingManager.isModelReady, status) }
                 }
                 updateSuggestions()
             }
@@ -448,9 +453,7 @@ class VeloraImeService : InputMethodService() {
                 }
                 ActivePanel.HANDWRITING -> {
                     handwritingView.isMyanmarMode = isMyanmarActive
-                    handwritingManager.setLanguage(isMyanmarActive) { status ->
-                        handwritingView.post { handwritingView.statusHint = status }
-                    }
+                    handwritingView.ensureHandwritingModelReady()
                 }
                 ActivePanel.EMOJI -> Unit
                 ActivePanel.CLIPBOARD -> {
