@@ -359,6 +359,7 @@ class VeloraImeService : InputMethodService() {
                 voicePanelView.startListening()
                 isVoiceRecording = true
             } catch (error: Exception) {
+                ErrorDiagnosticLogger.logSilent("Voice panel failed to start AudioRecord", error)
                 isVoiceRecording = false
                 voicePanelView.setListeningState(false, error.message ?: "Microphone ဖွင့်မရပါ")
             }
