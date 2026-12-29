@@ -209,8 +209,7 @@ class IosKeyboardView @JvmOverloads constructor(
 
             setMeasuredDimension(width, topBarHeight.toInt() + totalHeight)
         } catch (error: Exception) {
-            ErrorDiagnosticLogger.logLayout("Keyboard key bounds/layout measurement failed", error)
-            ErrorDiagnostic.record(context, "LAYOUT_ON_MEASURE rows=${layoutSpec?.rows?.size ?: -1}", error)
+            ErrorDiagnosticLogger.logLayout("Keyboard key bounds/layout measurement failed; rows=${layoutSpec?.rows?.size ?: -1}", error)
             setMeasuredDimension(
                 MeasureSpec.getSize(widthMeasureSpec),
                 topBarHeight.toInt() + (50f * density).toInt()
@@ -887,11 +886,6 @@ class IosKeyboardView @JvmOverloads constructor(
         } catch (error: Exception) {
             ErrorDiagnosticLogger.logTouch(
                 "IosKeyboardView touch failure action=${event.actionMasked} key=${pressedKey?.label ?: "none"}",
-                error
-            )
-            ErrorDiagnostic.record(
-                context,
-                "TOUCH action=${event.actionMasked} key=${pressedKey?.label ?: "none"}",
                 error
             )
             pressedKey = null
