@@ -600,7 +600,7 @@ class MainActivity : Activity() {
         scrollView.addView(logTextView)
 
         android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
-            .setTitle(if (AppStrings.isMyanmarUi(this)) "VELORA အမှားမှတ်တမ်း (${errors.size}/25)" else "VELORA Error History (${errors.size}/25)")
+            .setTitle(AppStrings.text(this, "diagnostics_title").replace("%COUNT%", errors.size.toString()))
             .setView(scrollView)
             .setPositiveButton(AppStrings.text(this, "copy_all")) { _, _ ->
                 val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
