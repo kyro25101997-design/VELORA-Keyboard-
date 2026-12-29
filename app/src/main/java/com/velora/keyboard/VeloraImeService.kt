@@ -480,7 +480,22 @@ class VeloraImeService : InputMethodService() {
             voicePanelView.setStatusMessage(com.velora.keyboard.i18n.AppStrings.text(this, "voice_storage_permission"))
             return
         }
-        if (isVoiceModelLoaded) {
+
+        // Re-check the two required files on every Mic press. A stale in-memory
+        // loaded flag must never allow AudioRecord to start after model files vanish.
+        if (!naraSarEngine.isVoiceModelReady()) {
+            isVoiceModelLoaded = false
+            if (VoiceDownloadService.isDownloading) showVoiceDownloadDialog(showPrompt = false)
+            else showVoiceDownloadDialog(showPrompt = true)
+            return
+        }
+        if (!naraSarEngine.isModelCachedOnDevice()) {
+            isVoiceModelLoaded = false
+            if (VoiceDownloadService.isDownloading) showVoiceDownloadDialog(showPrompt = false)
+            else showVoiceDownloadDialog(showPrompt = true)
+            return
+        }
+        if (isVoiceModelLoaded && naraSarEngine.isModelReady(this)) {
             try {
                 isVoiceRecording = voicePanelView.startListening()
                 if (!isVoiceRecording) voicePanelView.setStatusMessage(com.velora.keyboard.i18n.AppStrings.text(this, "voice_wait"))
@@ -491,12 +506,8 @@ class VeloraImeService : InputMethodService() {
             }
             return
         }
-        if (VoiceDownloadService.isDownloading) {
-            showVoiceDownloadDialog(showPrompt = false)
-            return
-        }
-        if (naraSarEngine.isModelCachedOnDevice()) prepareInstalledVoiceModel()
-        else showVoiceDownloadDialog(showPrompt = true)
+        isVoiceModelLoaded = false
+        prepareInstalledVoiceModel()
     }
 
     private fun checkVoiceModelWhenPanelOpens() {
@@ -506,8 +517,11 @@ class VeloraImeService : InputMethodService() {
         }
         when {
             VoiceDownloadService.isDownloading -> showVoiceDownloadDialog(showPrompt = false)
-            naraSarEngine.isModelCachedOnDevice() -> prepareInstalledVoiceModel()
-            else -> showVoiceDownloadDialog(showPrompt = true)
+            !naraSarEngine.isVoiceModelReady() || !naraSarEngine.isModelCachedOnDevice() ->
+                showVoiceDownloadDialog(showPrompt = true)
+            isVoiceModelLoaded && naraSarEngine.isModelReady(this) ->
+                voicePanelView.setStatusMessage(com.velora.keyboard.i18n.AppStrings.text(this, "voice_ready_speak"))
+            else -> prepareInstalledVoiceModel()
         }
     }
 
