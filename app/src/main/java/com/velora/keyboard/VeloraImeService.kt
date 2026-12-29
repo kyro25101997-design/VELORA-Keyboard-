@@ -511,12 +511,29 @@ class VeloraImeService : InputMethodService() {
         }
     }
 
+    private fun localizeVoiceStatus(status: String): String {
+        val key = when (status) {
+            "VOICE_MODEL_PREPARED" -> "voice_model_prepared"
+            "VOICE_MODEL_STORAGE_REQUIRED" -> "voice_model_storage_required"
+            "VOICE_MODEL_MISSING_DOWNLOAD" -> "voice_model_missing_download"
+            "VOICE_MODEL_OPENING" -> "voice_model_opening"
+            "VOICE_MODEL_OPEN_FAILED" -> "voice_model_open_failed"
+            "VOICE_AUDIO_TOO_SHORT" -> "voice_audio_too_short"
+            "VOICE_TRANSCRIPTION_FAILED" -> "voice_transcription_failed"
+            "VOICE_AUDIO_UNSUPPORTED" -> "voice_audio_unsupported"
+            "VOICE_MIC_START_FAILED" -> "mic_start_error"
+            "VOICE_MODEL_NOT_READY" -> "voice_model_open_failed"
+            else -> return status
+        }
+        return com.velora.keyboard.i18n.AppStrings.text(this, key)
+    }
+
     private fun prepareInstalledVoiceModel() {
         if (isVoiceModelLoaded || isVoiceModelLoading) return
         isVoiceModelLoading = true
         voicePanelView.setStatusMessage(com.velora.keyboard.i18n.AppStrings.text(this, "voice_model_checking"))
         naraSarEngine.ensureModelReady(
-            onProgress = { message -> voicePanelView.post { voicePanelView.setStatusMessage(message) } },
+            onProgress = { message -> voicePanelView.post { voicePanelView.setStatusMessage(localizeVoiceStatus(message)) } },
             onReady = {
                 isVoiceModelLoading = false
                 isVoiceModelLoaded = true
@@ -525,7 +542,7 @@ class VeloraImeService : InputMethodService() {
             onError = { error ->
                 isVoiceModelLoading = false
                 isVoiceModelLoaded = false
-                voicePanelView.post { voicePanelView.setStatusMessage(error) }
+                voicePanelView.post { voicePanelView.setStatusMessage(localizeVoiceStatus(error)) }
             }
         )
     }
