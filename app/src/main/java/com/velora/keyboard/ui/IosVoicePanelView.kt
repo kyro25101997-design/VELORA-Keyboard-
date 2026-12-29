@@ -19,6 +19,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.velora.keyboard.i18n.AppStrings
 import com.velora.keyboard.diagnostic.ErrorDiagnosticLogger
 import com.velora.keyboard.theme.KeyboardTheme
 import com.velora.keyboard.theme.ThemeablePanel
@@ -79,7 +80,7 @@ class IosVoicePanelView @JvmOverloads constructor(
         setPadding((12f * density).toInt(), (10f * density).toInt(), (12f * density).toInt(), (6f * density).toInt())
 
         statusText = TextView(context).apply {
-            text = "စကားပြောရန် မိုက်ခလုတ်ကို နှိပ်ပါ"
+            text = AppStrings.voiceIdle(context)
             textSize = 14f
             gravity = Gravity.CENTER
         }
@@ -184,7 +185,7 @@ class IosVoicePanelView @JvmOverloads constructor(
         recorder.startRecording()
         audioRecord = recorder
         listening = true
-        setListeningState(true, "နားထောင်နေပါသည်... (ရပ်ရန် မိုက်ကိုထပ်နှိပ်ပါ)")
+        setListeningState(true, AppStrings.voiceListening(context))
         recordingThread = thread(name = "VELORA-Voice-Capture") {
             val buffer = ShortArray(2048)
             try {
@@ -246,7 +247,7 @@ class IosVoicePanelView @JvmOverloads constructor(
             mainHandler.post {
                 if (committed.isNotEmpty()) onFinalText(committed + " ")
                 setStatusMessage(
-                    if (listening) "နားထောင်နေပါသည်... (ရပ်ရန် မိုက်ကိုထပ်နှိပ်ပါ)"
+                    if (listening) AppStrings.voiceListening(context)
                     else "စကားပြောရန် မိုက်ခလုတ်ကို နှိပ်ပါ"
                 )
             }
@@ -279,7 +280,7 @@ class IosVoicePanelView @JvmOverloads constructor(
         } else if (finalizing) {
             setStatusMessage("စာသားပြောင်းလဲနေပါသည်...")
         } else {
-            setListeningState(false, "စကားပြောရန် မိုက်ခလုတ်ကို နှိပ်ပါ")
+            setListeningState(false, AppStrings.voiceIdle(context))
         }
     }
 
