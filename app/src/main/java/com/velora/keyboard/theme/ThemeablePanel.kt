@@ -24,12 +24,21 @@ object PanelThemeHelper {
         cornerRadiusPx: Float,
         isSpecial: Boolean = false,
         density: Float = 1f
-    ): GradientDrawable = GradientDrawable().apply {
-        shape = GradientDrawable.RECTANGLE
-        cornerRadius = cornerRadiusPx
-        setColor(if (isSpecial) theme.keySpecialColor else theme.keyNormalColor)
-        theme.keyBorderColor?.let { border ->
-            setStroke((0.75f * density).toInt().coerceAtLeast(1), border)
+    ): GradientDrawable {
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = cornerRadiusPx
+            if (theme.isGlassStyle) {
+                orientation = GradientDrawable.Orientation.TOP_BOTTOM
+                colors = if (isSpecial) {
+                    intArrayOf(theme.keySpecialColor, theme.keySpecialBottomColor)
+                } else {
+                    intArrayOf(theme.keyNormalColor, theme.keyNormalBottomColor)
+                }
+                setStroke((1f * density).toInt().coerceAtLeast(1), theme.glassBorderTopColor)
+            } else {
+                setColor(if (isSpecial) theme.keySpecialColor else theme.keyNormalColor)
+            }
         }
     }
 }
