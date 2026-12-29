@@ -13,6 +13,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.velora.keyboard.diagnostic.ErrorDiagnosticLogger
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -155,6 +156,7 @@ class NaraSarEngine(private val context: Context) {
                 NaraSarFinalDecoder(sharedModelDir).close()
                 postMain { onReady() }
             } catch (error: Exception) {
+                ErrorDiagnosticLogger.logSilent("Nara SAR model/ONNX preparation error", error)
                 Log.e(TAG, "Unable to prepare Nara SAR", error)
                 postMain { onError(error.message ?: "Nara SAR Model ပြင်ဆင်မရပါ") }
             } finally {
@@ -303,6 +305,7 @@ class NaraSarEngine(private val context: Context) {
                     onAmplitude(rms.coerceIn(0f, 1f))
                 }
             } catch (error: Exception) {
+                ErrorDiagnosticLogger.logSilent("Nara SAR AudioRecord capture error", error)
                 Log.e(TAG, "Audio capture stopped", error)
             }
         }
@@ -324,6 +327,7 @@ class NaraSarEngine(private val context: Context) {
                 val transcript = runInference(samples)
                 postMain { onResult(transcript) }
             } catch (error: Exception) {
+                ErrorDiagnosticLogger.logSilent("Nara SAR ONNX inference error", error)
                 Log.e(TAG, "Transcription failed", error)
                 postMain { onError(error.message ?: "အသံကို စာသားပြောင်းမရပါ") }
             }
@@ -346,6 +350,7 @@ class NaraSarEngine(private val context: Context) {
                 recorder.release()
             }
         } catch (error: Exception) {
+            ErrorDiagnosticLogger.logSilent("Nara SAR AudioRecord release error", error)
             Log.w(TAG, "Error while releasing recorder", error)
         }
         try {
@@ -442,6 +447,7 @@ class NaraSarEngine(private val context: Context) {
         try {
             ortSession?.close()
         } catch (error: Exception) {
+            ErrorDiagnosticLogger.logSilent("Nara SAR ONNX session close error", error)
             Log.w(TAG, "Error closing ONNX session", error)
         }
         ortSession = null
