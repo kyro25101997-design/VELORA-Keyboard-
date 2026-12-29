@@ -140,6 +140,7 @@ class IosEmojiPanelView @JvmOverloads constructor(
                 setOnClickListener {
                     KeyFeedbackManager.performFeedback(this, 32)
                     selectedCategoryIndex = categories.keys.indexOf(icon)
+                    updateCategoryHighlights()
                     loadEmojis(list)
                 }
             }
