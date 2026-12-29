@@ -155,6 +155,22 @@ object AppStrings {
             "voice_download" -> if (my) "ဒေါင်းလုဒ်လုပ်ရန်" else "Download"
             "voice_continue_background" -> if (my) "နောက်ခံတွင် ဆက်လုပ်ရန်" else "Continue in background"
             "voice_download_incomplete" -> if (my) "ဒေါင်းလုဒ် မပြီးသေးပါ။ ထပ်ကြိုးစားနိုင်ပါသည်။" else "Download is not complete. You can try again."
+            "handwriting_draw_hint" -> if (my) "လက်ချောင်းဖြင့် စာရေးဆွဲပါ" else "Write with your finger"
+            "handwriting_need_model_my" -> if (my) "မြန်မာ လက်ရေးမော်ဒယ် မရှိသေးပါ။ တစ်ကြိမ် ဒေါင်းလုဒ်လုပ်ပါ။\nအင်တာနက်ကို မော်ဒယ်ဒေါင်းလုဒ်အတွက်သာ သုံးပါသည်။\nလက်ရေးဖတ်ခြင်းကို ဖုန်းထဲတွင်သာ လုပ်ဆောင်ပါသည်။" else "Myanmar handwriting model is not installed. Download it once.\nInternet is only used to download the model.\nHandwriting recognition runs on your device."
+            "handwriting_need_model_en" -> if (my) "အင်္ဂလိပ် လက်ရေးမော်ဒယ် မရှိသေးပါ။ တစ်ကြိမ် ဒေါင်းလုဒ်လုပ်ပါ။\nအင်တာနက်ကို မော်ဒယ်ဒေါင်းလုဒ်အတွက်သာ သုံးပါသည်။\nလက်ရေးဖတ်ခြင်းကို ဖုန်းထဲတွင်သာ လုပ်ဆောင်ပါသည်။" else "English handwriting model is not installed. Download it once.\nInternet is only used to download the model.\nHandwriting recognition runs on your device."
+            "handwriting_downloading_status" -> if (my) "လက်ရေးမော်ဒယ် ဒေါင်းလုဒ်လုပ်နေသည်...\nပြီးဆုံးသည်အထိ ခဏစောင့်ပါ။" else "Downloading handwriting model...\nPlease wait until it completes."
+            "handwriting_download_button" -> if (my) "မော်ဒယ် ဒေါင်းလုဒ်လုပ်ရန်" else "Download model"
+            "handwriting_downloading_button" -> if (my) "ဒေါင်းလုဒ်လုပ်နေသည်…" else "Downloading…"
+            "handwriting_checking_button" -> if (my) "မော်ဒယ် စစ်ဆေးနေသည်…" else "Checking model…"
+            "handwriting_try_again" -> if (my) "ထပ်ကြိုးစားရန်" else "TRY AGAIN"
+            "handwriting_offline_note" -> if (my) "ဒေါင်းလုဒ်ပြီးလျှင် အင်တာနက်မလိုဘဲ အသုံးပြုနိုင်ပါသည်။" else "Works offline after the model is downloaded."
+            "handwriting_model_missing" -> if (my) "ဘာသာစကားအတွက် လက်ရေးမော်ဒယ် မတွေ့ပါ။" else "No handwriting model was found for this language."
+            "handwriting_check_failed" -> if (my) "လက်ရေးမော်ဒယ်ကို စစ်ဆေး၍မရပါ။ ထပ်ကြိုးစားပါ။" else "Could not check the handwriting model. Please try again."
+            "handwriting_download_failed" -> if (my) "လက်ရေးမော်ဒယ် ဒေါင်းလုဒ်မအောင်မြင်ပါ။ အင်တာနက်စစ်ဆေးပြီး ထပ်ကြိုးစားပါ။" else "Handwriting model download failed. Check your internet connection and try again."
+            "handwriting_model_not_found" -> if (my) "လက်ရေးမော်ဒယ် မတွေ့ပါ။ ပြန်စစ်ဆေးပါ။" else "Handwriting model not found. Please check again."
+            "handwriting_ready_my_status" -> if (my) "မြန်မာ လက်ရေးစနစ် အသင့်ဖြစ်ပါပြီ" else "Myanmar handwriting is ready"
+            "handwriting_ready_en_status" -> if (my) "အင်္ဂလိပ် လက်ရေးစနစ် အသင့်ဖြစ်ပါပြီ" else "English handwriting is ready"
+            "handwriting_start_failed" -> if (my) "လက်ရေးစနစ် ဖွင့်မရပါ။ ထပ်ကြိုးစားပါ။" else "Could not start handwriting recognition. Please try again."
             else -> key
         }
     }
