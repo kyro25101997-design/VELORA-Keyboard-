@@ -273,7 +273,7 @@ class VeloraImeService : InputMethodService() {
                         // Caps Lock သည် ဘာသာစကားနှစ်မျိုးလုံးတွင် Shift ကို ဆက်လက်ထိန်းထားရမည်။
                         isShifted = if (isCapsLock) true else keyboardView.isShifted
                         keyboardView.isCapsLock = isCapsLock
-                        keyboardView.setShifted(isShifted)
+                        keyboardView.syncShiftedState(isShifted)
                         updateEnglishAutoCaps()
                     }
                     val isPanelAction = key.code in setOf(-100, -102, -103, -104, -105)
@@ -914,7 +914,7 @@ class VeloraImeService : InputMethodService() {
         if (!isCapsLock) isShifted = false
         if (::keyboardView.isInitialized) {
             keyboardView.isCapsLock = isCapsLock
-            keyboardView.setShifted(isShifted)
+            keyboardView.syncShiftedState(isShifted)
         }
         ErrorDiagnostic.recordEvent(this, source)
         runDiagnostic(source) {
