@@ -93,7 +93,7 @@ class VeloraImeService : InputMethodService() {
     private var isShifted: Boolean = false
     private var isCapsLock: Boolean = false
     private var lastShiftTapTime: Long = 0L
-    private val capsLockWindowMs = 300L
+    private val capsLockWindowMs = 350L
     private val doubleSpaceWindowMs = 350L
 
     private enum class ActivePanel { KEYBOARD, HANDWRITING, EMOJI, CLIPBOARD, VOICE }
@@ -270,7 +270,10 @@ class VeloraImeService : InputMethodService() {
                 runDiagnostic("KEY label=${key.label} code=${key.code} shifted=$shifted") {
                     handleKey(key, shifted)
                     keyboardView.post {
-                        isShifted = keyboardView.isShifted
+                        // Caps Lock သည် ဘာသာစကားနှစ်မျိုးလုံးတွင် Shift ကို ဆက်လက်ထိန်းထားရမည်။
+                        isShifted = if (isCapsLock) true else keyboardView.isShifted
+                        keyboardView.isCapsLock = isCapsLock
+                        keyboardView.setShifted(isShifted)
                         updateEnglishAutoCaps()
                     }
                     val isPanelAction = key.code in setOf(-100, -102, -103, -104, -105)
@@ -908,11 +911,10 @@ class VeloraImeService : InputMethodService() {
             preferredLayoutId = currentLayoutId
             lastLanguageLayoutId = currentLayoutId
         }
-        isCapsLock = false
-        isShifted = false
+        if (!isCapsLock) isShifted = false
         if (::keyboardView.isInitialized) {
-            keyboardView.isCapsLock = false
-            keyboardView.isShifted = false
+            keyboardView.isCapsLock = isCapsLock
+            keyboardView.setShifted(isShifted)
         }
         ErrorDiagnostic.recordEvent(this, source)
         runDiagnostic(source) {
