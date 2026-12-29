@@ -39,9 +39,15 @@
         "popup": [
           "ဏ",
           "န္န",
-          "န်",
-          "မ"
+          "န်"
         ],
+        "weight": 1,
+        "isSpecial": false
+      },
+      {
+        "label": "မ",
+        "commit": "မ",
+        "code": 4121,
         "weight": 1,
         "isSpecial": false
       },
@@ -469,6 +475,13 @@
           "၊",
           "။"
         ],
+        "weight": 1,
+        "isSpecial": false
+      },
+      {
+        "label": "။",
+        "commit": "။",
+        "code": 4171,
         "weight": 1,
         "isSpecial": false
       },
