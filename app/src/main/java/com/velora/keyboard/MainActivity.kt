@@ -57,250 +57,445 @@ class MainActivity : Activity() {
     private val secondaryTextColor = Color.parseColor("#94A3B8")
     private val isDarkTheme = true
     private var pendingVoiceSetupAfterStorage = false
+    private lateinit var homeStatusBanner: TextView
+    private lateinit var enabledBadge: TextView
+    private lateinit var activeBadge: TextView
+    private lateinit var voiceCardStatus: TextView
+    private lateinit var otpStatusShortcut: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ErrorDiagnosticLogger.init(this)
         voiceEngine = NaraSarEngine(this)
 
-        val scrollView = ScrollView(this).apply {
-            setBackgroundColor(Color.parseColor("#101827"))
-            isFillViewport = true
-        }
+        window.statusBarColor = Color.parseColor("#0B1220")
+        window.navigationBarColor = Color.parseColor("#0B1220")
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = 0
 
-        val layout = LinearLayout(this).apply {
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(56, 64, 56, 64)
+            setBackgroundColor(Color.parseColor("#0B1220"))
+            setPadding(dp(18), dp(10), dp(18), dp(12))
         }
 
-        // iOS Large Header with Squircle App Logo
-        val headerRow = LinearLayout(this).apply {
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, dp(12))
+        }
+
+        val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), dp(8), dp(4), dp(20))
+            setPadding(0, dp(8), 0, dp(16))
         }
-        val appLogoView = ImageView(this).apply {
-            setImageResource(R.mipmap.ic_launcher)
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            layoutParams = LinearLayout.LayoutParams(dp(54), dp(54)).apply {
-                marginEnd = dp(14)
-            }
-            outlineProvider = object : ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: android.graphics.Outline) {
-                    outline.setRoundRect(0, 0, view.width, view.height, dp(13).toFloat())
-                }
-            }
-            clipToOutline = true
-        }
-        val headerTextCol = LinearLayout(this).apply {
+        val titleColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
-        val headerTitle = TextView(this).apply {
+        titleColumn.addView(TextView(this).apply {
             text = "VELORA Keyboard"
-            textSize = 26f
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            setTextColor(primaryTextColor)
-        }
-        val headerSub = TextView(this).apply {
-            text = AppStrings.appSubtitle(this@MainActivity)
-            textSize = 13.5f
-            setTextColor(secondaryTextColor)
+            textSize = 23f
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            setTextColor(Color.WHITE)
+        })
+        titleColumn.addView(TextView(this).apply {
+            text = "Myanmar · English · iOS-inspired"
+            textSize = 12f
+            setTextColor(Color.parseColor("#94A3B8"))
             setPadding(0, dp(2), 0, 0)
+        })
+        val pickerButton = TextView(this).apply {
+            text = "⌨"
+            textSize = 23f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = roundedBackground("#1E293B", 18)
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(44)).apply { marginEnd = dp(8) }
+            contentDescription = "Open keyboard picker"
+            setOnClickListener { showInputPicker() }
         }
-        headerTextCol.addView(headerTitle)
-        headerTextCol.addView(headerSub)
-        headerRow.addView(appLogoView)
-        headerRow.addView(headerTextCol)
+        val languageButton = TextView(this).apply {
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = roundedBackground("#334155", 14)
+            setPadding(dp(12), 0, dp(12), 0)
+            layoutParams = LinearLayout.LayoutParams(-2, dp(40))
+            contentDescription = "Switch app language"
+            setOnClickListener { toggleQuickLanguage() }
+        }
+        topBar.addView(titleColumn)
+        topBar.addView(pickerButton)
+        topBar.addView(languageButton)
+        content.addView(topBar)
 
-        val btnEnable = Button(this).apply {
-            text = AppStrings.btnEnableIme(this@MainActivity)
+        homeStatusBanner = TextView(this).apply {
+            textSize = 13f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(Color.WHITE)
+            setPadding(dp(15), dp(14), dp(15), dp(14))
+            background = roundedBackground("#16352D", 16)
+            isClickable = true
+            isFocusable = true
             setOnClickListener {
-                startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+                if (isImeEnabled()) showInputPicker()
+                else startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
             }
         }
+        content.addView(homeStatusBanner, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(10)
+        })
 
-        val btnSelect = Button(this).apply {
-            text = AppStrings.btnSelectIme(this@MainActivity)
-            setOnClickListener {
-                val manager = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
-                manager.showInputMethodPicker()
-            }
-        }
-
-        val btnAppInfo = Button(this).apply {
-            text = "Step A — Open VELORA App Info"
-            setOnClickListener { openAppInfoForRestrictedUnblock() }
-        }
-
-        btnOtpAccess = Button(this).apply {
+        val otpShortcut = TextView(this).apply {
+            textSize = 12f
+            setTextColor(Color.parseColor("#CBD5E1"))
+            setPadding(dp(4), dp(4), dp(4), dp(14))
             setOnClickListener {
                 try {
                     startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                 } catch (_: Exception) {
-                    text = "Notification Access Settings မဖွင့်နိုင်ပါ"
+                    openAppInfoForRestrictedUnblock()
                 }
             }
         }
-        refreshOtpAccessButtonStatus()
-
-        btnVoiceSetup = Button(this).apply {
-            setOnClickListener { handleVoiceSetupClick() }
-        }
-        rowVoiceStatus = TextView(this).apply {
-            textSize = 13f
-            setTextColor(Color.WHITE)
-            setPadding(20, 12, 20, 12)
-            setBackgroundColor(Color.parseColor("#263449"))
-        }
-        refreshAllStatuses()
-
-        val langRow = Button(this).apply {
-            text = "${AppStrings.lblUiLanguage(this@MainActivity)}: ${KeyboardPrefs.getUiLang(this@MainActivity).label}"
+        btnOtpAccess = Button(this).apply {
+            textSize = 12f
             setOnClickListener {
-                val nextLang = KeyboardPrefs.getUiLang(this@MainActivity).next()
-                KeyboardPrefs.setUiLang(this@MainActivity, nextLang)
+                try {
+                    startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                } catch (_: Exception) {
+                    openAppInfoForRestrictedUnblock()
+                }
+            }
+        }
+        content.addView(otpShortcut)
+        otpStatusShortcut = otpShortcut
+
+        val section = TextView(this).apply {
+            text = "QUICK CONTROL"
+            textSize = 11f
+            letterSpacing = 1.4f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#64748B"))
+            setPadding(dp(2), dp(5), 0, dp(10))
+        }
+        content.addView(section)
+
+        val gridItems = listOf(
+            Triple("ENABLE", "⚡", intArrayOf(Color.parseColor("#FBBF24"), Color.parseColor("#D97706"))),
+            Triple("SELECT", "⌨", intArrayOf(Color.parseColor("#34D399"), Color.parseColor("#059669"))),
+            Triple("THEME", "◐", intArrayOf(Color.parseColor("#A3E635"), Color.parseColor("#65A30D"))),
+            Triple("LANGUAGE", "文", intArrayOf(Color.parseColor("#38BDF8"), Color.parseColor("#2563EB"))),
+            Triple("OPTIONS", "⚙", intArrayOf(Color.parseColor("#C084FC"), Color.parseColor("#7C3AED"))),
+            Triple("VOICE MODEL", "🎙", intArrayOf(Color.parseColor("#FB923C"), Color.parseColor("#EA580C"))),
+            Triple("USER GUIDE", "ⓘ", intArrayOf(Color.parseColor("#818CF8"), Color.parseColor("#4F46E5"))),
+            Triple("DIAGNOSTICS", "⌁", intArrayOf(Color.parseColor("#F472B6"), Color.parseColor("#DB2777"))),
+            Triple("APP INFO", "◉", intArrayOf(Color.parseColor("#FDA4AF"), Color.parseColor("#E11D48")))
+        )
+        val actions: List<() -> Unit> = listOf(
+            { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) },
+            { showInputPicker() },
+            { showThemeDialog() },
+            { showLanguageDialog() },
+            { showOptionsDialog() },
+            { handleVoiceSetupClick() },
+            { showGuideDialog() },
+            { showErrorDiagnosticDialog() },
+            { openAppInfoForRestrictedUnblock() }
+        )
+        for (rowIndex in 0 until 3) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.TOP
+            }
+            for (column in 0 until 3) {
+                val index = rowIndex * 3 + column
+                val item = gridItems[index]
+                val card = createGridCard(item.first, item.second, item.third, actions[index])
+                row.addView(card, LinearLayout.LayoutParams(0, dp(126), 1f).apply {
+                    marginEnd = if (column < 2) dp(8) else 0
+                    bottomMargin = dp(9)
+                })
+            }
+            content.addView(row)
+        }
+
+        val voiceHint = TextView(this).apply {
+            text = "Offline Nara SAR · Model download and status"
+            textSize = 11f
+            setTextColor(Color.parseColor("#94A3B8"))
+            setPadding(dp(3), dp(1), 0, dp(8))
+        }
+        content.addView(voiceHint)
+
+        val testTitle = TextView(this).apply {
+            text = "LIVE TEST INPUT"
+            textSize = 11f
+            letterSpacing = 1.3f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#64748B"))
+            setPadding(dp(2), dp(10), 0, dp(8))
+        }
+        content.addView(testTitle)
+        val testBox = EditText(this).apply {
+            hint = AppStrings.hintTestBox(this@MainActivity)
+            setHintTextColor(Color.parseColor("#64748B"))
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            minLines = 2
+            maxLines = 4
+            gravity = Gravity.TOP or Gravity.START
+            setPadding(dp(15), dp(14), dp(15), dp(14))
+            background = roundedBackground("#172235", 16, "#334155")
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        }
+        content.addView(testBox, LinearLayout.LayoutParams(-1, -2))
+
+        val footer = TextView(this).apply {
+            text = "VELORA Keyboard  ·  Built for Myanmar & English"
+            textSize = 10.5f
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#64748B"))
+            setPadding(0, dp(17), 0, dp(4))
+        }
+        content.addView(footer)
+
+        scroll.addView(content)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(root)
+
+        // Keep the existing service-status plumbing alive for the new voice card.
+        btnVoiceSetup = Button(this).apply { visibility = View.GONE }
+        rowVoiceStatus = TextView(this).apply { visibility = View.GONE }
+        refreshAllStatuses()
+        refreshHomeStatus()
+    }
+
+    private fun roundedBackground(color: String, radiusDp: Int, stroke: String? = null): GradientDrawable {
+        return GradientDrawable().apply {
+            setColor(Color.parseColor(color))
+            cornerRadius = dp(radiusDp).toFloat()
+            if (stroke != null) setStroke(dp(1), Color.parseColor(stroke))
+        }
+    }
+
+    private fun createGridCard(
+        label: String,
+        glyph: String,
+        gradientColors: IntArray,
+        action: () -> Unit
+    ): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(5), dp(8), dp(5), dp(7))
+            background = roundedBackground("#121D2E", 18, "#26364B")
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action() }
+            contentDescription = label
+        }
+        val icon = TextView(this).apply {
+            text = glyph
+            textSize = 25f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                gradientColors
+            ).apply { shape = GradientDrawable.OVAL }
+            layoutParams = LinearLayout.LayoutParams(dp(60), dp(60)).apply {
+                bottomMargin = dp(8)
+            }
+        }
+        val title = TextView(this).apply {
+            text = label
+            textSize = 10.5f
+            letterSpacing = 0.35f
+            gravity = Gravity.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#E2E8F0"))
+        }
+        val badge = TextView(this).apply {
+            textSize = 9f
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#86EFAC"))
+            visibility = if (label == "ENABLE" || label == "SELECT" || label == "VOICE MODEL") View.VISIBLE else View.GONE
+            setPadding(0, dp(2), 0, 0)
+        }
+        when (label) {
+            "ENABLE" -> enabledBadge = badge
+            "SELECT" -> activeBadge = badge
+            "VOICE MODEL" -> voiceCardStatus = badge
+        }
+        card.addView(icon)
+        card.addView(title)
+        card.addView(badge)
+        return card
+    }
+
+    private fun isImeEnabled(): Boolean {
+        val component = ComponentName(this, VeloraImeService::class.java).flattenToString()
+        return (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
+            .enabledInputMethodList.any { it.id.equals(component, ignoreCase = true) }
+    }
+
+    private fun isImeSelected(): Boolean {
+        val selected = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+        val component = ComponentName(this, VeloraImeService::class.java).flattenToString()
+        return selected.equals(component, ignoreCase = true)
+    }
+
+    private fun showInputPicker() {
+        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
+    }
+
+    private fun refreshHomeStatus() {
+        if (!::homeStatusBanner.isInitialized) return
+        val enabled = isImeEnabled()
+        val selected = isImeSelected()
+        homeStatusBanner.text = when {
+            !enabled -> "⚠  Keyboard is not enabled  ·  Tap to open Input Method Settings"
+            selected -> "●  Your phone is using VELORA UNICODE  ·  Ready"
+            else -> "✓  VELORA is enabled  ·  Select it as your active keyboard"
+        }
+        homeStatusBanner.background = roundedBackground(
+            if (enabled && selected) "#16352D" else "#49321B", 16
+        )
+        if (::enabledBadge.isInitialized) {
+            enabledBadge.text = if (enabled) "ENABLED ✓" else "NOT ENABLED"
+            enabledBadge.setTextColor(if (enabled) Color.parseColor("#86EFAC") else Color.parseColor("#FBBF24"))
+        }
+        if (::activeBadge.isInitialized) {
+            activeBadge.text = if (selected) "ACTIVE ✓" else "NOT ACTIVE"
+            activeBadge.setTextColor(if (selected) Color.parseColor("#86EFAC") else Color.parseColor("#FBBF24"))
+        }
+        if (::otpStatusShortcut.isInitialized) {
+            val listeners = Settings.Secure.getString(contentResolver, "enabled_notification_listeners").orEmpty()
+            val component = ComponentName(this, VeloraNotificationListener::class.java).flattenToString()
+            val allowed = listeners.split(':').any { it.equals(component, ignoreCase = true) }
+            otpStatusShortcut.text = if (allowed) "✓ OTP Auto-Catcher access enabled" else "＋ Enable OTP Auto-Catcher notification access"
+        }
+    }
+
+    private fun toggleQuickLanguage() {
+        val current = KeyboardPrefs.getUiLang(this)
+        val next = if (current == UiLang.MYANMAR) UiLang.ENGLISH else UiLang.MYANMAR
+        KeyboardPrefs.setUiLang(this, next)
+        recreate()
+    }
+
+    private fun showThemeDialog() {
+        val modes = listOf(
+            KeyboardPrefs.MODE_AUTO to "Auto (System)",
+            KeyboardPrefs.MODE_IOS_LIGHT to "iOS Light",
+            KeyboardPrefs.MODE_IOS_DARK to "iOS Dark",
+            KeyboardPrefs.MODE_LIQUID_GLASS to "Liquid Glass"
+        )
+        val current = KeyboardPrefs.getThemeMode(this)
+        AlertDialog.Builder(this)
+            .setTitle("Choose Keyboard Theme")
+            .setSingleChoiceItems(modes.map { it.second }.toTypedArray(), modes.indexOfFirst { it.first == current }) { dialog, which ->
+                KeyboardPrefs.setThemeMode(this, modes[which].first)
+                dialog.dismiss()
                 recreate()
             }
-        }
+            .setNegativeButton("CANCEL", null)
+            .show()
+    }
 
-        val currentScale = KeyboardPrefs.getHeightScale(this)
-        val heightLabel = TextView(this).apply {
-            text = "${AppStrings.lblKeyHeight(this@MainActivity)}: $currentScale%"
-            textSize = 16f
-            setTextColor(Color.parseColor("#E2E8F0"))
-            setPadding(0, 40, 0, 12)
-        }
+    private fun showLanguageDialog() {
+        val languages = UiLang.entries.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("App Language")
+            .setSingleChoiceItems(languages.map { it.label }.toTypedArray(), languages.indexOf(KeyboardPrefs.getUiLang(this))) { dialog, which ->
+                KeyboardPrefs.setUiLang(this, languages[which])
+                dialog.dismiss()
+                recreate()
+            }
+            .setNegativeButton("CANCEL", null)
+            .show()
+    }
 
-        val heightSlider = SeekBar(this).apply {
+    private fun showOptionsDialog() {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(8), dp(22), dp(4))
+        }
+        val heightText = TextView(this).apply {
+            text = "Key height: ${KeyboardPrefs.getHeightScale(this@MainActivity)}%"
+            textSize = 14f
+            setTextColor(Color.DKGRAY)
+        }
+        panel.addView(heightText)
+        val height = SeekBar(this).apply {
             max = 60
-            progress = (currentScale - 80).coerceIn(0, 60)
+            progress = KeyboardPrefs.getHeightScale(this@MainActivity) - 80
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(
-                    seekBar: SeekBar?,
-                    progress: Int,
-                    fromUser: Boolean
-                ) {
-                    val newScale = progress + 80
-                    heightLabel.text = "Key Height (ခလုတ်အမြင့်): $newScale%"
-                    KeyboardPrefs.setHeightScale(this@MainActivity, newScale)
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    val value = progress + 80
+                    heightText.text = "Key height: ${value}%"
+                    KeyboardPrefs.setHeightScale(this@MainActivity, value)
                 }
-
                 override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
                 override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
             })
         }
+        panel.addView(height)
+        fun addSwitch(label: String, checked: Boolean, save: (Boolean) -> Unit) {
+            panel.addView(Switch(this).apply {
+                text = label
+                textSize = 14f
+                isChecked = checked
+                setOnCheckedChangeListener { _, value -> save(value) }
+                setPadding(0, dp(7), 0, dp(7))
+            })
+        }
+        addSwitch("Haptic feedback", KeyboardPrefs.isHapticEnabled(this)) { KeyboardPrefs.setHapticEnabled(this, it) }
+        addSwitch("iOS touch sound", KeyboardPrefs.isSoundEnabled(this)) { KeyboardPrefs.setSoundEnabled(this, it) }
+        addSwitch("Show key hints", KeyboardPrefs.isShowHintsEnabled(this)) { KeyboardPrefs.setShowHintsEnabled(this, it) }
+        AlertDialog.Builder(this).setTitle("Keyboard Options").setView(panel)
+            .setPositiveButton("DONE", null).show()
+    }
 
-        val switchHaptic = Switch(this).apply {
-            text = AppStrings.lblHaptic(this@MainActivity)
-            textSize = 16f
+    private fun showGuideDialog() {
+        val guide = """
+            VELORA KEYBOARD — QUICK GUIDE
+
+            1. ENABLE
+            Open Android Input Method settings and turn on VELORA Keyboard.
+
+            2. SELECT
+            Choose VELORA Keyboard from the keyboard picker.
+
+            3. HYPEROS / ANDROID 13–17
+            If Android blocks a restricted setting, open App Info → menu (⋮) → Allow restricted settings. Then return to the relevant Android settings page and enable VELORA. The exact menu wording can vary by device and OS version.
+
+            4. USE THE KEYBOARD
+            Use the language key to switch Myanmar / English. Long-press supported keys for alternatives. Use the toolbar for voice, handwriting and clipboard features.
+
+            5. OFFLINE VOICE
+            Open VOICE MODEL, grant microphone access, and download the Nara SAR files. Keep enough free storage and allow the download notification when prompted.
+        """.trimIndent()
+        val textView = TextView(this).apply {
+            text = guide
+            textSize = 14f
             setTextColor(Color.parseColor("#E2E8F0"))
-            isChecked = KeyboardPrefs.isHapticEnabled(this@MainActivity)
-            setPadding(0, 36, 0, 16)
-            setOnCheckedChangeListener { _, checked ->
-                KeyboardPrefs.setHapticEnabled(this@MainActivity, checked)
-            }
+            setPadding(dp(20), dp(16), dp(20), dp(16))
+            setLineSpacing(dp(4).toFloat(), 1f)
         }
-
-        val switchSound = Switch(this).apply {
-            text = AppStrings.lblSound(this@MainActivity)
-            textSize = 16f
-            setTextColor(Color.parseColor("#E2E8F0"))
-            isChecked = KeyboardPrefs.isSoundEnabled(this@MainActivity)
-            setPadding(0, 16, 0, 36)
-            setOnCheckedChangeListener { _, checked ->
-                KeyboardPrefs.setSoundEnabled(this@MainActivity, checked)
-            }
-        }
-
-        val keyHintsRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(12), 0, dp(12))
-        }
-        val keyHintsTextColumn = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val keyHintsTitle = TextView(this).apply {
-            text = AppStrings.lblHints(this@MainActivity)
-            textSize = 16f
-            setTextColor(Color.parseColor("#E2E8F0"))
-        }
-        val keyHintsSubtitle = TextView(this).apply {
-            text = "ခလုတ်အပေါ်ထောင့်တွင် ပါဠိဆင့်/ဂဏန်း အရိပ်အမြွက်ပြရန်"
-            textSize = 12f
-            setTextColor(secondaryTextColor)
-            setPadding(0, dp(3), 0, 0)
-        }
-        keyHintsTextColumn.addView(keyHintsTitle)
-        keyHintsTextColumn.addView(keyHintsSubtitle)
-        val switchKeyHints = Switch(this).apply {
-            isChecked = KeyboardPrefs.isShowHintsEnabled(this@MainActivity)
-            setOnCheckedChangeListener { _, checked ->
-                KeyboardPrefs.setShowHintsEnabled(this@MainActivity, checked)
-            }
-        }
-        keyHintsRow.addView(keyHintsTextColumn)
-        keyHintsRow.addView(switchKeyHints)
-
-        val testBoxBackground = GradientDrawable().apply {
-            setColor(Color.parseColor("#1E293B"))
-            cornerRadius = 24f
-            setStroke(2, Color.parseColor("#38BDF8"))
-        }
-
-        val testInput = EditText(this).apply {
-            hint = AppStrings.hintTestBox(this@MainActivity)
-            setHintTextColor(Color.parseColor("#94A3B8"))
-            setTextColor(Color.WHITE)
-            textSize = 16f
-            minLines = 3
-            gravity = Gravity.TOP or Gravity.START
-            setPadding(36, 28, 36, 28)
-            background = testBoxBackground
-        }
-
-        layout.addView(headerRow)
-        layout.addView(langRow)
-        layout.addView(btnEnable)
-        layout.addView(btnSelect)
-        layout.addView(btnAppInfo)
-        layout.addView(btnOtpAccess)
-        layout.addView(createDivider())
-        layout.addView(createInfoNote(
-            "💡 ခလုတ်မှိန်နေပြီး ဖွင့်မရပါက လုပ်ဆောင်ရန်-\n" +
-                "၁။ Step B ကို အရင်နှိပ်ပြီး VELORA OTP Auto-Catcher ကို တစ်ချက်ဖွင့်ကြည့်ပါ (Restricted setting စာတန်းပေါ်လာပါမည်)။\n" +
-                "၂။ ဤနေရာသို့ ပြန်လာပြီး Step A (App Info) ကို နှိပ်ပါ။\n" +
-                "၃။ စာမျက်နှာ အောက်ဆုံး (သို့မဟုတ် ညာဘက်အပေါ် ⋮) မှ 'Allow restricted settings' ကို ဖွင့်ပေးပြီး Step B ကို ပြန်ဖွင့်ပါ။"
-        ))
-        layout.addView(btnVoiceSetup)
-        layout.addView(rowVoiceStatus)
-        layout.addView(createDivider())
-        layout.addView(createInfoNote(
-            "💡 အသံဖြင့် စာရိုက်စနစ် အသုံးပြုပုံ-\n" +
-                "• ခလုတ်ကို နှိပ်ပြီး Microphone နှင့် Storage ခွင့်ပြုချက် ပေးပါ။\n" +
-                "• Model (366 MB) ကို Background မှ ဒေါင်းလုဒ်ဆွဲပေးမည်ဖြစ်၍ App ပိတ်ထားလည်း ဆက်ဒေါင်းနေပါမည်။\n" +
-                "• Download/VELORA/models ထဲတွင် သိမ်းထားသောကြောင့် App ဖျက်ပြီး ပြန်သွင်းလျှင်ပင် ထပ်ဒေါင်းရန် မလိုပါ။"
-        ))
-        layout.addView(heightLabel)
-        layout.addView(heightSlider)
-        layout.addView(switchHaptic)
-        layout.addView(switchSound)
-        layout.addView(createDivider())
-        layout.addView(keyHintsRow)
-        layout.addView(testInput)
-
-        val diagnosticButton = Button(this).apply {
-            text = "Error & UI Health Diagnostic — နောက်ဆုံး 25 ခု ကြည့်ရန်"
-            setOnClickListener { showErrorDiagnosticDialog() }
-        }
-        layout.addView(createDivider())
-        layout.addView(diagnosticButton)
-
-        scrollView.addView(layout)
-        setContentView(scrollView)
+        val scroll = ScrollView(this).apply { addView(textView) }
+        AlertDialog.Builder(this).setTitle("User Guide").setView(scroll)
+            .setPositiveButton("CLOSE", null).show()
     }
 
     private fun showErrorDiagnosticDialog() {
@@ -356,6 +551,7 @@ class MainActivity : Activity() {
             }
         }
         if (::btnOtpAccess.isInitialized) refreshOtpAccessButtonStatus()
+        if (::homeStatusBanner.isInitialized) refreshHomeStatus()
         if (pendingVoiceSetupAfterStorage && hasStorageAccess()) {
             pendingVoiceSetupAfterStorage = false
             handleVoiceSetupClick()
@@ -438,22 +634,28 @@ class MainActivity : Activity() {
             VoiceDownloadService.isDownloading -> {
                 setBadgeStyle(rowVoiceStatus, VoiceDownloadService.latestStatus, iosOrange)
                 btnVoiceSetup.text = "Nara SAR Model ဒေါင်းလုဒ်လုပ်နေသည်…"
+            if (::voiceCardStatus.isInitialized) voiceCardStatus.text = "DOWNLOADING…"
+        if (::voiceCardStatus.isInitialized) voiceCardStatus.text = "DOWNLOADING…"
             }
             !hasStorage -> {
                 setBadgeStyle(rowVoiceStatus, "Storage Permission လိုအပ်သည်", iosOrange)
                 btnVoiceSetup.text = "3. Setup Offline Voice (Allow All Files Access)"
+            if (::voiceCardStatus.isInitialized) voiceCardStatus.text = "STORAGE NEEDED"
             }
             hasModel && hasMic -> {
                 setBadgeStyle(rowVoiceStatus, "✓ Offline Voice Ready", Color.parseColor("#4ADE80"))
                 btnVoiceSetup.text = "✓ Nara SAR Voice Model အသင့်ရှိနေပါပြီ (Offline Ready)"
+            if (::voiceCardStatus.isInitialized) voiceCardStatus.text = "READY ✓"
             }
             hasModel -> {
                 setBadgeStyle(rowVoiceStatus, "Model ရှိပြီး — Mic Permission လိုအပ်သည်", iosOrange)
                 btnVoiceSetup.text = "✓ Model တွေ့ရှိပြီး — Mic Permission ဖွင့်ပါ"
+            if (::voiceCardStatus.isInitialized) voiceCardStatus.text = "MIC NEEDED"
             }
             else -> {
                 setBadgeStyle(rowVoiceStatus, VoiceDownloadService.latestStatus, Color.LTGRAY)
                 btnVoiceSetup.text = "3. Setup Offline Voice (Download Model)"
+            if (::voiceCardStatus.isInitialized) voiceCardStatus.text = "≈366 MB"
             }
         }
     }
