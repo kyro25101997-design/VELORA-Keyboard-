@@ -88,7 +88,8 @@ class IosHandwritingView @JvmOverloads constructor(
         var endX: Float,
         var endY: Float,
         var totalDistance: Float = 0f,
-        val isDot: Boolean get() = totalDistance < 12f * density
+        val dotThresholdPx: Float,
+        val isDot: Boolean get() = totalDistance < dotThresholdPx
     )
     private val strokeMetas = mutableListOf<StrokeMeta>()
     private var currentMeta: StrokeMeta? = null
@@ -256,7 +257,7 @@ class IosHandwritingView @JvmOverloads constructor(
                     handler.removeCallbacks(recognizeRunnable)
                     candidateOptions = emptyList()
                     candidateRects.clear()
-                    currentMeta = StrokeMeta(x, y, x, y, 0f)
+                    currentMeta = StrokeMeta(x, y, x, y, 0f, 12f * density)
                     FeedbackManager.performKeyFeedback(context, this, 0)
                     drawPath.moveTo(x, y)
                     strokeBuilder = Ink.Stroke.builder().apply {
