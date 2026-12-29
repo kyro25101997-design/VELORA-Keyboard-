@@ -135,7 +135,9 @@ class ClipboardPanelView @JvmOverloads constructor(
         btnClear.setTextColor(theme.textColor)
         btnClear.background = PanelThemeHelper.createCardDrawable(theme, 6f * density, isSpecial = true, density = density)
         btnBackIcon.background = PanelThemeHelper.createCardDrawable(theme, 6f * density, isSpecial = true, density = density)
-        btnBackIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -106, theme.iconColor, 20f))
+        btnBackIcon.setImageDrawable(
+            KeyIconRenderer.createIconDrawable(context, -106, theme.iconColor, 24f)
+        )
         setClips(currentItems)
     }
 }
