@@ -84,7 +84,9 @@ object MyanmarComposer {
         val start = findCurrentSyllableStart(trimmed)
         if (start < 0) return false
         val lastSyllable = trimmed.substring(start)
-        return !lastSyllable.contains(ASAT) && !lastSyllable.contains(VISARGA)
+        return !lastSyllable.contains(ASAT) &&
+            !lastSyllable.contains(VISARGA) &&
+            !lastSyllable.contains(E_VOWEL)
     }
 
     private fun findCurrentSyllableStart(text: String): Int {
