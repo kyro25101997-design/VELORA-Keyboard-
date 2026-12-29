@@ -211,6 +211,7 @@ class VeloraImeService : InputMethodService() {
                 }
                 FeedbackManager.performKeyFeedback(this@VeloraImeService, handwritingView, 0)
                 lastHandwritingCommit = sanitized
+                lastSpaceTapTime = 0L
                 updateSuggestions()
             }
             onKeyAction = { code -> handleKeyAction(code, null) }
@@ -658,6 +659,7 @@ class VeloraImeService : InputMethodService() {
 
     private fun handleKey(key: KeySpec, shifted: Boolean) {
         FeedbackManager.performKeyFeedback(this, if (::keyboardView.isInitialized) keyboardView else null, key.code)
+        if (key.code != 32) lastSpaceTapTime = 0L
         val connection = currentInputConnection
         when (key.code) {
             -105 -> switchPanel(ActivePanel.VOICE)
@@ -744,6 +746,7 @@ class VeloraImeService : InputMethodService() {
 
     private fun handleKeyAction(code: Int, label: String?) {
         FeedbackManager.performKeyFeedback(this, if (::handwritingView.isInitialized) handwritingView else null, code)
+        if (code != 32) lastSpaceTapTime = 0L
         when (code) {
             -106 -> switchPanel(ActivePanel.KEYBOARD)
             -5 -> { handleBackspace(); lastHandwritingCommit = ""; updateSuggestions() }
