@@ -718,8 +718,6 @@ class VeloraImeService : InputMethodService() {
         }
     }
 
-    override fun onEvaluateFullscreenMode(): Boolean = false
-
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         if (!::keyboardView.isInitialized) return
@@ -849,7 +847,7 @@ class VeloraImeService : InputMethodService() {
 
     private fun handleCommitCharacter(text: String) {
         val ic = currentInputConnection ?: return
-        isCommittingMyanmarText = currentLayoutId == "my_mm_ios"
+        isCommittingMyanmarText = isMyanmarActive && !isSymbolsActive
         try {
             if (isCommittingMyanmarText) {
                 MyanmarComposer.commitMyanmarText(ic, text)

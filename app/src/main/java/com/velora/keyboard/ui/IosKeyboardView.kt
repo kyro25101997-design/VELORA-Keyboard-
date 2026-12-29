@@ -96,8 +96,10 @@ class IosKeyboardView @JvmOverloads constructor(
         get() = (if (isLandscape) 38f else 46f) * density
     private val cornerRadius = 5f * density
     private val shadowOffset = 1f * density
-    private val hGap = 3.5f * density
-    private val vGap = 7f * density
+    private val hGap: Float
+        get() = (if (isLandscape) 3f else 3.5f) * density
+    private val vGap: Float
+        get() = (if (isLandscape) 2.5f else 7f) * density
 
     // Integrated top bar state. The same geometry is used for drawing and hit testing.
     private var isToolbarVisible = true
@@ -206,7 +208,7 @@ class IosKeyboardView @JvmOverloads constructor(
             val screenHeight = resources.displayMetrics.heightPixels
 
             if (isLandscape && screenHeight > 0) {
-                val targetTotalHeight = (screenHeight * 0.52f).toInt()
+                val targetTotalHeight = (screenHeight * 0.58f).toInt()
                 totalHeight = (targetTotalHeight - topBarHeight.toInt()).coerceAtLeast(1)
             } else {
                 val maxAllowedKeyboardHeight = (screenHeight * 0.44f).toInt()
@@ -257,7 +259,7 @@ class IosKeyboardView @JvmOverloads constructor(
 
         for ((rowIndex, row) in rows.withIndex()) {
             val totalWeight = row.sumOf { it.weight.toDouble() }.toFloat()
-            val sideMargin = if (isLandscape) 28f * density
+            val sideMargin = if (isLandscape) 10f * density
                 else if (rowIndex == 2) (totalW / 10f) * 0.52f else hGap
             val availableW = (totalW - (sideMargin * 2f) - (hGap * (row.size - 1))).coerceAtLeast(0f)
             var currentX = sideMargin
@@ -388,7 +390,7 @@ class IosKeyboardView @JvmOverloads constructor(
                             val displayLabel = getDisplayLabel(key)
                             var targetTextSize = if (displayLabel.length > 2) 14f * density else 21f * density
                             if (isLandscape) {
-                                targetTextSize = targetTextSize.coerceAtMost(faceRect.height() * 0.44f)
+                                targetTextSize = if (displayLabel.length > 2) 17f * density else 18f * density
                             }
                             textPaint.typeface = keyTypeface
                             textPaint.textSize = targetTextSize
