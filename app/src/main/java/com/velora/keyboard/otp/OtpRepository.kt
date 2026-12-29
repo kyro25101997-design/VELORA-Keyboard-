@@ -17,7 +17,8 @@ object OtpRepository {
 
     @Synchronized
     fun submitCandidateText(rawText: String?) {
-        setOtp(OtpExtractor.extractOtp(rawText))
+        val extracted = OtpExtractor.extractOtp(rawText) ?: return
+        setOtp(extracted)
     }
 
     @Synchronized
