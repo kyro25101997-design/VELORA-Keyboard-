@@ -15,6 +15,7 @@ import android.view.MotionEvent
 import android.view.View
 import com.velora.keyboard.feedback.KeyFeedbackManager
 import com.velora.keyboard.diagnostic.ErrorDiagnostic
+import com.velora.keyboard.diagnostic.ErrorDiagnosticLogger
 import com.velora.keyboard.model.KeySpec
 import com.velora.keyboard.model.KeyboardLayoutSpec
 import com.velora.keyboard.prefs.KeyboardPrefs
@@ -275,6 +276,7 @@ class IosKeyboardView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        try {
         drawKeyboardBackgroundAndHairline(canvas, width.toFloat(), height.toFloat())
         drawTopBar(canvas)
 
@@ -377,9 +379,10 @@ class IosKeyboardView @JvmOverloads constructor(
                 drawKeyPreview(canvas, currentPreview)
             }
         }
+        } catch (error: Exception) {
+            ErrorDiagnosticLogger.logUi("Canvas draw failure in IosKeyboardView", error)
+        }
     }
-
-
 
     private fun drawKeyboardBackgroundAndHairline(canvas: Canvas, viewWidth: Float, viewHeight: Float) {
         if (theme.bgColor != theme.bgGradientEndColor) {
@@ -833,6 +836,10 @@ class IosKeyboardView @JvmOverloads constructor(
             }
             return true
         } catch (error: Exception) {
+            ErrorDiagnosticLogger.logTouch(
+                "IosKeyboardView touch failure action=${event.actionMasked} key=${pressedKey?.label ?: "none"}",
+                error
+            )
             ErrorDiagnostic.record(
                 context,
                 "TOUCH action=${event.actionMasked} key=${pressedKey?.label ?: "none"}",
