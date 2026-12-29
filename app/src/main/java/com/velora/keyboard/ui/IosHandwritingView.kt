@@ -57,6 +57,11 @@ class IosHandwritingView @JvmOverloads constructor(
     var onSpaceClicked: (() -> Unit)? = null
     var onBackspaceClicked: (() -> Unit)? = null
     var onEnterClicked: (() -> Unit)? = null
+    var onEnsureHandwritingModelReady: (() -> Unit)? = null
+
+    private var isModelReady: Boolean = false
+    private var modelGateMessage: String = "လက်ရေးမော်ဒယ် စစ်ဆေးနေပါသည်..."
+    private val modelGatePaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     private val density = resources.displayMetrics.density
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -247,6 +252,38 @@ class IosHandwritingView @JvmOverloads constructor(
                 canvas.drawText(btn.label, face.centerX(), textY, textPaint)
             }
         }
+
+        if (!isModelReady) {
+            modelGatePaint.color = theme.bgColor
+            modelGatePaint.alpha = 238
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), modelGatePaint)
+            textPaint.color = theme.textColor
+            textPaint.alpha = 255
+            textPaint.textSize = 14f * density
+            val message = modelGateMessage
+            val lines = message.split('\n')
+            val lineHeight = 20f * density
+            val centerY = height * 0.43f
+            lines.forEachIndexed { index, line ->
+                canvas.drawText(line, width / 2f, centerY + (index - (lines.size - 1) / 2f) * lineHeight, textPaint)
+            }
+            textPaint.textSize = 12f * density
+            canvas.drawText("ထပ်စစ်ရန် မျက်နှာပြင်ကို နှိပ်ပါ", width / 2f, centerY + (lines.size + 1) * lineHeight, textPaint)
+        }
+    }
+
+    fun ensureHandwritingModelReady() {
+        if (isModelReady) return
+        modelGateMessage = "မြန်မာနှင့် English လက်ရေးမော်ဒယ်များ စစ်ဆေးနေပါသည်..."
+        invalidate()
+        onEnsureHandwritingModelReady?.invoke()
+    }
+
+    fun setModelGateState(ready: Boolean, message: String) {
+        isModelReady = ready
+        modelGateMessage = message
+        if (ready) statusHint = message
+        invalidate()
     }
 
     override fun applyTheme(theme: KeyboardTheme) {
@@ -258,6 +295,10 @@ class IosHandwritingView @JvmOverloads constructor(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!isModelReady) {
+            if (event.actionMasked == MotionEvent.ACTION_UP) ensureHandwritingModelReady()
+            return true
+        }
         val x = event.x
         val y = event.y
         val t = System.currentTimeMillis()
