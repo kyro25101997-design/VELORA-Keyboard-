@@ -13,7 +13,7 @@ class VoiceAccuracyMetricsTest {
     @Test fun detectsCharacterAndWordEdits() {
         val result = VoiceAccuracyMetrics.calculate("မင်္ဂလာပါ ကိုကို", "မင်္ဂလာ ကိုကို")
         assertEquals(1, result.wordErrors)
-        assertEquals(1, result.characterErrors)
+        assertEquals(2, result.characterErrors)
         assertEquals(50.0, result.werPercent, 0.0)
     }
 
