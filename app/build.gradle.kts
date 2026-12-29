@@ -35,6 +35,10 @@ android {
         warningsAsErrors = false
     }
 
+    androidResources {
+        noCompress += listOf("ttf", "onnx", "json")
+    }
+
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
