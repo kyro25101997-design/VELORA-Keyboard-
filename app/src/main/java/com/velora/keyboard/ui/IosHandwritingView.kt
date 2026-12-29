@@ -47,7 +47,9 @@ class IosHandwritingView @JvmOverloads constructor(
         }
 
     var onInkRecognized: ((Ink) -> Unit)? = null
+    var onPartialPreview: ((String) -> Unit)? = null
     var onTextCommitted: ((String) -> Unit)? = null
+    private var currentComposingCandidate: String = ""
     var onKeyAction: ((Int) -> Unit)? = null
     var onSwitchToKeyboard: (() -> Unit)? = null
     var onToggleLanguage: (() -> Unit)? = null
@@ -262,6 +264,9 @@ class IosHandwritingView @JvmOverloads constructor(
                     return true
                 }
                 if (y <= padAreaBottom) {
+                    if (strokeMetas.isEmpty() && currentComposingCandidate.isNotEmpty()) {
+                        commitCurrentCandidate()
+                    }
                     handler.removeCallbacks(recognizeRunnable)
                     candidateOptions = emptyList()
                     candidateRects.clear()
@@ -294,6 +299,7 @@ class IosHandwritingView @JvmOverloads constructor(
                     if (event.actionMasked == MotionEvent.ACTION_UP && candidate != null &&
                         candidateRects.getOrNull(index)?.contains(x, y) == true
                     ) {
+                        currentComposingCandidate = ""
                         onTextCommitted?.invoke(candidate)
                         clearCanvas()
                     }
@@ -304,10 +310,10 @@ class IosHandwritingView @JvmOverloads constructor(
                 if (btn != null) {
                     if (event.actionMasked == MotionEvent.ACTION_UP && btn.rect.contains(x, y)) {
                         when (btn.id) {
-                            1 -> { onKeyAction?.invoke(-106) ?: onSwitchToKeyboard?.invoke() }
-                            2 -> { FeedbackManager.performKeyFeedback(context, this, 0); clearCanvas() }
-                            3 -> onKeyAction?.invoke(32) ?: onSpaceClicked?.invoke()
-                            4 -> onKeyAction?.invoke(-5) ?: onBackspaceClicked?.invoke()
+                            1 -> { commitCurrentCandidate(); onKeyAction?.invoke(-106) ?: onSwitchToKeyboard?.invoke() }
+                            2 -> { FeedbackManager.performKeyFeedback(context, this, 0); onClearButtonClicked() }
+                            3 -> { commitCurrentCandidate(); onKeyAction?.invoke(32) ?: onSpaceClicked?.invoke() }
+                            4 -> { markCurrentCandidateCommitted(); onKeyAction?.invoke(-5) ?: onBackspaceClicked?.invoke() }
                             5 -> onKeyAction?.invoke(10) ?: onEnterClicked?.invoke()
                             6 -> { FeedbackManager.performKeyFeedback(context, this, -101); onToggleLanguage?.invoke() }
                         }
@@ -367,9 +373,36 @@ class IosHandwritingView @JvmOverloads constructor(
     }
 
     fun showCandidates(items: List<String>) {
-        if (items.isEmpty()) return
-        updateCandidateButtons(items.take(4))
+        if (items.isEmpty()) {
+            updateCandidateButtons(emptyList())
+            invalidate()
+            return
+        }
+        val visibleCandidates = items.take(3)
+        updateCandidateButtons(visibleCandidates)
+        currentComposingCandidate = visibleCandidates.first()
+        onPartialPreview?.invoke(currentComposingCandidate)
         invalidate()
+    }
+
+    private fun onClearButtonClicked() {
+        if (currentComposingCandidate.isNotEmpty()) {
+            currentComposingCandidate = ""
+            onPartialPreview?.invoke("")
+        }
+        clearCanvas()
+    }
+
+    private fun commitCurrentCandidate() {
+        val candidate = currentComposingCandidate
+        if (candidate.isEmpty()) return
+        currentComposingCandidate = ""
+        onTextCommitted?.invoke(candidate)
+    }
+
+    /** Called after the InputConnection has finalized the active composing preview. */
+    fun markCurrentCandidateCommitted() {
+        currentComposingCandidate = ""
     }
 
     private fun updateCandidateButtons(items: List<String>) {
@@ -405,6 +438,10 @@ class IosHandwritingView @JvmOverloads constructor(
 
     fun clearCanvas() {
         handler.removeCallbacks(recognizeRunnable)
+        if (currentComposingCandidate.isNotEmpty()) {
+            currentComposingCandidate = ""
+            onPartialPreview?.invoke("")
+        }
         drawPath.reset()
         inkBuilder = Ink.builder()
         strokeBuilder = null
