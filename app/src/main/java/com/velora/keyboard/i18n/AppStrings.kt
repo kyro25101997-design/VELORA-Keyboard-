@@ -50,4 +50,112 @@ object AppStrings {
     fun clipTitle(context: Context) = if (isMyanmarUi(context)) "ကူးယူထားသော စာသားများ" else "Clipboard"
     fun clipClearAll(context: Context) = if (isMyanmarUi(context)) "အားလုံးရှင်းရန်" else "Clear All"
     fun clipEmpty(context: Context) = if (isMyanmarUi(context)) "ကူးယူထားသော စာသား မရှိသေးပါ" else "Clipboard is empty"
+
+    fun text(context: Context, key: String): String {
+        val my = isMyanmarUi(context)
+        return when (key) {
+            "quick_control" -> if (my) "အမြန်ထိန်းချုပ်ရန်" else "QUICK CONTROL"
+            "voice_hint" -> if (my) "Nara SAR အော့ဖ်လိုင်းအသံစနစ် · မော်ဒယ်ဒေါင်းလုဒ်နှင့် အခြေအနေ" else "Offline Nara SAR · Model download and status"
+            "live_test" -> if (my) "စာရိုက်စမ်းသပ်ရန်" else "LIVE TEST INPUT"
+            "footer" -> if (my) "VELORA Keyboard · မြန်မာနှင့် အင်္ဂလိပ်အတွက်" else "VELORA Keyboard · Built for Myanmar & English"
+            "open_picker" -> if (my) "ကီးဘုတ်ရွေးချယ်ရန် ဖွင့်ပါ" else "Open keyboard picker"
+            "switch_language" -> if (my) "အက်ပ်ဘာသာစကား ပြောင်းရန်" else "Switch app language"
+            "card_ENABLE" -> if (my) "ကီးဘုတ်ဖွင့်ရန်" else "ENABLE"
+            "card_SELECT" -> if (my) "ကီးဘုတ်ရွေးရန်" else "SELECT"
+            "card_THEME" -> if (my) "အပြင်အဆင်" else "THEME"
+            "card_LANGUAGE" -> if (my) "ဘာသာစကား" else "LANGUAGE"
+            "card_OPTIONS" -> if (my) "ရွေးချယ်စရာများ" else "OPTIONS"
+            "card_VOICE MODEL" -> if (my) "အသံမော်ဒယ်" else "VOICE MODEL"
+            "card_USER GUIDE" -> if (my) "အသုံးပြုနည်း" else "USER GUIDE"
+            "card_DIAGNOSTICS" -> if (my) "အမှားစစ်ဆေးရန်" else "DIAGNOSTICS"
+            "card_APP INFO" -> if (my) "အက်ပ်အချက်အလက်" else "APP INFO"
+            "enabled" -> if (my) "ဖွင့်ထားသည် ✓" else "ENABLED ✓"
+            "not_enabled" -> if (my) "မဖွင့်ရသေးပါ" else "NOT ENABLED"
+            "active" -> if (my) "အသုံးပြုနေသည် ✓" else "ACTIVE ✓"
+            "not_active" -> if (my) "အသုံးမပြုသေးပါ" else "NOT ACTIVE"
+            "home_not_enabled" -> if (my) "⚠ ကီးဘုတ်ကို ဖွင့်မထားသေးပါ · ဖွင့်ရန် နှိပ်ပါ" else "⚠ Keyboard is not enabled · Tap to open Input Method Settings"
+            "home_selected" -> if (my) "● VELORA ကို လက်ရှိအသုံးပြုနေသည် · အသင့်ဖြစ်ပါပြီ" else "● Your phone is using VELORA UNICODE · Ready"
+            "home_enabled" -> if (my) "✓ VELORA ဖွင့်ထားပါပြီ · လက်ရှိကီးဘုတ်အဖြစ် ရွေးပါ" else "✓ VELORA is enabled · Select it as your active keyboard"
+            "otp_enabled" -> if (my) "✓ OTP အလိုအလျောက်ဖမ်းယူခွင့် ပြုထားသည်" else "✓ OTP Auto-Catcher access enabled"
+            "otp_enable" -> if (my) "＋ OTP အလိုအလျောက်ဖမ်းယူရန် အသိပေးချက်ခွင့်ပြုပါ" else "＋ Enable OTP Auto-Catcher notification access"
+            "theme_title" -> if (my) "ကီးဘုတ်အပြင်အဆင် ရွေးချယ်ရန်" else "Choose Keyboard Theme"
+            "language_title" -> if (my) "အက်ပ်ဘာသာစကား" else "App Language"
+            "cancel" -> if (my) "မလုပ်တော့ပါ" else "CANCEL"
+            "done" -> if (my) "ပြီးပါပြီ" else "DONE"
+            "key_height" -> if (my) "ခလုတ်အမြင့်" else "Key height"
+            "haptic" -> if (my) "ခလုတ်နှိပ်ချိန် တုန်ခါမှု" else "Haptic feedback"
+            "sound" -> if (my) "ခလုတ်နှိပ်သံ" else "iOS touch sound"
+            "hints" -> if (my) "ခလုတ်အရိပ်အမြွက် ပြရန်" else "Show key hints"
+            "options_title" -> if (my) "ကီးဘုတ်ရွေးချယ်စရာများ" else "Keyboard Options"
+            "guide_title" -> if (my) "VELORA အသုံးပြုနည်း" else "VELORA User Guide"
+            "guide_ok" -> if (my) "နားလည်ပါပြီ" else "OK"
+            "copy_all" -> if (my) "အားလုံးကူးယူရန်" else "COPY ALL"
+            "clear" -> if (my) "ရှင်းလင်းရန်" else "CLEAR"
+            "close" -> if (my) "ပိတ်ရန်" else "CLOSE"
+            "space" -> if (my) "နေရာလွတ်" else "space"
+            "handwriting_clear" -> if (my) "ရှင်းရန်" else "Clear"
+            "handwriting_retry" -> if (my) "ထပ်စစ်ရန်" else "Tap to retry"
+            "powered_nara" -> if (my) "Nara SAR ဖြင့် အသုံးပြုထားသည် (အော့ဖ်လိုင်းအသံစနစ်)" else "Powered by Nara SAR (Offline ASR)"
+            "mic_start_error" -> if (my) "မိုက်ခရိုဖုန်းကို ဖွင့်မရပါ" else "Could not start microphone"
+            "mic_read_error" -> if (my) "မိုက်ခရိုဖုန်းမှ အသံဖတ်မရပါ" else "Could not read microphone audio"
+            "voice_processing" -> if (my) "အသံမှ စာသားပြောင်းနေသည်..." else "Transcribing..."
+            "handwriting_checking" -> if (my) "⏳ လက်ရေးမော်ဒယ်ကို စစ်ဆေးနေသည်..." else "⏳ Checking handwriting model..."
+            "handwriting_downloading" -> if (my) "⬇️ လက်ရေးမော်ဒယ်ကို ဒေါင်းလုဒ်လုပ်နေသည်...\nအင်တာနက်လိုအပ်သည်" else "⬇️ Downloading handwriting model...\nInternet connection required"
+            "handwriting_error" -> if (my) "⚠️ ဒေါင်းလုဒ်မအောင်မြင်ပါ — အင်တာနက်စစ်ဆေးပါ" else "⚠️ Download failed — check your internet connection"
+            "handwriting_ready_my" -> if (my) "မြန်မာလက်ရေးစနစ် အသင့်ဖြစ်ပါပြီ" else "Myanmar handwriting is ready"
+            "handwriting_ready_en" -> if (my) "အင်္ဂလိပ်လက်ရေးစနစ် အသင့်ဖြစ်ပါပြီ" else "English handwriting is ready"
+            "language_auto" -> if (my) "ဖုန်းဘာသာစကားအတိုင်း" else "System Default"
+            "language_my" -> "မြန်မာ"
+            "language_en" -> "English"
+            else -> key
+        }
+    }
+
+    fun guide(context: Context): String = if (isMyanmarUi(context)) """
+        ၁။ ကီးဘုတ် စတင်ဖွင့်နည်း
+        • ကီးဘုတ်ဖွင့်ရန်ကို နှိပ်ပြီး VELORA Keyboard ကို ဖွင့်ပါ။
+        • ကီးဘုတ်ရွေးရန်ကို နှိပ်ပြီး VELORA Keyboard ကို ရွေးပါ။
+        • HyperOS / Android တွင် ကန့်သတ်ခွင့်ပြုချက် ပိတ်နေပါက App Info ထဲမှ Allow restricted settings ကို ဖွင့်ပါ။
+
+        ၂။ မြန်မာစာ ရိုက်နည်း
+        • မြန်မာဗျည်း ၃၃ လုံး ပါဝင်သည်။
+        • သဝေထိုး (ေ) ကို ရှေ့မှရိုက်ပါ။ စာလုံးပေါင်းစနစ်က နေရာမှန်သို့ အလိုအလျောက်စီပေးသည်။
+        • ပါဠ်ဆင့်စာလုံးများအတွက် Shift ကို အသုံးပြုပါ။
+
+        ၃။ Spacebar နှင့် Backspace
+        • Spacebar ကို ဖိပြီး ဘယ်/ညာ ဆွဲကာ Cursor ရွှေ့နိုင်သည်။
+        • Backspace ကို ဖိထားလျှင် ဆက်တိုက်ဖျက်နိုင်သည်။
+
+        ၄။ အပေါ်ဘား လုပ်ဆောင်ချက်များ
+        • Clipboard — ကူးယူထားသောစာသားများကို ပြန်ထည့်နိုင်သည်။
+        • လက်ရေး — မြန်မာနှင့် အင်္ဂလိပ်စာကို လက်ရေးဖြင့် ရေးနိုင်သည်။
+        • အသံ — Nara SAR ဖြင့် အင်တာနက်မလိုဘဲ အသံမှ စာရိုက်နိုင်သည်။
+        • အပြင်အဆင် — Auto၊ iOS Light၊ iOS Dark နှင့် Liquid Glass ကို ရွေးနိုင်သည်။
+
+        ၅။ OTP အလိုအလျောက်ဖမ်းယူခြင်း
+        • ခွင့်ပြုချက်ပေးထားပါက SMS နှင့် Notification မှ OTP ကို အပေါ်ဘားတွင် ပြသပေးသည်။
+    """.trimIndent() else """
+        1. Enable the keyboard
+        • Tap ENABLE and turn on VELORA Keyboard.
+        • Tap SELECT and choose VELORA Keyboard.
+        • If Android blocks restricted settings, open App Info and allow restricted settings.
+
+        2. Type Myanmar
+        • All 33 Myanmar consonants are included.
+        • Type the E vowel (ေ) first; the composer places it in the correct visual order.
+        • Use Shift for stacked consonants.
+
+        3. Spacebar and Backspace
+        • Hold and drag the Spacebar left or right to move the cursor.
+        • Hold Backspace to delete continuously.
+
+        4. Toolbar features
+        • Clipboard — reinsert copied text.
+        • Handwriting — write Myanmar or English by hand.
+        • Voice — dictate offline with Nara SAR.
+        • Theme — choose Auto, iOS Light, iOS Dark, or Liquid Glass.
+
+        5. Automatic OTP capture
+        • With notification access enabled, OTP codes from SMS and notifications appear in the top bar.
+    """.trimIndent()
 }
