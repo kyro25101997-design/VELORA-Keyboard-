@@ -81,6 +81,8 @@ class IosKeyboardView @JvmOverloads constructor(
     // Integrated top bar state. The same geometry is used for drawing and hit testing.
     private var isToolbarVisible = true
     private var isToolbarForced = false
+    private var imeActionType: Int = android.view.inputmethod.EditorInfo.IME_ACTION_NONE
+    private var isMyanmarLayout: Boolean = true
     private var currentWords: List<String> = emptyList()
     private val toolCodes = intArrayOf(-104, -102, -105, -100)
     private val topBarIconRect = RectF()
@@ -210,7 +212,7 @@ class IosKeyboardView @JvmOverloads constructor(
 
         for (row in rows) {
             val totalWeight = row.sumOf { it.weight.toDouble() }.toFloat()
-            val sideMargin = if (row.size == 9) (totalW * 0.025f) else hGap
+            val sideMargin = if (row.size == 9) (totalW / 10f) * 0.52f else hGap
             val availableW = totalW - (sideMargin * 2f) - (hGap * (row.size - 1))
             var currentX = sideMargin
 
@@ -220,6 +222,29 @@ class IosKeyboardView @JvmOverloads constructor(
                 currentX += keyW + hGap
             }
             currentY += rowHeight + vGap
+        }
+    }
+
+    fun setImeActionType(action: Int, isMyanmar: Boolean) {
+        imeActionType = action
+        isMyanmarLayout = isMyanmar
+        invalidate()
+    }
+
+    private fun isActionReturnBlue(): Boolean {
+        return imeActionType == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH ||
+            imeActionType == android.view.inputmethod.EditorInfo.IME_ACTION_GO ||
+            imeActionType == android.view.inputmethod.EditorInfo.IME_ACTION_SEND ||
+            imeActionType == android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+    }
+
+    private fun getReturnKeyLabel(): String {
+        return when (imeActionType) {
+            android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH -> if (isMyanmarLayout) "ရှာရန်" else "search"
+            android.view.inputmethod.EditorInfo.IME_ACTION_GO -> if (isMyanmarLayout) "သွားရန်" else "go"
+            android.view.inputmethod.EditorInfo.IME_ACTION_SEND -> if (isMyanmarLayout) "ပို့ရန်" else "send"
+            android.view.inputmethod.EditorInfo.IME_ACTION_DONE -> if (isMyanmarLayout) "ပြီးပြီ" else "done"
+            else -> ""
         }
     }
 
@@ -297,29 +322,64 @@ class IosKeyboardView @JvmOverloads constructor(
                     canvas.drawRoundRect(faceRect, cornerRadius, cornerRadius, borderPaint)
                 }
 
-                if (KeyIconRenderer.hasVectorIcon(key.code)) {
-                    KeyIconRenderer.drawKeyIcon(
-                        canvas = canvas,
-                        code = key.code,
-                        rect = faceRect,
-                        color = theme.textColor,
-                        density = density,
-                        isShifted = isShifted
-                    )
-                } else {
-                    val displayLabel = getDisplayLabel(key)
-                    var targetTextSize = if (displayLabel.length > 2) 14f * density else 21f * density
-                    textPaint.textSize = targetTextSize
-
-                    val maxTextWidth = faceRect.width() - (6f * density)
-                    val measuredWidth = textPaint.measureText(displayLabel)
-                    if (measuredWidth > maxTextWidth && maxTextWidth > 0f) {
-                        targetTextSize *= (maxTextWidth / measuredWidth)
-                        textPaint.textSize = targetTextSize
+                when (key.code) {
+                    32 -> {
+                        val spaceText = when {
+                            isTrackpadMode -> "◀ trackpad ▶"
+                            isMyanmarLayout -> "မြန်မာ"
+                            else -> "space"
+                        }
+                        textPaint.color = theme.textColor
+                        textPaint.textSize = 15f * density
+                        val textY = faceRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+                        canvas.drawText(spaceText, faceRect.centerX(), textY, textPaint)
                     }
+                    10 -> {
+                        val actionLabel = getReturnKeyLabel()
+                        if (isActionReturnBlue() && actionLabel.isNotEmpty()) {
+                            keyPaint.color = Color.parseColor("#007AFF")
+                            canvas.drawRoundRect(faceRect, cornerRadius, cornerRadius, keyPaint)
+                            textPaint.color = Color.WHITE
+                            textPaint.textSize = 14f * density
+                            val textY = faceRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+                            canvas.drawText(actionLabel, faceRect.centerX(), textY, textPaint)
+                        } else {
+                            KeyIconRenderer.drawKeyIcon(
+                                canvas = canvas,
+                                code = 10,
+                                rect = faceRect,
+                                color = theme.textColor,
+                                density = density,
+                                isShifted = isShifted
+                            )
+                        }
+                    }
+                    else -> {
+                        if (KeyIconRenderer.hasVectorIcon(key.code)) {
+                            KeyIconRenderer.drawKeyIcon(
+                                canvas = canvas,
+                                code = key.code,
+                                rect = faceRect,
+                                color = theme.textColor,
+                                density = density,
+                                isShifted = isShifted
+                            )
+                        } else {
+                            val displayLabel = getDisplayLabel(key)
+                            var targetTextSize = if (displayLabel.length > 2) 14f * density else 21f * density
+                            textPaint.textSize = targetTextSize
 
-                    val textY = faceRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
-                    canvas.drawText(displayLabel, faceRect.centerX(), textY, textPaint)
+                            val maxTextWidth = faceRect.width() - (6f * density)
+                            val measuredWidth = textPaint.measureText(displayLabel)
+                            if (measuredWidth > maxTextWidth && maxTextWidth > 0f) {
+                                targetTextSize *= (maxTextWidth / measuredWidth)
+                                textPaint.textSize = targetTextSize
+                            }
+
+                            val textY = faceRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+                            canvas.drawText(displayLabel, faceRect.centerX(), textY, textPaint)
+                        }
+                    }
                 }
 
                 if (showKeyHints && key.popup.isNotEmpty() && !key.isSpecial && !isShifted) {
