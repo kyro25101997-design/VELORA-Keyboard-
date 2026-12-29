@@ -6,7 +6,6 @@ import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.PointF
 import android.graphics.Color
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -18,7 +17,6 @@ import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import com.google.mlkit.vision.digitalink.Ink
-import com.velora.keyboard.feedback.KeyFeedbackManager
 import com.velora.keyboard.audio.FeedbackManager
 import com.velora.keyboard.theme.KeyboardTheme
 import com.velora.keyboard.theme.ThemeablePanel
@@ -259,6 +257,7 @@ class IosHandwritingView @JvmOverloads constructor(
                     candidateOptions = emptyList()
                     candidateRects.clear()
                     currentMeta = StrokeMeta(x, y, x, y, 0f)
+                    FeedbackManager.performKeyFeedback(context, this, 0)
                     drawPath.moveTo(x, y)
                     strokeBuilder = Ink.Stroke.builder().apply {
                         addPoint(Ink.Point.create(x, y, t))
@@ -286,7 +285,6 @@ class IosHandwritingView @JvmOverloads constructor(
                     if (event.actionMasked == MotionEvent.ACTION_UP && candidate != null &&
                         candidateRects.getOrNull(index)?.contains(x, y) == true
                     ) {
-                        FeedbackManager.performKeyFeedback(context, this, 0)
                         onTextCommitted?.invoke(candidate)
                         clearCanvas()
                     }
@@ -297,7 +295,7 @@ class IosHandwritingView @JvmOverloads constructor(
                 if (btn != null) {
                     if (event.actionMasked == MotionEvent.ACTION_UP && btn.rect.contains(x, y)) {
                         when (btn.id) {
-                            1 -> { FeedbackManager.performKeyFeedback(context, this, -106); onKeyAction?.invoke(-106) ?: onSwitchToKeyboard?.invoke() }
+                            1 -> { onKeyAction?.invoke(-106) ?: onSwitchToKeyboard?.invoke() }
                             2 -> { FeedbackManager.performKeyFeedback(context, this, 0); clearCanvas() }
                             3 -> onKeyAction?.invoke(32) ?: onSpaceClicked?.invoke()
                             4 -> onKeyAction?.invoke(-5) ?: onBackspaceClicked?.invoke()
@@ -357,6 +355,12 @@ class IosHandwritingView @JvmOverloads constructor(
             return if (isMyanmarMode) listOf("့", "။", "၊", ".") else listOf(".", ",", ":")
         }
         return null
+    }
+
+    fun showCandidates(items: List<String>) {
+        if (items.isEmpty()) return
+        updateCandidateButtons(items.take(4))
+        invalidate()
     }
 
     private fun updateCandidateButtons(items: List<String>) {
