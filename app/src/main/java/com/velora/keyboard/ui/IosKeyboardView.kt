@@ -340,8 +340,26 @@ class IosKeyboardView @JvmOverloads constructor(
     }
 
     /**
+     * သေးငယ်သော မြန်မာအမှတ်များကို Keycap၊ Preview နှင့် Popup တွင်
+     * အပေါ်/အောက် နေရာခွဲပေးခြင်း။
+     */
+    private fun getMyanmarMarkVerticalBias(rawText: String): Float {
+        if (rawText == "\u1004\u103A\u1039") return -0.18f // ကင်းစီး (င်္)
+        if (rawText == "\u1039") return 0.22f             // ဝိရာမ (္)
+
+        return when (rawText.firstOrNull()?.code) {
+            // အပေါ်ပိုင်း (ိ, ီ, ဲ, ံ, ်)
+            0x102D, 0x102E, 0x1032, 0x1036, 0x103A -> -0.22f
+            // အောက်ပိုင်း (ု, ူ, ့, ွ, ှ)
+            0x102F, 0x1030, 0x1037, 0x103D, 0x103E -> 0.22f
+            // ကျန်သရနှင့် ဗျည်းတွဲများ
+            else -> 0f
+        }
+    }
+
+    /**
      * Keycap၊ Floating Preview Bubble နှင့် Long-Press Popup အတွက်
-     * ဗဟိုတည့်တည့် စာသားဆွဲပေးမည့် Unified Function
+     * မြန်မာစာသားကို အလယ်တည့်တည့်နှင့် သတ်မှတ်ထားသော ဒေါင်လိုက်နေရာတွင် ဆွဲပေးသည်။
      */
     private fun drawCenteredMyanmarText(
         canvas: Canvas,
@@ -353,17 +371,16 @@ class IosKeyboardView @JvmOverloads constructor(
 
         val isMark = isMyanmarStandaloneMark(rawText)
         val displayText = formatMyanmarDisplayText(rawText)
+
         val prevAlign = paint.textAlign
         val prevSize = paint.textSize
         paint.textAlign = Paint.Align.LEFT
 
         try {
             if (isMark) {
-                // သေးငယ်သော သရနှင့် ကင်းစီးများကို ပိုမိုထင်ရှားစေရန် 1.3x ချဲ့မည်
-                paint.textSize = prevSize * 1.3f
+                paint.textSize = prevSize * 1.25f
                 paint.getTextBounds(displayText, 0, displayText.length, inkBounds)
 
-                // Keycap ဧရိယာ၏ 72% ထက်ကျော်ပါက မူလအရွယ်အစားသို့ ပြန်လျှော့မည်
                 if (inkBounds.width() > targetRect.width() * 0.72f ||
                     inkBounds.height() > targetRect.height() * 0.72f
                 ) {
@@ -372,8 +389,15 @@ class IosKeyboardView @JvmOverloads constructor(
                 }
 
                 if (!inkBounds.isEmpty) {
+                    // ဘယ်-ညာကို Keycap/Bubble အလယ်တည့်တည့် အမြဲထားမည်။
                     val drawX = targetRect.centerX() - inkBounds.exactCenterX()
-                    val drawY = targetRect.centerY() - inkBounds.exactCenterY()
+
+                    // Keycap၊ Preview Bubble နှင့် Long-Press Popup အားလုံးတွင် bias သုံးမည်။
+                    val bias = getMyanmarMarkVerticalBias(rawText)
+                    val targetCenterY = targetRect.centerY() +
+                        (targetRect.height() * bias)
+                    val drawY = targetCenterY - inkBounds.exactCenterY()
+
                     canvas.drawText(displayText, drawX, drawY, paint)
                     return
                 }
