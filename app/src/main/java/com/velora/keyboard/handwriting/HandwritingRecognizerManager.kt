@@ -1,5 +1,6 @@
 package com.velora.keyboard.handwriting
 
+import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.common.model.RemoteModelManager
 import com.google.mlkit.vision.digitalink.DigitalInkRecognition
@@ -13,66 +14,124 @@ import com.velora.keyboard.diagnostic.ErrorDiagnosticLogger
 class HandwritingRecognizerManager {
 
     private var recognizer: DigitalInkRecognizer? = null
-    private var currentModel: DigitalInkRecognitionModel? = null
+    private var myModel: DigitalInkRecognitionModel? = null
+    private var enModel: DigitalInkRecognitionModel? = null
+    private var modelsReady = false
     private var requestId = 0
 
     var isModelReady: Boolean = false
         private set
 
-    fun setLanguage(isMyanmar: Boolean, onStatusChanged: (String) -> Unit) {
+    fun ensureModelsReady(
+        isMyanmar: Boolean,
+        onStatusChanged: (String, Boolean) -> Unit
+    ) {
         val request = ++requestId
-        val tag = if (isMyanmar) "my" else "en-US"
-        val identifier = DigitalInkRecognitionModelIdentifier.fromLanguageTag(tag)
-        if (identifier == null) {
+        val myIdentifier = try {
+            DigitalInkRecognitionModelIdentifier.fromLanguageTag("my")
+        } catch (error: Exception) {
+            ErrorDiagnosticLogger.logSilent("Myanmar handwriting model tag error", error)
+            null
+        }
+        val enIdentifier = try {
+            DigitalInkRecognitionModelIdentifier.fromLanguageTag("en-US")
+        } catch (error: Exception) {
+            ErrorDiagnosticLogger.logSilent("English handwriting model tag error", error)
+            null
+        }
+        if (myIdentifier == null || enIdentifier == null) {
             isModelReady = false
-            onStatusChanged("ဒီဘာသာစကားအတွက် Handwriting Model မရရှိပါ")
+            onStatusChanged("လက်ရေးမော်ဒယ် အချက်အလက် ရှာမတွေ့ပါ", false)
             return
         }
 
-        val model = DigitalInkRecognitionModel.builder(identifier).build()
-        currentModel = model
-        isModelReady = false
-        recognizer?.close()
-        recognizer = null
+        val burmese = myModel ?: DigitalInkRecognitionModel.builder(myIdentifier).build().also { myModel = it }
+        val english = enModel ?: DigitalInkRecognitionModel.builder(enIdentifier).build().also { enModel = it }
+        val manager = RemoteModelManager.getInstance()
+        val checkMy = manager.isModelDownloaded(burmese)
+        val checkEn = manager.isModelDownloaded(english)
 
-        val remoteModelManager = RemoteModelManager.getInstance()
-        remoteModelManager.isModelDownloaded(model)
-            .addOnSuccessListener { downloaded ->
+        onStatusChanged("မြန်မာနှင့် English လက်ရေးမော်ဒယ်များ စစ်ဆေးနေပါသည်...", false)
+        Tasks.whenAllComplete(checkMy, checkEn)
+            .addOnSuccessListener {
                 if (request != requestId) return@addOnSuccessListener
-                if (downloaded) {
-                    initRecognizer(model, request)
-                    onStatusChanged(if (isMyanmar) "မြန်မာ လက်ရေးရေးနိုင်ပါပြီ" else "Write English here")
-                } else {
-                    onStatusChanged("Handwriting model ဒေါင်းလုဒ်ဆွဲနေသည်...")
-                    remoteModelManager.download(model, DownloadConditions.Builder().build())
-                        .addOnSuccessListener {
-                            if (request != requestId) return@addOnSuccessListener
-                            initRecognizer(model, request)
-                            onStatusChanged(if (isMyanmar) "မြန်မာ လက်ရေးရေးနိုင်ပါပြီ" else "Write English here")
-                        }
-                        .addOnFailureListener {
-                            if (request == requestId) {
-                                isModelReady = false
-                                onStatusChanged("Model ဒေါင်းလုဒ်မအောင်မြင်ပါ (အင်တာနက်စစ်ဆေးပါ)")
-                            }
-                        }
+                val myReady = checkMy.isSuccessful && checkMy.result == true
+                val enReady = checkEn.isSuccessful && checkEn.result == true
+                val downloads = mutableListOf<com.google.android.gms.tasks.Task<Void>>()
+                val conditions = DownloadConditions.Builder().build()
+                if (!myReady) downloads.add(manager.download(burmese, conditions))
+                if (!enReady) downloads.add(manager.download(english, conditions))
+
+                if (downloads.isEmpty()) {
+                    modelsReady = true
+                    activateLanguage(isMyanmar, request, onStatusChanged)
+                    return@addOnSuccessListener
                 }
+
+                val missing = when {
+                    !myReady && !enReady -> "မြန်မာနှင့် English"
+                    !myReady -> "မြန်မာ"
+                    else -> "English"
+                }
+                onStatusChanged("$missing လက်ရေးမော်ဒယ် ဒေါင်းလုဒ်ဆွဲနေပါသည်...\nပြီးဆုံးမှသာ ရေးသားနိုင်ပါမည်", false)
+                Tasks.whenAllComplete(downloads)
+                    .addOnSuccessListener { completed ->
+                        if (request != requestId) return@addOnSuccessListener
+                        val allDownloaded = completed.all { it.isSuccessful }
+                        if (!allDownloaded) {
+                            val error = completed.firstOrNull { !it.isSuccessful }?.exception
+                            if (error != null) ErrorDiagnosticLogger.logSilent("Dual handwriting model download failed", error)
+                            isModelReady = false
+                            modelsReady = false
+                            onStatusChanged("ဒေါင်းလုဒ် မအောင်မြင်ပါ၊ အင်တာနက်စစ်ပြီး ထပ်စမ်းပါ", false)
+                            return@addOnSuccessListener
+                        }
+                        modelsReady = true
+                        activateLanguage(isMyanmar, request, onStatusChanged)
+                    }
             }
-            .addOnFailureListener {
-                if (request == requestId) {
-                    isModelReady = false
-                    onStatusChanged("Handwriting Model ကို ဖွင့်မရပါ")
-                }
+            .addOnFailureListener { error ->
+                if (request != requestId) return@addOnFailureListener
+                ErrorDiagnosticLogger.logSilent("Dual handwriting model check failed", error)
+                isModelReady = false
+                onStatusChanged("မော်ဒယ် စစ်ဆေး၍မရပါ၊ ထပ်မံကြိုးစားပါ", false)
             }
     }
 
-    private fun initRecognizer(model: DigitalInkRecognitionModel, request: Int) {
+    fun setLanguage(isMyanmar: Boolean, onStatusChanged: (String) -> Unit) {
+        val request = ++requestId
+        if (!modelsReady) {
+            ensureModelsReady(isMyanmar) { status, _ -> onStatusChanged(status) }
+            return
+        }
+        activateLanguage(isMyanmar, request) { status, _ -> onStatusChanged(status) }
+    }
+
+    private fun activateLanguage(
+        isMyanmar: Boolean,
+        request: Int,
+        onStatusChanged: (String, Boolean) -> Unit
+    ) {
         if (request != requestId) return
-        recognizer?.close()
-        recognizer = DigitalInkRecognition.getClient(
-            DigitalInkRecognizerOptions.builder(model).build()
-        )
-        isModelReady = true
+        val model = if (isMyanmar) myModel else enModel
+        if (model == null) {
+            modelsReady = false
+            isModelReady = false
+            onStatusChanged("လက်ရေးမော်ဒယ် မတွေ့ပါ၊ ပြန်စစ်ဆေးပါ", false)
+            return
+        }
+        try {
+            recognizer?.close()
+            recognizer = DigitalInkRecognition.getClient(
+                DigitalInkRecognizerOptions.builder(model).build()
+            )
+            isModelReady = true
+            onStatusChanged(if (isMyanmar) "မြန်မာ လက်ရေးရေးနိုင်ပါပြီ" else "English လက်ရေးရေးနိုင်ပါပြီ", true)
+        } catch (error: Exception) {
+            isModelReady = false
+            ErrorDiagnosticLogger.logSilent("ML Kit dual client init error", error)
+            onStatusChanged("လက်ရေးစနစ် ဖွင့်၍မရပါ၊ ထပ်စမ်းပါ", false)
+        }
     }
 
     fun recognize(ink: Ink, onResults: (List<String>) -> Unit) {
@@ -95,7 +154,9 @@ class HandwritingRecognizerManager {
         requestId++
         recognizer?.close()
         recognizer = null
-        currentModel = null
+        myModel = null
+        enModel = null
+        modelsReady = false
         isModelReady = false
     }
 }
