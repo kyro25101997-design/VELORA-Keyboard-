@@ -188,6 +188,10 @@ object AppStrings {
             "voice_model_opening" -> if (my) "Nara SAR မော်ဒယ်ကို ဖွင့်နေသည်..." else "Loading Nara SAR model..."
             "voice_model_open_failed" -> if (my) "Nara SAR မော်ဒယ် ဖွင့်မရပါ။" else "Could not load the Nara SAR model."
             "voice_audio_too_short" -> if (my) "အသံတိုလွန်းနေပါသည်။ ထပ်ပြောကြည့်ပါ။" else "The recording is too short. Please try speaking again."
+            "voice_notification_channel" -> if (my) "VELORA အသံမော်ဒယ် ဒေါင်းလုဒ်" else "VELORA Voice Model Download"
+            "voice_notification_channel_description" -> if (my) "Nara SAR အော့ဖ်လိုင်းအသံမော်ဒယ် ဒေါင်းလုဒ်အခြေအနေ" else "Nara SAR offline voice model download progress"
+            "voice_notification_title" -> if (my) "VELORA အော့ဖ်လိုင်းအသံ" else "VELORA Offline Voice"
+            "diagnostics_title" -> if (my) "VELORA အမှားမှတ်တမ်း (%COUNT%/25)" else "VELORA Error History (%COUNT%/25)"
             else -> key
         }
     }
