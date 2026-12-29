@@ -713,7 +713,7 @@ class MainActivity : Activity() {
                 setBadgeStyle(rowVoiceStatus, VoiceDownloadService.latestStatus, iosOrange)
                 btnVoiceSetup.text = if (AppStrings.isMyanmarUi(this)) "Nara SAR အသံမော်ဒယ် ဒေါင်းလုဒ်လုပ်နေသည်…" else "Downloading Nara SAR voice model…"
             if (::voiceCardStatus.isInitialized) voiceCardStatus.text = AppStrings.text(this, "voice_downloading_badge")
-        if (::voiceCardStatus.isInitialized) voiceCardStatus.text = "DOWNLOADING…"
+
             }
             !hasStorage -> {
                 setBadgeStyle(rowVoiceStatus, if (AppStrings.isMyanmarUi(this)) "သိုလှောင်ခွင့်ပြုချက် လိုအပ်သည်" else "Storage permission required", iosOrange)
