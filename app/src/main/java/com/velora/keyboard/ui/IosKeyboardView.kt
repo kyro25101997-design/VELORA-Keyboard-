@@ -272,6 +272,9 @@ class IosKeyboardView @JvmOverloads constructor(
             backgroundPaint.alpha = 255
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), backgroundPaint)
             backgroundPaint.shader = null
+        } else {
+            canvas.drawColor(theme.bgColor)
+            backgroundPaint.shader = null
         }
 
         drawTopBar(canvas)
