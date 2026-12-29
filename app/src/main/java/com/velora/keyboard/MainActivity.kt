@@ -32,6 +32,7 @@ import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import com.velora.keyboard.diagnostic.ErrorDiagnostic
 import com.velora.keyboard.diagnostic.ErrorDiagnosticLogger
 import com.velora.keyboard.i18n.AppStrings
 import com.velora.keyboard.i18n.UiLang
@@ -577,13 +578,13 @@ class MainActivity : Activity() {
     }
 
     private fun showErrorDiagnosticDialog() {
-        val errors = ErrorDiagnosticLogger.getAllErrors(this)
+        val errorCount = ErrorDiagnostic.errorCount(this)
         val density = resources.displayMetrics.density
 
-        val headerInfo = if (errors.isEmpty()) {
+        val headerInfo = if (errorCount == 0) {
             "Error မတွေ့ရသေးပါ။ (Crash, Silent, UI, Layout, Candidate, Touch အားလုံး စောင့်ကြည့်နေပါသည်)"
         } else {
-            errors.joinToString("\n\n────────────────────\n\n")
+            ErrorDiagnostic.readHistory(this)
         }
 
         val scrollView = android.widget.ScrollView(this).apply {
@@ -600,14 +601,14 @@ class MainActivity : Activity() {
         scrollView.addView(logTextView)
 
         android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
-            .setTitle(AppStrings.text(this, "diagnostics_title").replace("%COUNT%", errors.size.toString()))
+            .setTitle(AppStrings.text(this, "diagnostics_title").replace("%COUNT%", errorCount.toString()))
             .setView(scrollView)
             .setPositiveButton(AppStrings.text(this, "copy_all")) { _, _ ->
                 val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
                 cm.setPrimaryClip(android.content.ClipData.newPlainText("VELORA Errors", headerInfo))
             }
             .setNeutralButton(AppStrings.text(this, "clear")) { _, _ ->
-                ErrorDiagnosticLogger.clearAll(this)
+                ErrorDiagnostic.clear(this)
             }
             .setNegativeButton(AppStrings.text(this, "close"), null)
             .show()
