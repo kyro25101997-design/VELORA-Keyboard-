@@ -514,7 +514,7 @@ class VeloraImeService : InputMethodService() {
         }
         if (::keyboardView.isInitialized) {
             val action = (editor?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
-            keyboardView.setImeActionType(action, currentLayoutId == "my_mm_ios")
+            keyboardView.setImeActionType(action, isMyanmarActive)
             applyCurrentTheme()
             keyboardView.heightScale = KeyboardPrefs.getHeightScale(this) / 100f
             keyboardView.showKeyHints = KeyboardPrefs.isShowHintsEnabled(this)
