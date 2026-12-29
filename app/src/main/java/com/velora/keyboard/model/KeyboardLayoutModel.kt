@@ -85,10 +85,15 @@ object LayoutJsonLoader {
         val duplicates = committedConsonants.groupingBy { it }.eachCount().filter { it.value > 1 }
         require(duplicates.isEmpty()) { "Duplicate Myanmar consonants found: ${duplicates.keys}" }
 
-        // Shift-layer consonants count too: the layout deliberately divides the
-        // complete Myanmar consonant inventory between its normal and shifted layers.
-        val availableConsonants = (committedConsonants + spec.rows.flatten().mapNotNull { it.shift }
-            .filter { it in MYANMAR_33_CONSONANTS }).toSet()
+        // Shift-layer consonants and long-press popup consonants count too:
+        // some consonants are intentionally available only through a key popup.
+        // Keep this rule aligned with MyanmarLayoutValidationTest.
+        val keys = spec.rows.flatten()
+        val availableConsonants = (
+            committedConsonants +
+                keys.mapNotNull { it.shift }.filter { it in MYANMAR_33_CONSONANTS } +
+                keys.flatMap { key -> key.popup.filter { it in MYANMAR_33_CONSONANTS } }
+            ).toSet()
         val missing = MYANMAR_33_CONSONANTS - availableConsonants
         require(missing.isEmpty()) { "Missing Myanmar consonants across layers: $missing" }
     }
