@@ -143,6 +143,18 @@ object AppStrings {
             "voice_idle_prompt" -> if (my) "စကားပြောရန် မိုက်ခလုတ်ကို နှိပ်ပါ" else "Tap the microphone to speak"
             "voice_processing_wait" -> if (my) "စာသားပြောင်းလဲနေပါသည်..." else "Transcription is in progress..."
             "voice_mic_restart_error" -> if (my) "မိုက်ခရိုဖုန်းကို ပြန်ဖွင့်မရပါ။" else "Could not restart the microphone."
+            "voice_model_required" -> if (my) "Nara SAR အော့ဖ်လိုင်းအသံမော်ဒယ် လိုအပ်ပါသည်။" else "The Nara SAR offline voice model is required."
+            "voice_model_download_size" -> if (my) "ခန့်မှန်း ဒေါင်းလုဒ်ပမာဏ — 450 MB" else "Estimated download size — 450 MB"
+            "voice_model_keep" -> if (my) "ဒေါင်းလုဒ်ပြီးလျှင် ဖုန်းထဲတွင် သိမ်းထားမည်ဖြစ်ပြီး နောက်တစ်ကြိမ် ထပ်ဒေါင်းလုဒ်လုပ်ရန် မလိုပါ။" else "The model is saved on your device, so you will not need to download it again."
+            "voice_model_downloading" -> if (my) "Nara SAR မော်ဒယ်ကို ဒေါင်းလုဒ်လုပ်နေသည်။ အက်ပ်ပိတ်ထားလည်း ဆက်လုပ်ပါမည်။" else "Downloading the Nara SAR model. The download continues if the app is closed."
+            "voice_download_not_started" -> if (my) "ဒေါင်းလုဒ် မစတင်ရသေးပါ။" else "Download has not started."
+            "voice_download_background" -> if (my) "ဒေါင်းလုဒ်ကို နောက်ခံတွင် ဆက်လုပ်နိုင်ပါသည်။ Notification Bar တွင် တကယ့်တိုးတက်မှုကို ကြည့်နိုင်ပါသည်။" else "The download can continue in the background. Check the actual progress in the notification bar."
+            "voice_download_starting" -> if (my) "ဒေါင်းလုဒ် စတင်နေသည်..." else "Starting download..."
+            "voice_later" -> if (my) "နောက်မှ" else "Later"
+            "voice_dismiss" -> if (my) "ပိတ်ရန်" else "Close"
+            "voice_download" -> if (my) "ဒေါင်းလုဒ်လုပ်ရန်" else "Download"
+            "voice_continue_background" -> if (my) "နောက်ခံတွင် ဆက်လုပ်ရန်" else "Continue in background"
+            "voice_download_incomplete" -> if (my) "ဒေါင်းလုဒ် မပြီးသေးပါ။ ထပ်ကြိုးစားနိုင်ပါသည်။" else "Download is not complete. You can try again."
             else -> key
         }
     }
