@@ -107,6 +107,17 @@ object AppStrings {
             "language_auto" -> if (my) "ဖုန်းဘာသာစကားအတိုင်း" else "System Default"
             "language_my" -> "မြန်မာ"
             "language_en" -> "English"
+            "voice_silence" -> if (my) "ပြောပါ — ၁.၅ စက္ကန့် အသံတိတ်လျှင် အလိုအလျောက်ရပ်ပါမည်" else "Speak now — stops automatically after 1.5 seconds of silence"
+            "voice_mic_permission" -> if (my) "VELORA အက်ပ်တွင် မိုက်ခရိုဖုန်းခွင့်ပြုချက်ကို အရင်ဖွင့်ပါ" else "Enable microphone permission in the VELORA app first"
+            "voice_storage_permission" -> if (my) "VELORA အက်ပ်တွင် သိုလှောင်ခွင့်ပြုချက်ကို ဖွင့်ပါ" else "Grant storage permission in the VELORA app"
+            "voice_wait" -> if (my) "အသံမှ စာသားပြောင်းနေသည် — ခဏစောင့်ပါ" else "Transcribing — please wait"
+            "voice_model_loading" -> if (my) "Nara SAR အသံမော်ဒယ်ကို ပြင်ဆင်နေသည်..." else "Preparing Nara SAR voice model..."
+            "voice_model_checking" -> if (my) "Nara SAR အသံမော်ဒယ်ကို စစ်ဆေးနေသည်..." else "Checking Nara SAR voice model..."
+            "voice_ready_speak" -> if (my) "အသင့်ဖြစ်ပါပြီ — စကားပြောနိုင်ပါပြီ" else "Ready — you can speak now"
+            "voice_downloading_badge" -> if (my) "ဒေါင်းလုဒ်လုပ်နေသည်…" else "DOWNLOADING…"
+            "voice_storage_badge" -> if (my) "သိုလှောင်ခွင့်လိုအပ်သည်" else "STORAGE NEEDED"
+            "voice_ready_badge" -> if (my) "အသင့် ✓" else "READY ✓"
+            "voice_mic_badge" -> if (my) "မိုက်ခွင့်လိုအပ်သည်" else "MIC NEEDED"
             else -> key
         }
     }
