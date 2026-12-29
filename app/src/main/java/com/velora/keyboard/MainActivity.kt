@@ -236,6 +236,17 @@ class MainActivity : Activity() {
         }
         content.addView(voiceHint)
 
+        val accuracyButton = Button(this).apply {
+            text = AppStrings.text(this@MainActivity, "voice_accuracy_open")
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            background = roundedBackground("#1D3554", 14, "#355477")
+            setOnClickListener { showVoiceAccuracyDialog() }
+        }
+        content.addView(accuracyButton, LinearLayout.LayoutParams(-1, dp(46)).apply {
+            bottomMargin = dp(8)
+        })
+
         val testTitle = TextView(this).apply {
             text = AppStrings.text(this@MainActivity, "live_test")
             textSize = 11f
@@ -279,6 +290,77 @@ class MainActivity : Activity() {
         rowVoiceStatus = TextView(this).apply { visibility = View.GONE }
         refreshAllStatuses()
         refreshHomeStatus()
+    }
+
+    private fun showVoiceAccuracyDialog() {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+        fun editor(hintKey: String): EditText = EditText(this).apply {
+            hint = AppStrings.text(this@MainActivity, hintKey)
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#94A3B8"))
+            textSize = 14f
+            minLines = 3
+            maxLines = 7
+            gravity = Gravity.TOP or Gravity.START
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = roundedBackground("#172235", 12, "#334155")
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        }
+        val referenceInput = editor("voice_accuracy_reference")
+        val outputInput = editor("voice_accuracy_output")
+        val resultText = TextView(this).apply {
+            text = AppStrings.text(this@MainActivity, "voice_accuracy_result_hint")
+            textSize = 13f
+            setTextColor(Color.parseColor("#86EFAC"))
+            setPadding(0, dp(12), 0, dp(4))
+        }
+        panel.addView(TextView(this).apply {
+            text = AppStrings.text(this@MainActivity, "voice_accuracy_reference_label")
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            setPadding(0, 0, 0, dp(5))
+        })
+        panel.addView(referenceInput, LinearLayout.LayoutParams(-1, -2))
+        panel.addView(TextView(this).apply {
+            text = AppStrings.text(this@MainActivity, "voice_accuracy_output_label")
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            setPadding(0, dp(12), 0, dp(5))
+        })
+        panel.addView(outputInput, LinearLayout.LayoutParams(-1, -2))
+        panel.addView(resultText)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(AppStrings.text(this, "voice_accuracy_title"))
+            .setMessage(AppStrings.text(this, "voice_accuracy_help"))
+            .setView(panel)
+            .setPositiveButton(AppStrings.text(this, "voice_accuracy_calculate"), null)
+            .setNegativeButton(AppStrings.text(this, "close"), null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val reference = referenceInput.text.toString()
+                val hypothesis = outputInput.text.toString()
+                if (reference.isBlank() || hypothesis.isBlank()) {
+                    resultText.text = AppStrings.text(this, "voice_accuracy_missing")
+                    return@setOnClickListener
+                }
+                val metrics = com.velora.keyboard.voice.VoiceAccuracyMetrics.calculate(
+                    reference, hypothesis
+                )
+                resultText.text = AppStrings.text(this, "voice_accuracy_result")
+                    .replace("%CER%", String.format(java.util.Locale.US, "%.2f", metrics.cerPercent))
+                    .replace("%WER%", String.format(java.util.Locale.US, "%.2f", metrics.werPercent))
+                    .replace("%CERR%", metrics.characterErrors.toString())
+                    .replace("%WERR%", metrics.wordErrors.toString())
+                    .replace("%CHARS%", metrics.referenceCharacters.toString())
+                    .replace("%WORDS%", metrics.referenceWords.toString())
+            }
+        }
+        dialog.show()
     }
 
     private fun roundedBackground(color: String, radiusDp: Int, stroke: String? = null): GradientDrawable {
