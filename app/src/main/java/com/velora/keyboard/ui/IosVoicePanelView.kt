@@ -203,7 +203,7 @@ class IosVoicePanelView @JvmOverloads constructor(
         recorder.startRecording()
         audioRecord = recorder
         listening = true
-        setListeningState(true, "ပြောပါ — ၁.၅ စက္ကန့် အသံတိတ်ရင် အလိုအလျောက်ရပ်မယ်")
+        setListeningState(true, AppStrings.text(context, "voice_silence"))
         recordingThread = thread(name = "VELORA-Voice-Capture") {
             val buffer = ShortArray(2048)
             try {
@@ -297,7 +297,7 @@ class IosVoicePanelView @JvmOverloads constructor(
         recordingThread = null
         if (snapshotPcm().size >= SAMPLE_RATE / 4 && !finalizing) {
             finalizeUtterance()
-            setStatusMessage("စာသားပြောင်းလဲနေပါသည်...")
+            setStatusMessage(AppStrings.text(context, "voice_processing"))
         } else if (finalizing) {
             setStatusMessage("စာသားပြောင်းလဲနေပါသည်...")
         } else {
