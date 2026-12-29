@@ -171,6 +171,17 @@ object AppStrings {
             "handwriting_ready_my_status" -> if (my) "မြန်မာ လက်ရေးစနစ် အသင့်ဖြစ်ပါပြီ" else "Myanmar handwriting is ready"
             "handwriting_ready_en_status" -> if (my) "အင်္ဂလိပ် လက်ရေးစနစ် အသင့်ဖြစ်ပါပြီ" else "English handwriting is ready"
             "handwriting_start_failed" -> if (my) "လက်ရေးစနစ် ဖွင့်မရပါ။ ထပ်ကြိုးစားပါ။" else "Could not start handwriting recognition. Please try again."
+            "voice_service_start" -> if (my) "Nara SAR မော်ဒယ် ဒေါင်းလုဒ် စတင်နေသည်…" else "Starting Nara SAR model download…"
+            "voice_service_complete" -> if (my) "✓ Nara SAR မော်ဒယ် ဒေါင်းလုဒ်ပြီးပါပြီ" else "✓ Nara SAR model download complete"
+            "voice_service_paused" -> if (my) "ဒေါင်းလုဒ် ခဏရပ်နေသည် — ပြန်ဖွင့်လျှင် ဆက်လုပ်ပါမည်" else "Download paused — it will resume when restarted"
+            "voice_service_incomplete" -> if (my) "Nara SAR မော်ဒယ်ဖိုင်များ မပြည့်စုံပါ" else "Nara SAR model files are incomplete"
+            "voice_service_existing" -> if (my) "ရှိပြီးသား ✓" else "Already downloaded ✓"
+            "voice_service_downloading_mb" -> if (my) "ဒေါင်းလုဒ်လုပ်နေသည်" else "downloading"
+            "voice_file_acoustic" -> if (my) "အသံမော်ဒယ်" else "Acoustic model"
+            "voice_file_language" -> if (my) "ဘာသာစကားမော်ဒယ်" else "Language model"
+            "voice_file_config" -> if (my) "Nara SAR ပြင်ဆင်မှုဖိုင်" else "Nara SAR config"
+            "voice_file_license" -> if (my) "လိုင်စင်ဖိုင်" else "License"
+            "voice_file_notice" -> if (my) "အသိပေးချက်ဖိုင်" else "Notice"
             else -> key
         }
     }
