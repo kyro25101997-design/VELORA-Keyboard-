@@ -35,6 +35,7 @@ class IosVoicePanelView @JvmOverloads constructor(
     attrs: AttributeSet? = null
 ) : LinearLayout(context, attrs), ThemeablePanel {
     var onMicToggleClicked: (() -> Unit)? = null
+    var onAutoStopDetected: (() -> Unit)? = null
     var onSwitchToKeyboard: (() -> Unit)? = null
     var onBackspaceClicked: (() -> Unit)? = null
 
@@ -42,6 +43,8 @@ class IosVoicePanelView @JvmOverloads constructor(
         const val SAMPLE_RATE = 16000
         const val MAX_RECORD_SECONDS = 30
         const val MAX_SAMPLES = SAMPLE_RATE * MAX_RECORD_SECONDS
+        const val VAD_SILENCE_DURATION_MS = 1_500L
+        const val VAD_SPEECH_THRESHOLD_RMS = 500.0
     }
 
     private val density = resources.displayMetrics.density
@@ -65,6 +68,7 @@ class IosVoicePanelView @JvmOverloads constructor(
     private var currentTheme: KeyboardTheme = KeyboardTheme.IOS_LIGHT
 
     private val statusText: TextView
+    private val transcriptText: TextView
     private val creditText: TextView
     private val micContainer: FrameLayout
     private val micCircleBg = GradientDrawable().apply { shape = GradientDrawable.OVAL }
@@ -83,6 +87,13 @@ class IosVoicePanelView @JvmOverloads constructor(
             text = AppStrings.voiceIdle(context)
             textSize = 14f
             gravity = Gravity.CENTER
+        }
+        transcriptText = TextView(context).apply {
+            textSize = 14f
+            gravity = Gravity.CENTER
+            maxLines = 3
+            visibility = View.GONE
+            setPadding((8f * density).toInt(), (4f * density).toInt(), (8f * density).toInt(), (4f * density).toInt())
         }
         waveView = AudioWaveformView(context).apply {
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (44f * density).toInt()).apply {
@@ -153,6 +164,7 @@ class IosVoicePanelView @JvmOverloads constructor(
         bottomRow.addView(btnKeyboardIcon)
         bottomRow.addView(btnBackspaceIcon)
         addView(statusText)
+        addView(transcriptText)
         addView(waveView)
         addView(micContainer)
         addView(creditText)
@@ -160,8 +172,8 @@ class IosVoicePanelView @JvmOverloads constructor(
     }
 
     @SuppressLint("MissingPermission")
-    fun startListening() {
-        if (listening) return
+    fun startListening(): Boolean {
+        if (listening || finalizing) return false
         val minimumBuffer = AudioRecord.getMinBufferSize(
             SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
         )
@@ -181,11 +193,17 @@ class IosVoicePanelView @JvmOverloads constructor(
             ringWriteIndex = 0
             ringSize = 0
         }
-        finalizing = false
+        transcriptText.text = ""
+        transcriptText.visibility = View.GONE
+        val vad = com.velora.keyboard.voice.VoiceActivityDetector(
+            sampleRate = SAMPLE_RATE,
+            silenceDurationMs = VAD_SILENCE_DURATION_MS,
+            speechThresholdRms = VAD_SPEECH_THRESHOLD_RMS
+        )
         recorder.startRecording()
         audioRecord = recorder
         listening = true
-        setListeningState(true, AppStrings.voiceListening(context))
+        setListeningState(true, "ပြောပါ — ၁.၅ စက္ကန့် အသံတိတ်ရင် အလိုအလျောက်ရပ်မယ်")
         recordingThread = thread(name = "VELORA-Voice-Capture") {
             val buffer = ShortArray(2048)
             try {
@@ -207,10 +225,8 @@ class IosVoicePanelView @JvmOverloads constructor(
                     }
                     val rms = sqrt(sumSquares / count)
                     mainHandler.post { updateAmplitude((rms / 12000.0).toFloat().coerceIn(0f, 1f)) }
-
-                    // 30 စက္ကန့်ပြည့်မှသာ အလိုအလျောက်ရပ်မည်။ တိတ်ဆိတ်နေချိန်တွင် မဖြတ်တောက်ပါ။
-                    if (reachedLimit) {
-                        mainHandler.post { if (listening) onMicToggleClicked?.invoke() }
+                    if (reachedLimit || vad.shouldStop(rms, count)) {
+                        mainHandler.post { onAutoStopDetected?.invoke() }
                         break
                     }
                 }
@@ -219,6 +235,7 @@ class IosVoicePanelView @JvmOverloads constructor(
                 if (listening) mainHandler.post { setStatusMessage(error.message ?: "Microphone ဖတ်မရပါ") }
             }
         }
+        return true
     }
 
     private fun finalizeUtterance() {
@@ -245,7 +262,11 @@ class IosVoicePanelView @JvmOverloads constructor(
             finalizing = false
             val committed = result.trim()
             mainHandler.post {
-                if (committed.isNotEmpty()) onFinalText(committed + " ")
+                if (committed.isNotEmpty()) {
+                    transcriptText.text = committed
+                    transcriptText.visibility = View.VISIBLE
+                    onFinalText(committed + " ")
+                }
                 setStatusMessage(
                     if (listening) AppStrings.voiceListening(context)
                     else "စကားပြောရန် မိုက်ခလုတ်ကို နှိပ်ပါ"
