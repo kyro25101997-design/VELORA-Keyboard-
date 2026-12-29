@@ -46,7 +46,7 @@ class VoiceDownloadService : Service() {
 
         @Volatile var isDownloading: Boolean = false
             private set
-        @Volatile var latestStatus: String = com.velora.keyboard.i18n.AppStrings.text(this, "voice_download_not_started")
+        @Volatile var latestStatus: String = ""
             private set
     }
 
