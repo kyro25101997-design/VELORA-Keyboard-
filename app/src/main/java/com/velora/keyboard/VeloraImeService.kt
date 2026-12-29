@@ -33,6 +33,7 @@ import com.velora.keyboard.ui.IosHandwritingView
 import com.velora.keyboard.ui.IosKeyboardView
 import com.velora.keyboard.ui.IosVoicePanelView
 import com.velora.keyboard.voice.NaraSarEngine
+import com.velora.keyboard.voice.NaraSarRuntime
 import com.velora.keyboard.voice.VoiceDownloadService
 
 class VeloraImeService : InputMethodService() {
@@ -88,6 +89,7 @@ class VeloraImeService : InputMethodService() {
             }
         }
         naraSarEngine = NaraSarEngine(this)
+        NaraSarRuntime.attach(naraSarEngine)
         myanmarLayout = LayoutJsonLoader.loadFromAssets(this, "layouts/my_mm_ios.json")
         englishLayout = LayoutJsonLoader.loadFromAssets(this, "layouts/en_us_ios.json")
         symbolsLayout = LayoutJsonLoader.loadFromAssets(this, "layouts/symbols_ios.json")
@@ -275,21 +277,33 @@ class VeloraImeService : InputMethodService() {
             onSwitchToKeyboard = { switchPanel(ActivePanel.KEYBOARD) }
         }
 
-        voicePanelView = IosVoicePanelView(this).apply {
+        voicePanelView = IosVoicePanelView(
+            context = this,
+            onPartialText = { partial ->
+                currentInputConnection?.setComposingText(partial, 1)
+            },
+            onFinalText = { finalText ->
+                val ic = currentInputConnection
+                if (ic != null) {
+                    if (finalText.isNotBlank()) {
+                        ic.commitText(finalText, 1)
+                        ic.finishComposingText()
+                        MyanmarPredictionEngine.learnFromSpaceCommit(this, ic)
+                        FeedbackManager.performKeyFeedback(this, voicePanelView, 0)
+                    } else {
+                        ic.finishComposingText()
+                    }
+                }
+                isVoiceRecording = false
+                updateSuggestions()
+            },
+            onKeyAction = { code -> handleKeyAction(code, null) }
+        ).apply {
             applyTheme(savedTheme)
             visibility = View.GONE
             onMicToggleClicked = { handleVoiceMicToggle() }
-            onSwitchToKeyboard = {
-                if (isVoiceRecording) {
-                    naraSarEngine.cancelRecording()
-                    isVoiceRecording = false
-                }
-                switchPanel(ActivePanel.KEYBOARD)
-            }
-            onBackspaceClicked = {
-                currentInputConnection?.let { MyanmarComposer.smartDelete(it) }
-                updateSuggestions()
-            }
+            onSwitchToKeyboard = { switchPanel(ActivePanel.KEYBOARD) }
+            onBackspaceClicked = { handleKeyAction(-5, null) }
         }
 
         val panelParams = LinearLayout.LayoutParams(
@@ -305,6 +319,12 @@ class VeloraImeService : InputMethodService() {
     }
 
     private fun handleVoiceMicToggle() {
+        if (isVoiceRecording) {
+            isVoiceRecording = false
+            voicePanelView.stopListening()
+            voicePanelView.setListeningState(false, "အသံဖမ်းခြင်း ရပ်ထားပါသည်")
+            return
+        }
         val hasMic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         if (!hasMic) {
@@ -315,84 +335,48 @@ class VeloraImeService : InputMethodService() {
             voicePanelView.setStatusMessage("VELORA App ထဲဝင်ပြီး Storage Permission ဖွင့်ပေးပါ")
             return
         }
-
-        if (!isVoiceModelLoaded) {
-            if (VoiceDownloadService.isDownloading) {
-                voicePanelView.setStatusMessage(VoiceDownloadService.latestStatus)
-                return
-            }
-            if (isVoiceModelLoading) {
-                voicePanelView.setStatusMessage("Nara SAR Model ပြင်ဆင်နေပါသည်...")
-                return
-            }
-            isVoiceModelLoading = true
-            voicePanelView.setStatusMessage("Nara SAR Model ကို စစ်ဆေးနေပါသည်...")
-            naraSarEngine.ensureModelReady(
-                onProgress = { message ->
-                    voicePanelView.post { voicePanelView.setStatusMessage(message) }
-                },
-                onReady = {
-                    isVoiceModelLoading = false
-                    isVoiceModelLoaded = true
-                    voicePanelView.post {
-                        voicePanelView.setStatusMessage(
-                            "အသင့်ဖြစ်ပါပြီ — စကားပြောရန် 🎙️ ကို ထပ်နှိပ်ပါ"
-                        )
-                    }
-                },
-                onError = { error ->
-                    isVoiceModelLoading = false
-                    voicePanelView.post { voicePanelView.setStatusMessage(error) }
-                }
-            )
-            return
-        }
-
-        if (!isVoiceRecording) {
+        if (isVoiceModelLoaded) {
             try {
-                naraSarEngine.startRecording { amplitude ->
-                    voicePanelView.post { voicePanelView.updateAmplitude(amplitude) }
-                }
+                voicePanelView.startListening()
                 isVoiceRecording = true
-                voicePanelView.setListeningState(
-                    true,
-                    "နားထောင်နေပါသည်... ပြီးလျှင် ⏹️ ကို နှိပ်ပါ"
-                )
             } catch (error: Exception) {
                 isVoiceRecording = false
                 voicePanelView.setListeningState(false, error.message ?: "Microphone ဖွင့်မရပါ")
             }
-        } else {
-            isVoiceRecording = false
-            voicePanelView.setListeningState(false, "အသံကို စာသားပြောင်းလဲနေသည်...")
-            naraSarEngine.stopAndTranscribe(
-                onResult = { transcript ->
-                    voicePanelView.post {
-                        if (transcript.isNotBlank()) {
-                            currentInputConnection?.commitText("$transcript ", 1)
-                            voicePanelView.setStatusMessage(
-                                "ပြီးစီးပါပြီ — ထပ်ပြောလိုပါက 🎙️ နှိပ်ပါ"
-                            )
-                            updateSuggestions()
-                        } else {
-                            voicePanelView.setStatusMessage("အသံမကြားရပါ — ထပ်မံပြောကြည့်ပါ")
-                        }
-                    }
-                },
-                onError = { error ->
-                    voicePanelView.post {
-                        voicePanelView.setStatusMessage(error)
-                    }
-                }
-            )
+            return
         }
+        if (VoiceDownloadService.isDownloading) {
+            voicePanelView.setStatusMessage(VoiceDownloadService.latestStatus)
+            return
+        }
+        if (isVoiceModelLoading) {
+            voicePanelView.setStatusMessage("Nara SAR Model ပြင်ဆင်နေပါသည်...")
+            return
+        }
+        isVoiceModelLoading = true
+        voicePanelView.setStatusMessage("Nara SAR Model ကို စစ်ဆေးနေပါသည်...")
+        naraSarEngine.ensureModelReady(
+            onProgress = { message -> voicePanelView.post { voicePanelView.setStatusMessage(message) } },
+            onReady = {
+                isVoiceModelLoading = false
+                isVoiceModelLoaded = true
+                voicePanelView.post {
+                    voicePanelView.setStatusMessage("အသင့်ဖြစ်ပါပြီ — စကားပြောနိုင်ပါပြီ")
+                    handleVoiceMicToggle()
+                }
+            },
+            onError = { error ->
+                isVoiceModelLoading = false
+                voicePanelView.post { voicePanelView.setStatusMessage(error) }
+            }
+        )
     }
 
     private fun switchPanel(target: ActivePanel) {
         ErrorDiagnostic.recordEvent(this, "PANEL_LAYOUT target=$target")
         runDiagnostic("PANEL_LAYOUT target=$target") {
-            if (target != ActivePanel.VOICE && isVoiceRecording) {
-                naraSarEngine.cancelRecording()
+            if (currentPanel == ActivePanel.VOICE && target != ActivePanel.VOICE) {
+                voicePanelView.stopListening()
                 isVoiceRecording = false
             }
 
@@ -440,11 +424,10 @@ class VeloraImeService : InputMethodService() {
                     clipboardManager.captureCurrentClip()
                     clipboardPanelView.setClips(clipboardManager.getItems())
                 }
-                ActivePanel.VOICE -> voicePanelView.setListeningState(
-                    isVoiceRecording,
-                    if (isVoiceRecording) "နားထောင်နေပါသည်... ပြီးလျှင် ⏹️ ကို နှိပ်ပါ"
-                    else "မိုက်ခရိုဖုန်းကို နှိပ်ပြီး စကားပြောပါ"
-                )
+                ActivePanel.VOICE -> {
+                    voicePanelView.setListeningState(false, "Nara SAR ကို စတင်ပြင်ဆင်နေပါသည်...")
+                    handleVoiceMicToggle()
+                }
             }
             applyCurrentTheme()
         }
@@ -572,11 +555,10 @@ class VeloraImeService : InputMethodService() {
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
-        if (isVoiceRecording && ::naraSarEngine.isInitialized) {
-            naraSarEngine.cancelRecording()
-            isVoiceRecording = false
-        }
+        if (::voicePanelView.isInitialized) voicePanelView.stopListening()
+        isVoiceRecording = false
         super.onFinishInputView(finishingInput)
+        currentInputConnection?.finishComposingText()
         MyanmarComposer.resetState()
         expectedComposerSelection = null
     }
@@ -753,7 +735,12 @@ class VeloraImeService : InputMethodService() {
         if (code != 32) lastSpaceTapTime = 0L
         when (code) {
             -106 -> switchPanel(ActivePanel.KEYBOARD)
-            -5 -> { handleBackspace(); lastHandwritingCommit = ""; updateSuggestions() }
+            -5 -> {
+                if (currentPanel == ActivePanel.VOICE) currentInputConnection?.finishComposingText()
+                handleBackspace()
+                lastHandwritingCommit = ""
+                updateSuggestions()
+            }
             32 -> handleSpacebarDoubleTap()
             10 -> {
                 learnCurrentWordBeforeCursor()
@@ -834,7 +821,10 @@ class VeloraImeService : InputMethodService() {
         }
         if (::handwritingManager.isInitialized) handwritingManager.close()
         if (::clipboardManager.isInitialized) clipboardManager.release()
-        if (::naraSarEngine.isInitialized) naraSarEngine.release()
+        if (::naraSarEngine.isInitialized) {
+            NaraSarRuntime.detach(naraSarEngine)
+            naraSarEngine.release()
+        }
         super.onDestroy()
     }
 
