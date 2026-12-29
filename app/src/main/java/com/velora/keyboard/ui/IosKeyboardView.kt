@@ -308,12 +308,13 @@ class IosKeyboardView @JvmOverloads constructor(
     }
 
     private fun prepareKeycapLabel(label: String): String {
-        // Standalone Myanmar vowel signs/medials/kinzi components need an
-        // invisible spacing base to suppress the font's dotted-circle fallback.
+        // Use an invisible spacing base for standalone Myanmar signs so the
+        // font does not synthesize a dotted-circle fallback on keycaps.
         val startsWithMark = label.firstOrNull()?.let { ch ->
-            ch in '\u102B'..'\u103E' && ch != '\u1031'
+            ch in '\u102B'..'\u103E'
         } ?: false
-        return if (startsWithMark) "\u00A0$label" else label
+        val isStandaloneKinzi = label == "\u1004\u103A\u1039"
+        return if (startsWithMark || isStandaloneKinzi) "\u00A0$label" else label
     }
 
     private fun drawCenteredKeycapText(
@@ -326,8 +327,11 @@ class IosKeyboardView @JvmOverloads constructor(
         val prefixWidth = if (prepared.startsWith("\u00A0")) {
             textPaint.measureText("\u00A0")
         } else 0f
-        val visibleWidth = textPaint.measureText(prepared) - prefixWidth
-        val x = rect.centerX() - visibleWidth / 2f - prefixWidth
+
+        // Paint.Align.CENTER centers the full string. Offset the anchor by
+        // half the invisible prefix width so the visible Myanmar glyph itself
+        // (not the NBSP + glyph combination) is centered in the keycap.
+        val x = rect.centerX() - (prefixWidth / 2f)
         canvas.drawText(prepared, x, baseline, textPaint)
     }
 
