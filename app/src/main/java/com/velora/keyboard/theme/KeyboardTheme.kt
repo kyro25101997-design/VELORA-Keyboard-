@@ -16,35 +16,35 @@ enum class KeyboardTheme(
 ) {
     IOS_LIGHT(
         id = "ios_light",
-        bgColor = Color.parseColor("#E5E8EE"),           // Soft Cool Light Gray Background
-        keyNormalColor = Color.parseColor("#FFFFFF"),    // Pure White Keycap
-        keyPressedColor = Color.parseColor("#DCE1E9"),   // Soft Tap Highlight
-        keySpecialColor = Color.parseColor("#D5DAE3"),   // Subtle Muted Special Key
+        bgColor = Color.parseColor("#D1D3D9"),
+        keyNormalColor = Color.parseColor("#FFFFFF"),
+        keyPressedColor = Color.parseColor("#AEB3BE"),
+        keySpecialColor = Color.parseColor("#AEB3BE"),
         keySpecialPressedColor = Color.parseColor("#FFFFFF"),
-        keyShadowColor = Color.TRANSPARENT,              // Clean Flat Look (No Dark Shadow)
-        keyBorderColor = Color.parseColor("#C5CBD6"),    // Crisp 1dp Keycap Outline
-        textColor = Color.parseColor("#111827")          // Deep Charcoal Text
+        keyShadowColor = Color.parseColor("#898A8D"),
+        keyBorderColor = Color.TRANSPARENT,
+        textColor = Color.parseColor("#000000")
     ),
     IOS_DARK(
         id = "ios_dark",
-        bgColor = Color.parseColor("#111622"),           // Deep Slate Dark Navy Background
-        keyNormalColor = Color.parseColor("#1E2534"),    // Elevated Dark Keycap
-        keyPressedColor = Color.parseColor("#334155"),   // Subtle Slate Highlight on Tap
-        keySpecialColor = Color.parseColor("#171D2B"),   // Muted Dark Special Key
-        keySpecialPressedColor = Color.parseColor("#2A3447"),
-        keyShadowColor = Color.TRANSPARENT,              // Clean Flat Look
-        keyBorderColor = Color.parseColor("#384358"),    // Crisp 1dp Slate Keycap Outline
-        textColor = Color.parseColor("#F1F5F9")          // Soft Crisp White Text
+        bgColor = Color.parseColor("#1B1B1B"),
+        keyNormalColor = Color.parseColor("#3A3A3C"),
+        keyPressedColor = Color.parseColor("#636366"),
+        keySpecialColor = Color.parseColor("#2C2C2E"),
+        keySpecialPressedColor = Color.parseColor("#48484A"),
+        keyShadowColor = Color.parseColor("#0A0A0A"),
+        keyBorderColor = Color.TRANSPARENT,
+        textColor = Color.parseColor("#FFFFFF")
     ),
     LIQUID_GLASS(
         id = "liquid_glass",
-        bgColor = Color.parseColor("#FF131B2E"),           // Solid Deep Glass Base (Zero Color Flicker)
-        keyNormalColor = Color.parseColor("#2EFFFFFF"),    // Frosted Glass Keycap
-        keyPressedColor = Color.parseColor("#59FFFFFF"),   // Bright Glass Highlight on Tap
-        keySpecialColor = Color.parseColor("#1F94A3B8"),   // Smoked Glass Special Key
+        bgColor = Color.parseColor("#FF141A26"),
+        keyNormalColor = Color.parseColor("#33FFFFFF"),
+        keyPressedColor = Color.parseColor("#59FFFFFF"),
+        keySpecialColor = Color.parseColor("#1F94A3B8"),
         keySpecialPressedColor = Color.parseColor("#4794A3B8"),
-        keyShadowColor = Color.TRANSPARENT,
-        keyBorderColor = Color.parseColor("#8CFFFFFF"),    // Bright Specular Glass Rim
+        keyShadowColor = Color.parseColor("#40000000"),
+        keyBorderColor = Color.parseColor("#55FFFFFF"),
         textColor = Color.parseColor("#FFFFFF"),
         isGlass = true
     );
