@@ -23,6 +23,8 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.velora.keyboard.i18n.AppStrings
 import com.velora.keyboard.diagnostic.ErrorDiagnosticLogger
 import com.velora.keyboard.theme.KeyboardTheme
@@ -98,8 +100,18 @@ class IosVoicePanelView @JvmOverloads constructor(
     init {
         orientation = VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
-        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (264f * density).toInt())
-        setPadding((12f * density).toInt(), (10f * density).toInt(), (12f * density).toInt(), (6f * density).toInt())
+        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+        setPadding((8f * density).toInt(), 0, (8f * density).toInt(), 0)
+        ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
+            val navigationBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+            view.setPadding(
+                (8f * density).toInt(),
+                0,
+                (8f * density).toInt(),
+                navigationBottom
+            )
+            insets
+        }
 
         statusText = TextView(context).apply {
             text = AppStrings.voiceIdle(context)
@@ -155,7 +167,14 @@ class IosVoicePanelView @JvmOverloads constructor(
         }
         val bottomRow = LinearLayout(context).apply {
             orientation = HORIZONTAL
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (42f * density).toInt())
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(
+                (8f * density).toInt(),
+                (2f * density).toInt(),
+                (8f * density).toInt(),
+                (4f * density).toInt()
+            )
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (50f * density).toInt())
         }
         btnKeyboardIcon = ImageView(context).apply {
             scaleType = ImageView.ScaleType.CENTER
@@ -218,14 +237,30 @@ class IosVoicePanelView @JvmOverloads constructor(
         pauseButton = control(AppStrings.text(context, "voice_pause"), { onPauseToggleClicked?.invoke() })
         controlsRow.addView(pauseButton)
         controlsRow.addView(control(AppStrings.text(context, "voice_finish"), { onFinishClicked?.invoke() }))
-        addView(statusText)
-        addView(timerText)
-        addView(transcriptText)
-        addView(waveView)
-        addView(micContainer)
-        addView(creditText)
-        addView(controlsRow)
-        addView(bottomRow)
+        val headerContainer = LinearLayout(context).apply {
+            orientation = VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = (10f * density).toInt()
+            }
+        }
+        headerContainer.addView(statusText)
+        headerContainer.addView(timerText)
+        headerContainer.addView(transcriptText)
+
+        val centerMicContainer = LinearLayout(context).apply {
+            orientation = VERTICAL
+            gravity = Gravity.CENTER
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+        centerMicContainer.addView(waveView)
+        centerMicContainer.addView(micContainer)
+        centerMicContainer.addView(creditText)
+        centerMicContainer.addView(controlsRow)
+
+        addView(headerContainer)
+        addView(centerMicContainer, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        addView(bottomRow, LayoutParams(LayoutParams.MATCH_PARENT, (50f * density).toInt()))
     }
 
     @SuppressLint("MissingPermission")
