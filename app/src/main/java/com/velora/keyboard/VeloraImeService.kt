@@ -314,8 +314,13 @@ class VeloraImeService : InputMethodService() {
     override fun onComputeInsets(outInsets: Insets) {
         super.onComputeInsets(outInsets)
         if (!isFullscreenMode) {
-            outInsets.contentTopInsets = 0
-            outInsets.visibleTopInsets = 0
+            val barH = if (::candidateBar.isInitialized && candidateBar.visibility == View.VISIBLE) {
+                candidateBar.height.takeIf { it > 0 } ?: (46f * resources.displayMetrics.density).toInt()
+            } else {
+                0
+            }
+            outInsets.contentTopInsets = barH
+            outInsets.visibleTopInsets = barH
             outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_FRAME
         }
     }
@@ -610,15 +615,18 @@ class VeloraImeService : InputMethodService() {
         }
         suggestions.addAll(suggestionEngine.getSuggestions(currentPrefix, isMyanmarActive))
 
-        // OTP/clipboard availability alone is not typing. Idle must always show
-        // the toolbar; their candidates are shown only while a word is being typed.
-        val hasActiveTyping = currentPrefix.isNotEmpty()
-        val selectedMode = if (hasActiveTyping && !forceSuggestions) "SUGGESTIONS" else "TOOLBAR"
+        // Keep the candidate row visible for active typing, OTP, clipboard,
+        // or an explicit request; only a truly idle state returns to the toolbar.
+        val hasActiveTyping = forceSuggestions ||
+            currentPrefix.isNotEmpty() ||
+            activeOtp != null ||
+            activeClip != null
+        val selectedMode = if (hasActiveTyping) "SUGGESTIONS" else "TOOLBAR"
         ErrorDiagnostic.recordEvent(this, "CANDIDATE_EXPECTED mode=$selectedMode typing=$hasActiveTyping otpAvailable=${activeOtp != null} clipboardAvailable=${activeClip != null} force=$forceSuggestions")
         candidateBar.showSuggestions(
             suggestions.take(3),
             hasActiveTyping = hasActiveTyping,
-            forceSuggestions = forceSuggestions
+            forceSuggestions = hasActiveTyping
         )
     }
 
