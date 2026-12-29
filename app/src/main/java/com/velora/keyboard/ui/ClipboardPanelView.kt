@@ -97,7 +97,7 @@ class ClipboardPanelView @JvmOverloads constructor(
             val emptyTv = TextView(context).apply {
                 text = "Copy လုပ်ထားသော စာသားများ မရှိသေးပါ"
                 textSize = 14f
-                setTextColor(currentTheme.textColor)
+                setTextColor(currentTheme.hintTextColor)
                 gravity = Gravity.CENTER
                 setPadding(0, (48f * density).toInt(), 0, 0)
             }
@@ -135,7 +135,7 @@ class ClipboardPanelView @JvmOverloads constructor(
         btnClear.setTextColor(theme.textColor)
         btnClear.background = PanelThemeHelper.createCardDrawable(theme, 6f * density, isSpecial = true, density = density)
         btnBackIcon.background = PanelThemeHelper.createCardDrawable(theme, 6f * density, isSpecial = true, density = density)
-        btnBackIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -106, theme.iconColor, (20f * density).toInt()))
+        btnBackIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -106, theme.iconColor, 20f))
         setClips(currentItems)
     }
 }
