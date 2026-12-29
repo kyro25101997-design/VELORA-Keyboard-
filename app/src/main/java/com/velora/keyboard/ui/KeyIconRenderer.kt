@@ -29,10 +29,12 @@ object KeyIconRenderer {
 
     fun createIconDrawable(context: Context, code: Int, color: Int, sizeDp: Float = 22f): Drawable {
         val density = context.resources.displayMetrics.density
-        val px = (sizeDp * density).toInt().coerceAtLeast(1)
-        val bitmap = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        val safeSize = (sizeDp * density).toInt().coerceAtLeast((24f * density).toInt())
+        val bitmap = Bitmap.createBitmap(safeSize, safeSize, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        drawKeyIcon(canvas, code, RectF(0f, 0f, px.toFloat(), px.toFloat()), color, density)
+        val pad = 3f * density
+        val bounds = RectF(pad, pad, safeSize - pad, safeSize - pad)
+        drawKeyIcon(canvas, code, bounds, color, density)
         return BitmapDrawable(context.resources, bitmap)
     }
 
@@ -54,7 +56,7 @@ object KeyIconRenderer {
 
         when (code) {
             -1 -> drawShiftIcon(canvas, cx, cy, s, isShifted)
-            -5 -> drawBackspaceIcon(canvas, cx, cy, s)
+            -5 -> drawBackspaceIcon(canvas, rect, density)
             10 -> drawReturnIcon(canvas, cx, cy, s)
             -100 -> drawThemeIcon(canvas, cx, cy, s)
             -101 -> drawGlobeIcon(canvas, cx, cy, s)
@@ -80,21 +82,43 @@ object KeyIconRenderer {
         if (filled) canvas.drawPath(path, fillPaint) else canvas.drawPath(path, strokePaint)
     }
 
-    private fun drawBackspaceIcon(canvas: Canvas, cx: Float, cy: Float, s: Float) {
-        val w = s * 1.15f
-        val h = s * 0.78f
+    private fun drawBackspaceIcon(canvas: Canvas, bounds: RectF, density: Float) {
+        val w = bounds.width()
+        val h = bounds.height()
+        val cx = bounds.centerX()
+        val cy = bounds.centerY()
+        val iconW = w * 0.64f
+        val iconH = h * 0.46f
+        val left = cx - iconW / 2f
+        val right = cx + iconW / 2f
+        val top = cy - iconH / 2f
+        val bottom = cy + iconH / 2f
+        val tipWidth = iconH * 0.55f
+        val cornerR = 2.5f * density
+
         path.reset()
-        path.moveTo(cx - w, cy)
-        path.lineTo(cx - w * 0.45f, cy - h)
-        path.lineTo(cx + w * 0.95f, cy - h)
-        path.lineTo(cx + w * 0.95f, cy + h)
-        path.lineTo(cx - w * 0.45f, cy + h)
+        path.moveTo(left + tipWidth, top)
+        path.lineTo(right - cornerR, top)
+        path.quadTo(right, top, right, top + cornerR)
+        path.lineTo(right, bottom - cornerR)
+        path.quadTo(right, bottom, right - cornerR, bottom)
+        path.lineTo(left + tipWidth, bottom)
+        path.lineTo(left, cy)
         path.close()
         canvas.drawPath(path, strokePaint)
-        val xs = s * 0.32f
-        val xCenter = cx + w * 0.22f
-        canvas.drawLine(xCenter - xs, cy - xs, xCenter + xs, cy + xs, strokePaint)
-        canvas.drawLine(xCenter + xs, cy - xs, xCenter - xs, cy + xs, strokePaint)
+
+        val crossCenterX = left + tipWidth + ((right - (left + tipWidth)) * 0.48f)
+        val crossRadius = iconH * 0.22f
+        canvas.drawLine(
+            crossCenterX - crossRadius, cy - crossRadius,
+            crossCenterX + crossRadius, cy + crossRadius,
+            strokePaint
+        )
+        canvas.drawLine(
+            crossCenterX + crossRadius, cy - crossRadius,
+            crossCenterX - crossRadius, cy + crossRadius,
+            strokePaint
+        )
     }
 
     private fun drawReturnIcon(canvas: Canvas, cx: Float, cy: Float, s: Float) {
