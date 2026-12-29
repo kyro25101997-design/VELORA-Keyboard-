@@ -53,6 +53,7 @@ class IosVoicePanelView @JvmOverloads constructor(
     private var recordingThread: Thread? = null
     @Volatile private var listening = false
     @Volatile private var finalizing = false
+    @Volatile private var partialInferenceRunning = false
     @Volatile private var speechDetected = false
     @Volatile private var lastSpeechTimestamp = 0L
     @Volatile private var lastPartialTimestamp = 0L
@@ -204,20 +205,26 @@ class IosVoicePanelView @JvmOverloads constructor(
     }
 
     private fun decodePartial() {
+        if (partialInferenceRunning) return
         val samples = snapshotPcm()
         if (samples.size < SAMPLE_RATE / 2) return
+        partialInferenceRunning = true
         thread(name = "VELORA-Voice-Partial") {
-            synchronized(inferenceLock) {
-                if (!listening || finalizing) return@synchronized
-                try {
-                    val result = com.velora.keyboard.voice.NaraSarRuntime.transcribe(context, samples)
-                    if (result.isNotBlank() && result != lastPartialResult && listening && !finalizing) {
-                        lastPartialResult = result
-                        mainHandler.post { if (listening && !finalizing) onPartialText?.invoke(result) }
+            try {
+                synchronized(inferenceLock) {
+                    if (!listening || finalizing) return@synchronized
+                    try {
+                        val result = com.velora.keyboard.voice.NaraSarRuntime.transcribe(context, samples)
+                        if (result.isNotBlank() && result != lastPartialResult && listening && !finalizing) {
+                            lastPartialResult = result
+                            mainHandler.post { if (listening && !finalizing) onPartialText?.invoke(result) }
+                        }
+                    } catch (_: Exception) {
+                        // Partial inference is best-effort; final inference reports errors.
                     }
-                } catch (_: Exception) {
-                    // Partial inference is best-effort; final inference reports errors.
                 }
+            } finally {
+                partialInferenceRunning = false
             }
         }
     }
