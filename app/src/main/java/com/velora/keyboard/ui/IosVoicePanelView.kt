@@ -26,7 +26,6 @@ import kotlin.math.sqrt
 
 class IosVoicePanelView @JvmOverloads constructor(
     context: Context,
-    private val onPartialText: (String) -> Unit,
     private val onFinalText: (String) -> Unit,
     private val onKeyAction: (Int) -> Unit,
     attrs: AttributeSet? = null
@@ -39,7 +38,6 @@ class IosVoicePanelView @JvmOverloads constructor(
         const val SAMPLE_RATE = 16_000
         const val SILENCE_RMS_THRESHOLD = 450.0
         const val SILENCE_FINALIZE_MS = 1_300L
-        const val PARTIAL_DECODE_INTERVAL_MS = 350L
         const val MAX_BUFFER_SAMPLES = SAMPLE_RATE * 30
     }
 
@@ -61,11 +59,8 @@ class IosVoicePanelView @JvmOverloads constructor(
     private var recordingThread: Thread? = null
     @Volatile private var listening = false
     @Volatile private var finalizing = false
-    @Volatile private var partialInferenceRunning = false
     @Volatile private var speechDetected = false
     @Volatile private var lastSpeechTimestamp = 0L
-    @Volatile private var lastPartialTimestamp = 0L
-    @Volatile private var lastPartialResult = ""
     private var currentTheme: KeyboardTheme = KeyboardTheme.IOS_LIGHT
 
     private val statusText: TextView
@@ -82,7 +77,7 @@ class IosVoicePanelView @JvmOverloads constructor(
         setPadding((12f * density).toInt(), (10f * density).toInt(), (12f * density).toInt(), (6f * density).toInt())
 
         statusText = TextView(context).apply {
-            text = "မိုက်ခရိုဖုန်းကို နှိပ်ပြီး စကားပြောပါ (မြန်မာ / English)"
+            text = "စကားပြောရန် မိုက်ခလုတ်ကို နှိပ်ပါ"
             textSize = 14f
             gravity = Gravity.CENTER
         }
@@ -178,15 +173,13 @@ class IosVoicePanelView @JvmOverloads constructor(
             ringWriteIndex = 0
             ringSize = 0
         }
-        lastPartialResult = ""
         speechDetected = false
         finalizing = false
         lastSpeechTimestamp = System.currentTimeMillis()
-        lastPartialTimestamp = lastSpeechTimestamp
         recorder.startRecording()
         audioRecord = recorder
         listening = true
-        setListeningState(true, "နားထောင်နေပါသည်...")
+        setListeningState(true, "နားထောင်နေပါသည်... (ရပ်ရန် မိုက်ကိုထပ်နှိပ်ပါ)")
         recordingThread = thread(name = "VELORA-Voice-Capture") {
             val buffer = ShortArray(2048)
             try {
@@ -215,11 +208,6 @@ class IosVoicePanelView @JvmOverloads constructor(
                         now - lastSpeechTimestamp >= SILENCE_FINALIZE_MS
                     ) {
                         finalizeUtterance()
-                    } else if (speechDetected && !finalizing &&
-                        now - lastPartialTimestamp >= PARTIAL_DECODE_INTERVAL_MS
-                    ) {
-                        lastPartialTimestamp = now
-                        decodePartial()
                     }
                 }
             } catch (error: Exception) {
@@ -228,34 +216,10 @@ class IosVoicePanelView @JvmOverloads constructor(
         }
     }
 
-    private fun decodePartial() {
-        if (partialInferenceRunning) return
-        val samples = snapshotPcm()
-        if (samples.size < SAMPLE_RATE / 2) return
-        partialInferenceRunning = true
-        thread(name = "VELORA-Voice-Partial") {
-            try {
-                synchronized(inferenceLock) {
-                    if (!listening || finalizing) return@synchronized
-                    try {
-                        val result = com.velora.keyboard.voice.NaraSarRuntime.transcribe(context, samples)
-                        if (result.isNotBlank() && result != lastPartialResult && listening && !finalizing) {
-                            lastPartialResult = result
-                            mainHandler.post { if (listening && !finalizing) onPartialText?.invoke(result) }
-                        }
-                    } catch (_: Exception) {
-                        // Partial inference is best-effort; final inference reports errors.
-                    }
-                }
-            } finally {
-                partialInferenceRunning = false
-            }
-        }
-    }
-
     private fun finalizeUtterance() {
         if (finalizing) return
         finalizing = true
+        mainHandler.post { setStatusMessage("စာသားပြောင်းလဲနေပါသည်...") }
         val samples = snapshotPcm()
         thread(name = "VELORA-Voice-Final") {
             var result = ""
@@ -268,21 +232,20 @@ class IosVoicePanelView @JvmOverloads constructor(
             } catch (error: Exception) {
                 mainHandler.post { setStatusMessage(error.message ?: "အသံကို စာသားပြောင်းမရပါ") }
             }
-            if (result.isBlank()) result = lastPartialResult.trim()
             synchronized(pcmLock) {
                 ringWriteIndex = 0
                 ringSize = 0
             }
-            lastPartialResult = ""
             speechDetected = false
             finalizing = false
             lastSpeechTimestamp = System.currentTimeMillis()
-            lastPartialTimestamp = lastSpeechTimestamp
             val committed = result.trim()
             mainHandler.post {
-                if (committed.isNotEmpty()) onFinalText?.invoke("$committed ")
-                else onFinalText?.invoke("")
-                if (listening) setStatusMessage("ဆက်ပြောနိုင်ပါသည်...")
+                if (committed.isNotEmpty()) onFinalText(committed + " ")
+                setStatusMessage(
+                    if (listening) "နားထောင်နေပါသည်... (ရပ်ရန် မိုက်ကိုထပ်နှိပ်ပါ)"
+                    else "စကားပြောရန် မိုက်ခလုတ်ကို နှိပ်ပါ"
+                )
             }
         }
     }
@@ -303,10 +266,12 @@ class IosVoicePanelView @JvmOverloads constructor(
         recordingThread = null
         if (speechDetected && !finalizing) {
             finalizeUtterance()
-        } else if (!finalizing) {
-            mainHandler.post { onFinalText?.invoke("") }
+            setStatusMessage("စာသားပြောင်းလဲနေပါသည်...")
+        } else if (finalizing) {
+            setStatusMessage("စာသားပြောင်းလဲနေပါသည်...")
+        } else {
+            setListeningState(false, "စကားပြောရန် မိုက်ခလုတ်ကို နှိပ်ပါ")
         }
-        setListeningState(false, "အသံဖမ်းခြင်း ရပ်ထားပါသည်")
     }
 
     private fun snapshotPcm(): ShortArray = synchronized(pcmLock) {
@@ -320,9 +285,9 @@ class IosVoicePanelView @JvmOverloads constructor(
         this.listening = listening
         statusText.text = message
         (micButton.background as? GradientDrawable)?.setColor(
-            if (listening) Color.parseColor("#FF3B30") else currentTheme.actionReturnBgColor
+            if (listening) Color.parseColor("#FF3B30") else Color.parseColor("#007AFF")
         )
-        if (!listening) waveView.updateAmplitude(0f)
+        if (!listening) waveView.reset()
     }
 
     fun setStatusMessage(message: String) { statusText.text = message }
@@ -335,13 +300,13 @@ class IosVoicePanelView @JvmOverloads constructor(
         creditText.setTextColor(theme.hintTextColor)
         creditText.alpha = 0.8f
         (micButton.background as? GradientDrawable)?.setColor(
-            if (listening) Color.RED else theme.actionReturnBgColor
+            if (listening) Color.parseColor("#FF3B30") else Color.parseColor("#007AFF")
         )
         micButton.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -105, theme.actionReturnTextColor, 28f))
         btnKeyboardIcon.background = PanelThemeHelper.createCardDrawable(theme, 8f * density, true, density)
         btnBackspaceIcon.background = PanelThemeHelper.createCardDrawable(theme, 8f * density, true, density)
-        btnKeyboardIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -106, theme.iconColor, 20f))
-        btnBackspaceIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -5, theme.iconColor, 20f))
+        btnKeyboardIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -106, theme.iconColor, 24f))
+        btnBackspaceIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -5, theme.iconColor, 24f))
         invalidate()
     }
 
@@ -356,10 +321,14 @@ class IosVoicePanelView @JvmOverloads constructor(
             strokeCap = Paint.Cap.ROUND
             strokeWidth = 6f
         }
-        private val levels = FloatArray(16) { 0.1f }
+        private val levels = FloatArray(15) { 0.1f }
         fun updateAmplitude(rms: Float) {
             for (i in 0 until levels.size - 1) levels[i] = levels[i + 1]
             levels[levels.lastIndex] = (rms * 5f).coerceIn(0.08f, 1.0f)
+            invalidate()
+        }
+        fun reset() {
+            levels.fill(0.08f)
             invalidate()
         }
         override fun onDraw(canvas: Canvas) {
