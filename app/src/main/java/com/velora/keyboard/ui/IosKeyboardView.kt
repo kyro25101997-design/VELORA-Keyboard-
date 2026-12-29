@@ -408,6 +408,7 @@ class IosKeyboardView @JvmOverloads constructor(
                 theme.actionReturnBgColor to if (theme.isGlassStyle) theme.actionReturnBottomColor else theme.actionReturnBgColor
             key.code == -1 && isShifted ->
                 theme.shiftActiveBgColor to if (theme.isGlassStyle) theme.shiftActiveBottomColor else theme.shiftActiveBgColor
+            isPressed && key.isSpecial -> theme.keySpecialPressedColor to if (theme.isGlassStyle) theme.keyPressedBottomColor else theme.keySpecialPressedColor
             isPressed -> theme.keyPressedColor to if (theme.isGlassStyle) theme.keyPressedBottomColor else theme.keyPressedColor
             key.isSpecial -> theme.keySpecialColor to if (theme.isGlassStyle) theme.keySpecialBottomColor else theme.keySpecialColor
             else -> theme.keyNormalColor to if (theme.isGlassStyle) theme.keyNormalBottomColor else theme.keyNormalColor
