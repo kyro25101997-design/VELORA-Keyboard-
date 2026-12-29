@@ -98,7 +98,7 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
         titleColumn.addView(TextView(this).apply {
-            text = "VELORA Keyboard"
+            text = AppStrings.text(this@MainActivity, "app_title")
             textSize = 23f
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             setTextColor(Color.WHITE)
@@ -120,7 +120,7 @@ class MainActivity : Activity() {
             setOnClickListener { showInputPicker() }
         }
         val languageButton = TextView(this).apply {
-            text = if (AppStrings.isMyanmarUi(this@MainActivity)) "မြန်မာ" else "EN"
+            text = AppStrings.text(this@MainActivity, "language_toggle")
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
@@ -478,10 +478,10 @@ class MainActivity : Activity() {
 
     private fun showThemeDialog() {
         val modes = listOf(
-            KeyboardPrefs.MODE_AUTO to "Auto (System)",
-            KeyboardPrefs.MODE_IOS_LIGHT to "iOS Light",
-            KeyboardPrefs.MODE_IOS_DARK to "iOS Dark",
-            KeyboardPrefs.MODE_LIQUID_GLASS to "Liquid Glass"
+            KeyboardPrefs.MODE_AUTO to AppStrings.text(this, "theme_auto"),
+            KeyboardPrefs.MODE_IOS_LIGHT to AppStrings.text(this, "theme_light"),
+            KeyboardPrefs.MODE_IOS_DARK to AppStrings.text(this, "theme_dark"),
+            KeyboardPrefs.MODE_LIQUID_GLASS to AppStrings.text(this, "theme_liquid")
         )
         val current = KeyboardPrefs.getThemeMode(this)
         AlertDialog.Builder(this)
@@ -580,7 +580,7 @@ class MainActivity : Activity() {
         val density = resources.displayMetrics.density
 
         val headerInfo = if (errors.isEmpty()) {
-            "Error မတွေ့ရသေးပါ။ (Crash, Silent, UI, Layout, Candidate, Touch အားလုံး စောင့်ကြည့်နေပါသည်)"
+            AppStrings.text(this, "diagnostics_empty")
         } else {
             errors.joinToString("\n\n────────────────────\n\n")
         }
@@ -599,7 +599,7 @@ class MainActivity : Activity() {
         scrollView.addView(logTextView)
 
         android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
-            .setTitle(if (AppStrings.isMyanmarUi(this)) "VELORA အမှားမှတ်တမ်း (${errors.size}/25)" else "VELORA Error History (${errors.size}/25)")
+            .setTitle(AppStrings.text(this, "diagnostics_title").replace("%COUNT%", errors.size.toString()))
             .setView(scrollView)
             .setPositiveButton(AppStrings.text(this, "copy_all")) { _, _ ->
                 val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -660,9 +660,9 @@ class MainActivity : Activity() {
             .flattenToString()
         val enabled = enabledListeners.split(':').any { it.equals(component, ignoreCase = true) }
         btnOtpAccess.text = if (enabled) {
-            if (AppStrings.isMyanmarUi(this)) "✓ OTP အသိပေးချက်ဝင်ရောက်ခွင့် ဖွင့်ထားသည်" else "✓ OTP Notification Access enabled"
+            AppStrings.text(this, "otp_access_enabled")
         } else {
-            if (AppStrings.isMyanmarUi(this)) "၄။ OTP အသိပေးချက်ဝင်ရောက်ခွင့် ဖွင့်ရန်" else "4. Enable OTP Notification Access"
+            AppStrings.text(this, "otp_access_enable")
         }
     }
 
@@ -704,30 +704,30 @@ class MainActivity : Activity() {
 
         when {
             VoiceDownloadService.isDownloading -> {
-                setBadgeStyle(rowVoiceStatus, VoiceDownloadService.latestStatus, iosOrange)
-                btnVoiceSetup.text = if (AppStrings.isMyanmarUi(this)) "Nara SAR အသံမော်ဒယ် ဒေါင်းလုဒ်လုပ်နေသည်…" else "Downloading Nara SAR voice model…"
+                setBadgeStyle(rowVoiceStatus, AppStrings.text(this, "voice_status_downloading"), iosOrange)
+                btnVoiceSetup.text = AppStrings.text(this, "voice_status_downloading")
             if (::voiceCardStatus.isInitialized) voiceCardStatus.text = AppStrings.text(this, "voice_downloading_badge")
 
             }
             !hasStorage -> {
-                setBadgeStyle(rowVoiceStatus, if (AppStrings.isMyanmarUi(this)) "သိုလှောင်ခွင့်ပြုချက် လိုအပ်သည်" else "Storage permission required", iosOrange)
-                btnVoiceSetup.text = if (AppStrings.isMyanmarUi(this)) "၃။ အော့ဖ်လိုင်းအသံစနစ်အတွက် သိုလှောင်ခွင့်ပြုပါ" else "3. Setup Offline Voice (Allow All Files Access)"
+                setBadgeStyle(rowVoiceStatus, AppStrings.text(this, "voice_status_storage_required"), iosOrange)
+                btnVoiceSetup.text = AppStrings.text(this, "voice_setup_storage")
             if (::voiceCardStatus.isInitialized) voiceCardStatus.text = AppStrings.text(this, "voice_storage_badge")
             }
             hasModel && hasMic -> {
-                setBadgeStyle(rowVoiceStatus, if (AppStrings.isMyanmarUi(this)) "✓ အော့ဖ်လိုင်းအသံစနစ် အသင့်ဖြစ်ပါပြီ" else "✓ Offline Voice Ready", Color.parseColor("#4ADE80"))
-                btnVoiceSetup.text = if (AppStrings.isMyanmarUi(this)) "✓ Nara SAR အသံမော်ဒယ် အသင့်ဖြစ်ပါပြီ" else "✓ Nara SAR voice model is ready"
+                setBadgeStyle(rowVoiceStatus, AppStrings.text(this, "voice_status_ready"), Color.parseColor("#4ADE80"))
+                btnVoiceSetup.text = AppStrings.text(this, "voice_setup_ready")
             if (::voiceCardStatus.isInitialized) voiceCardStatus.text = AppStrings.text(this, "voice_ready_badge")
             }
             hasModel -> {
-                setBadgeStyle(rowVoiceStatus, if (AppStrings.isMyanmarUi(this)) "မော်ဒယ်ရှိပြီး — မိုက်ခွင့်ပြုချက် လိုအပ်သည်" else "Model installed — microphone permission required", iosOrange)
-                btnVoiceSetup.text = if (AppStrings.isMyanmarUi(this)) "✓ မော်ဒယ်ရှိပါပြီ — မိုက်ခွင့်ပြုချက် ဖွင့်ပါ" else "✓ Model found — enable microphone permission"
+                setBadgeStyle(rowVoiceStatus, AppStrings.text(this, "voice_status_mic_required"), iosOrange)
+                btnVoiceSetup.text = AppStrings.text(this, "voice_setup_mic")
             if (::voiceCardStatus.isInitialized) voiceCardStatus.text = AppStrings.text(this, "voice_mic_badge")
             }
             else -> {
-                setBadgeStyle(rowVoiceStatus, VoiceDownloadService.latestStatus, Color.LTGRAY)
-                btnVoiceSetup.text = if (AppStrings.isMyanmarUi(this)) "၃။ အော့ဖ်လိုင်းအသံမော်ဒယ် ဒေါင်းလုဒ်လုပ်ရန်" else "3. Setup Offline Voice (Download Model)"
-            if (::voiceCardStatus.isInitialized) voiceCardStatus.text = "≈450 MB"
+                setBadgeStyle(rowVoiceStatus, AppStrings.text(this, "voice_model_required"), Color.LTGRAY)
+                btnVoiceSetup.text = AppStrings.text(this, "voice_setup_download")
+            if (::voiceCardStatus.isInitialized) voiceCardStatus.text = AppStrings.text(this, "voice_model_size_badge")
             }
         }
     }
@@ -769,7 +769,7 @@ class MainActivity : Activity() {
         }
 
         if (voiceEngine.isModelCachedOnDevice()) {
-            setBadgeStyle(rowVoiceStatus, if (AppStrings.isMyanmarUi(this)) "✓ အသင့်ဖြစ်ပါပြီ" else "✓ Ready", Color.parseColor("#4ADE80"))
+            setBadgeStyle(rowVoiceStatus, AppStrings.text(this, "voice_status_model_ready"), Color.parseColor("#4ADE80"))
             refreshAllStatuses()
             return
         }
@@ -797,8 +797,8 @@ class MainActivity : Activity() {
         } else {
             startService(intent)
         }
-        setBadgeStyle(rowVoiceStatus, if (AppStrings.isMyanmarUi(this)) "Nara SAR အသံမော်ဒယ် ဒေါင်းလုဒ်စတင်နေသည်…" else "Starting Nara SAR model download…", iosOrange)
-        btnVoiceSetup.text = if (AppStrings.isMyanmarUi(this)) "Nara SAR အသံမော်ဒယ် ဒေါင်းလုဒ်လုပ်နေသည်…" else "Downloading Nara SAR voice model…"
+        setBadgeStyle(rowVoiceStatus, AppStrings.text(this, "voice_download_start_status"), iosOrange)
+        btnVoiceSetup.text = AppStrings.text(this, "voice_status_downloading")
     }
 
     @Deprecated("Deprecated in Android API 23; retained for compatibility with this setup flow")

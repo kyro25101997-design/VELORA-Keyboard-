@@ -45,13 +45,13 @@ class ClipboardPanelView @JvmOverloads constructor(
         }
 
         headerTitle = TextView(context).apply {
-            text = AppStrings.clipTitle(context)
+            text = AppStrings.text(context, "clipboard_title")
             textSize = 14f
             layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         }
 
         btnClear = TextView(context).apply {
-            text = AppStrings.clipClearAll(context)
+            text = AppStrings.text(context, "clipboard_clear_all")
             textSize = 13f
             gravity = Gravity.CENTER
             setPadding((12f * density).toInt(), 0, (12f * density).toInt(), 0)
@@ -92,8 +92,8 @@ class ClipboardPanelView @JvmOverloads constructor(
     }
 
     fun refreshUiLanguage() {
-        headerTitle.text = AppStrings.clipTitle(context)
-        btnClear.text = AppStrings.clipClearAll(context)
+        headerTitle.text = AppStrings.text(context, "clipboard_title")
+        btnClear.text = AppStrings.text(context, "clipboard_clear_all")
         setClips(currentItems)
     }
 
@@ -102,7 +102,7 @@ class ClipboardPanelView @JvmOverloads constructor(
         listContainer.removeAllViews()
         if (items.isEmpty()) {
             val emptyTv = TextView(context).apply {
-                text = AppStrings.clipEmpty(context)
+                text = AppStrings.text(context, "clipboard_empty")
                 textSize = 14f
                 setTextColor(currentTheme.hintTextColor)
                 gravity = Gravity.CENTER

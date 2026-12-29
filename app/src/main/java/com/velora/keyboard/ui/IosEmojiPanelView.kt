@@ -162,6 +162,11 @@ class IosEmojiPanelView @JvmOverloads constructor(
         loadEmojis(categories.values.elementAt(selectedCategoryIndex))
     }
 
+    fun refreshUiLanguage() {
+        updateCategoryHighlights()
+        invalidate()
+    }
+
     private fun updateCategoryHighlights() {
         categories.keys.forEachIndexed { index, _ ->
             val categoryButton = bottomBar.getChildAt(index + 1) as? TextView ?: return@forEachIndexed

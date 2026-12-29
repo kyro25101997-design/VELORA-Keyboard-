@@ -40,7 +40,7 @@ class IosHandwritingView @JvmOverloads constructor(
     var isMyanmarMode: Boolean = true
         set(value) {
             field = value
-            bottomButtons.find { it.id == 6 }?.label = if (value) "မြန်မာ" else "EN"
+            bottomButtons.find { it.id == 6 }?.label = AppStrings.text(context, if (value) "language_my" else "language_en_native")
             invalidate()
         }
 
@@ -127,7 +127,7 @@ class IosHandwritingView @JvmOverloads constructor(
 
     private val bottomButtons = listOf(
         PadButton("", 1, -106, 1.1f),
-        PadButton("မြန်မာ", 6, 0, 1.3f),
+        PadButton(AppStrings.text(context, "language_my"), 6, 0, 1.3f),
         PadButton(AppStrings.text(context, "handwriting_clear"), 2, 0, 1.2f),
         PadButton(AppStrings.text(context, "space"), 3, 0, 2.6f),
         PadButton("", 4, -5, 1.1f),
@@ -278,7 +278,7 @@ class IosHandwritingView @JvmOverloads constructor(
 
             textPaint.color = Color.rgb(239, 246, 255)
             textPaint.textSize = 16f * density
-            canvas.drawText("VELORA HANDWRITING", card.centerX(), card.top + 82f * density, textPaint)
+            canvas.drawText(AppStrings.text(context, "handwriting_title"), card.centerX(), card.top + 82f * density, textPaint)
 
             textPaint.color = Color.rgb(177, 196, 220)
             textPaint.textSize = 12f * density
