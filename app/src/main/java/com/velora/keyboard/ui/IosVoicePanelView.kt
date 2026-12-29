@@ -120,7 +120,7 @@ class IosVoicePanelView @JvmOverloads constructor(
         }
         micContainer.addView(micButton)
         creditText = TextView(context).apply {
-            text = "Powered by Nara SAR (Offline ASR)"
+            text = AppStrings.text(context, "powered_nara")
             textSize = 11f
             gravity = Gravity.CENTER
             setPadding(0, (6f * density).toInt(), 0, (6f * density).toInt())
@@ -187,7 +187,7 @@ class IosVoicePanelView @JvmOverloads constructor(
         )
         check(recorder.state == AudioRecord.STATE_INITIALIZED) {
             recorder.release()
-            "Microphone ကို စတင်ဖွင့်မရပါ"
+            AppStrings.text(context, "mic_start_error")
         }
         synchronized(pcmLock) {
             ringWriteIndex = 0
@@ -232,7 +232,7 @@ class IosVoicePanelView @JvmOverloads constructor(
                 }
             } catch (error: Exception) {
                 ErrorDiagnosticLogger.logSilent("Voice AudioRecord capture error", error)
-                if (listening) mainHandler.post { setStatusMessage(error.message ?: "Microphone ဖတ်မရပါ") }
+                if (listening) mainHandler.post { setStatusMessage(error.message ?: AppStrings.text(context, "mic_read_error")) }
             }
         }
         return true
@@ -241,7 +241,7 @@ class IosVoicePanelView @JvmOverloads constructor(
     private fun finalizeUtterance() {
         if (finalizing) return
         finalizing = true
-        mainHandler.post { setStatusMessage("စာသားပြောင်းလဲနေပါသည်...") }
+        mainHandler.post { setStatusMessage(AppStrings.text(context, "voice_processing")) }
         val samples = snapshotPcm()
         thread(name = "VELORA-Voice-Final") {
             var result = ""
@@ -310,6 +310,12 @@ class IosVoicePanelView @JvmOverloads constructor(
         val start = (ringWriteIndex - ringSize + pcmRing.size) % pcmRing.size
         for (i in 0 until ringSize) result[i] = pcmRing[(start + i) % pcmRing.size]
         result
+    }
+
+    fun refreshUiLanguage() {
+        creditText.text = AppStrings.text(context, "powered_nara")
+        if (!listening && !finalizing) statusText.text = AppStrings.voiceIdle(context)
+        updateMicVisualState()
     }
 
     fun setListeningState(listening: Boolean, message: String) {
