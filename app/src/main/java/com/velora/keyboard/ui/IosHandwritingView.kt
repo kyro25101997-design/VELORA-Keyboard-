@@ -312,11 +312,6 @@ class IosHandwritingView @JvmOverloads constructor(
                 HandwritingState.READY -> ""
             }
             canvas.drawText(actionLabel, gateButtonRect.centerX(), gateButtonRect.centerY() - (textPaint.ascent() + textPaint.descent()) / 2f, textPaint)
-            if (currentState == HandwritingState.NEEDS_DOWNLOAD) {
-                textPaint.color = Color.rgb(143, 165, 192)
-                textPaint.textSize = 10f * density
-                canvas.drawText(AppStrings.text(context, "handwriting_offline_note"), card.centerX(), gateButtonRect.top - 10f * density, textPaint)
-            }
         }
     }
 
