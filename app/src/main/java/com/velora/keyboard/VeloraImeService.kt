@@ -410,18 +410,18 @@ class VeloraImeService : InputMethodService() {
         val hasMic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         if (!hasMic) {
-            voicePanelView.setStatusMessage("VELORA App ထဲတွင် Mic Permission အရင်ဖွင့်ပေးပါ")
+            voicePanelView.setStatusMessage(com.velora.keyboard.i18n.AppStrings.text(this, "voice_mic_permission"))
             return
         }
         if (!naraSarEngine.hasStoragePermission()) {
-            voicePanelView.setStatusMessage("VELORA App ထဲဝင်ပြီး Storage Permission ဖွင့်ပေးပါ")
+            voicePanelView.setStatusMessage(com.velora.keyboard.i18n.AppStrings.text(this, "voice_storage_permission"))
             return
         }
         if (isVoiceModelLoaded) {
             try {
                 isVoiceRecording = voicePanelView.startListening()
                 if (!isVoiceRecording) {
-                    voicePanelView.setStatusMessage("စာသားပြောင်းလဲနေပါသည် — ခဏစောင့်ပါ")
+                    voicePanelView.setStatusMessage(com.velora.keyboard.i18n.AppStrings.text(this, "voice_wait"))
                 }
             } catch (error: Exception) {
                 ErrorDiagnosticLogger.logSilent("Voice panel failed to start AudioRecord", error)
@@ -435,18 +435,18 @@ class VeloraImeService : InputMethodService() {
             return
         }
         if (isVoiceModelLoading) {
-            voicePanelView.setStatusMessage("Nara SAR Model ပြင်ဆင်နေပါသည်...")
+            voicePanelView.setStatusMessage(com.velora.keyboard.i18n.AppStrings.text(this, "voice_model_loading"))
             return
         }
         isVoiceModelLoading = true
-        voicePanelView.setStatusMessage("Nara SAR Model ကို စစ်ဆေးနေပါသည်...")
+        voicePanelView.setStatusMessage(com.velora.keyboard.i18n.AppStrings.text(this, "voice_model_checking"))
         naraSarEngine.ensureModelReady(
             onProgress = { message -> voicePanelView.post { voicePanelView.setStatusMessage(message) } },
             onReady = {
                 isVoiceModelLoading = false
                 isVoiceModelLoaded = true
                 voicePanelView.post {
-                    voicePanelView.setStatusMessage("အသင့်ဖြစ်ပါပြီ — စကားပြောနိုင်ပါပြီ")
+                    voicePanelView.setStatusMessage(com.velora.keyboard.i18n.AppStrings.text(this, "voice_ready_speak"))
                     handleVoiceMicToggle()
                 }
             },
