@@ -446,7 +446,7 @@ class IosVoicePanelView @JvmOverloads constructor(
         timerText.text = "00:00 / 01:00"
         transcriptText.text = ""
         transcriptText.visibility = View.GONE
-        pauseButton.text = "ခဏရပ်"
+        pauseButton.text = AppStrings.text(context, "voice_pause")
         setListeningState(false, AppStrings.voiceIdle(context))
     }
 
