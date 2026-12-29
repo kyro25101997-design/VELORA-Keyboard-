@@ -14,6 +14,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.LinearLayout
 import com.velora.keyboard.clipboard.ClipboardHistoryManager
 import com.velora.keyboard.diagnostic.ErrorDiagnostic
+import com.velora.keyboard.diagnostic.ErrorDiagnosticLogger
 import com.velora.keyboard.composition.MyanmarComposer
 import com.velora.keyboard.composition.MyanmarTextSanitizer
 import com.velora.keyboard.audio.FeedbackManager
@@ -79,6 +80,7 @@ class VeloraImeService : InputMethodService() {
 
     override fun onCreate() {
         super.onCreate()
+        ErrorDiagnosticLogger.init(this)
         OtpRepository.onOtpChanged = otpCallback
         suggestionEngine = SmartSuggestionEngine(this)
         handwritingManager = HandwritingRecognizerManager()
@@ -90,9 +92,19 @@ class VeloraImeService : InputMethodService() {
         }
         naraSarEngine = NaraSarEngine(this)
         NaraSarRuntime.attach(naraSarEngine)
-        myanmarLayout = LayoutJsonLoader.loadFromAssets(this, "layouts/my_mm_ios.json")
-        englishLayout = LayoutJsonLoader.loadFromAssets(this, "layouts/en_us_ios.json")
-        symbolsLayout = LayoutJsonLoader.loadFromAssets(this, "layouts/symbols_ios.json")
+        myanmarLayout = loadLayoutFromAssets("my_mm_ios")
+        englishLayout = loadLayoutFromAssets("en_us_ios")
+        symbolsLayout = loadLayoutFromAssets("symbols_ios")
+    }
+
+    private fun loadLayoutFromAssets(layoutId: String): KeyboardLayoutSpec {
+        val assetName = "layouts/${layoutId}.json"
+        return try {
+            LayoutJsonLoader.loadFromAssets(this, assetName)
+        } catch (error: Exception) {
+            ErrorDiagnosticLogger.logLayout("Failed loading layout: $layoutId", error)
+            throw error
+        }
     }
 
     override fun onCreateInputView(): View {
@@ -784,6 +796,7 @@ class VeloraImeService : InputMethodService() {
     }
 
     private fun refreshTopBarChips(forceSuggestions: Boolean = false) {
+        try {
         if (currentPanel != ActivePanel.KEYBOARD || !::keyboardView.isInitialized) return
         if (isPasswordInput) {
             keyboardView.showSuggestions(emptyList(), hasActiveTyping = false, forceSuggestions = true)
@@ -823,6 +836,10 @@ class VeloraImeService : InputMethodService() {
             hasActiveTyping = hasActiveTyping,
             forceSuggestions = hasActiveTyping
         )
+    
+        } catch (error: Exception) {
+            ErrorDiagnosticLogger.logCandidate("TopBar suggestion update failed", error)
+        }
     }
 
     private fun commitCandidateWord(word: String) {
