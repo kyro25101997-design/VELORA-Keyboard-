@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Shader
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.Handler
@@ -307,32 +308,69 @@ class IosKeyboardView @JvmOverloads constructor(
         }
     }
 
-    private fun prepareKeycapLabel(label: String): String {
-        // Use an invisible spacing base for standalone Myanmar signs so the
-        // font does not synthesize a dotted-circle fallback on keycaps.
-        val startsWithMark = label.firstOrNull()?.let { ch ->
-            ch in '\u102B'..'\u103E'
-        } ?: false
-        val isStandaloneKinzi = label == "\u1004\u103A\u1039"
-        return if (startsWithMark || isStandaloneKinzi) "\u00A0$label" else label
+    private val inkBounds = Rect()
+
+    /**
+     * မြန်မာ သရ၊ ဗျည်းတွဲ၊ အသတ် နှင့် ကင်းစီး (င်္) ဟုတ်/မဟုတ် စစ်ဆေးခြင်း
+     */
+    private fun isMyanmarStandaloneMark(text: String): Boolean {
+        if (text.isEmpty()) return false
+        if (text == "\u1004\u103A\u1039" || text.endsWith("\u1039")) return true
+        val first = text[0].code
+        return (first in 0x102B..0x103E) ||
+            (first in 0x1056..0x1060) ||
+            (first in 0x1071..0x1074) ||
+            (first in 0x1082..0x108D) ||
+            first == 0x109D
     }
 
-    private fun drawCenteredKeycapText(
-        canvas: Canvas,
-        label: String,
-        rect: RectF,
-        baseline: Float
-    ) {
-        val prepared = prepareKeycapLabel(label)
-        val prefixWidth = if (prepared.startsWith("\u00A0")) {
-            textPaint.measureText("\u00A0")
-        } else 0f
+    /**
+     * Dotted circle (◌) မပေါ်စေရန် Non-Breaking Space (\u00A0) ခံပေးခြင်း (Display Only)
+     */
+    private fun formatMyanmarDisplayText(rawText: String): String {
+        if (!isMyanmarStandaloneMark(rawText)) return rawText
+        return when {
+            rawText.endsWith("\u1039") -> "${rawText}\u00A0"
+            else -> "\u00A0${rawText}"
+        }
+    }
 
-        // Paint.Align.CENTER centers the full string. Offset the anchor by
-        // half the invisible prefix width so the visible Myanmar glyph itself
-        // (not the NBSP + glyph combination) is centered in the keycap.
-        val x = rect.centerX() - (prefixWidth / 2f)
-        canvas.drawText(prepared, x, baseline, textPaint)
+    /**
+     * Keycap၊ Floating Preview Bubble နှင့် Long-Press Popup အတွက်
+     * ဗဟိုတည့်တည့် စာသားဆွဲပေးမည့် Unified Function
+     */
+    private fun drawCenteredMyanmarText(
+        canvas: Canvas,
+        rawText: String,
+        targetRect: RectF,
+        paint: Paint
+    ) {
+        if (rawText.isEmpty()) return
+
+        val isMark = isMyanmarStandaloneMark(rawText)
+        val displayText = formatMyanmarDisplayText(rawText)
+        val prevAlign = paint.textAlign
+        paint.textAlign = Paint.Align.LEFT
+
+        try {
+            if (isMark) {
+                paint.getTextBounds(displayText, 0, displayText.length, inkBounds)
+                if (!inkBounds.isEmpty) {
+                    val drawX = targetRect.centerX() - inkBounds.exactCenterX()
+                    val drawY = targetRect.centerY() - inkBounds.exactCenterY()
+                    canvas.drawText(displayText, drawX, drawY, paint)
+                    return
+                }
+            }
+
+            val textWidth = paint.measureText(displayText)
+            val fm = paint.fontMetrics
+            val drawX = targetRect.centerX() - (textWidth / 2f)
+            val drawY = targetRect.centerY() - ((fm.ascent + fm.descent) / 2f)
+            canvas.drawText(displayText, drawX, drawY, paint)
+        } finally {
+            paint.textAlign = prevAlign
+        }
     }
 
     private fun drawKeyLabel(canvas: Canvas, label: String, rect: RectF, color: Int, textSizePx: Float) {
@@ -341,11 +379,7 @@ class IosKeyboardView @JvmOverloads constructor(
         textPaint.textSize = textSizePx
         textPaint.textAlign = Paint.Align.CENTER
 
-        val fm = textPaint.fontMetrics
-        val textCenterY = rect.centerY() - (fm.ascent + fm.descent) / 2f
-        // Render standalone Myanmar combining signs over an invisible space.
-        // This prevents fonts from synthesizing a dotted-circle base on keycaps.
-        drawCenteredKeycapText(canvas, label, rect, textCenterY)
+        drawCenteredMyanmarText(canvas, label, rect, textPaint)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -433,8 +467,9 @@ class IosKeyboardView @JvmOverloads constructor(
                     // Keep hints readable on dark Liquid Glass and light keycaps.
                     hintPaint.color = theme.textColor
                     hintPaint.alpha = 190
+                    val displayHint = formatMyanmarDisplayText(key.popup.first())
                     canvas.drawText(
-                        key.popup.first(),
+                        displayHint,
                         faceRect.right - (3f * density),
                         faceRect.top + (8.5f * density),
                         hintPaint
@@ -682,7 +717,10 @@ class IosKeyboardView @JvmOverloads constructor(
         drawPopupBubble(canvas, previewRect, 8f * density)
 
         val label = getDisplayLabel(key)
-        drawKeyLabel(canvas, label, previewRect, theme.textColor, 28f * density)
+        textPaint.typeface = keyTypeface
+        textPaint.color = theme.textColor
+        textPaint.textSize = 28f * density
+        drawCenteredMyanmarText(canvas, label, previewRect, textPaint)
     }
 
     private fun calculatePopupBounds(key: KeySpec) {
@@ -743,7 +781,9 @@ class IosKeyboardView @JvmOverloads constructor(
                 textPaint.color = theme.textColor
             }
 
-            drawKeyLabel(canvas, key.popup[i], itemRect, theme.textColor, 18f * density)
+            textPaint.typeface = keyTypeface
+            textPaint.textSize = 18f * density
+            drawCenteredMyanmarText(canvas, key.popup[i], itemRect, textPaint)
         }
     }
 
