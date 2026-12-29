@@ -1,6 +1,7 @@
 package com.velora.keyboard.composition
 
 import android.view.inputmethod.InputConnection
+import com.velora.keyboard.diagnostic.ErrorDiagnosticLogger
 
 object MyanmarComposer {
     private const val E_VOWEL = '\u1031'
@@ -22,6 +23,7 @@ object MyanmarComposer {
     }
 
     fun commitMyanmarText(ic: InputConnection?, input: String) {
+        try {
         if (ic == null || input.isEmpty()) return
         val ch = input[0]
 
@@ -73,6 +75,11 @@ object MyanmarComposer {
 
         pendingPreBaseChars.clear()
         ic.commitText(input, 1)
+    
+        } catch (error: Exception) {
+            ErrorDiagnosticLogger.logCandidate("MyanmarComposer reorder error", error)
+            pendingPreBaseChars.clear()
+        }
     }
 
     private fun canAttachToPreviousSyllable(ic: InputConnection): Boolean {
