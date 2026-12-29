@@ -105,7 +105,7 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
         })
         titleColumn.addView(TextView(this).apply {
-            text = AppStrings.appSubtitle(this)
+            text = AppStrings.appSubtitle(this@MainActivity)
             textSize = 12f
             setTextColor(Color.parseColor("#94A3B8"))
             setPadding(0, dp(2), 0, 0)
@@ -117,11 +117,11 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
             background = roundedBackground("#1E293B", 18)
             layoutParams = LinearLayout.LayoutParams(dp(48), dp(44)).apply { marginEnd = dp(8) }
-            contentDescription = AppStrings.text(this, "open_picker")
+            contentDescription = AppStrings.text(this@MainActivity, "open_picker")
             setOnClickListener { showInputPicker() }
         }
         val languageButton = TextView(this).apply {
-            text = if (AppStrings.isMyanmarUi(this)) "မြန်မာ" else "EN"
+            text = if (AppStrings.isMyanmarUi(this@MainActivity)) "မြန်မာ" else "EN"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
@@ -129,7 +129,7 @@ class MainActivity : Activity() {
             background = roundedBackground("#334155", 14)
             setPadding(dp(12), 0, dp(12), 0)
             layoutParams = LinearLayout.LayoutParams(-2, dp(40))
-            contentDescription = AppStrings.text(this, "switch_language")
+            contentDescription = AppStrings.text(this@MainActivity, "switch_language")
             setOnClickListener { toggleQuickLanguage() }
         }
         topBar.addView(titleColumn)
@@ -180,7 +180,7 @@ class MainActivity : Activity() {
         otpStatusShortcut = otpShortcut
 
         val section = TextView(this).apply {
-            text = AppStrings.text(this, "quick_control")
+            text = AppStrings.text(this@MainActivity, "quick_control")
             textSize = 11f
             letterSpacing = 1.4f
             typeface = Typeface.DEFAULT_BOLD
@@ -229,7 +229,7 @@ class MainActivity : Activity() {
         }
 
         val voiceHint = TextView(this).apply {
-            text = AppStrings.text(this, "voice_hint")
+            text = AppStrings.text(this@MainActivity, "voice_hint")
             textSize = 11f
             setTextColor(Color.parseColor("#94A3B8"))
             setPadding(dp(3), dp(1), 0, dp(8))
@@ -237,7 +237,7 @@ class MainActivity : Activity() {
         content.addView(voiceHint)
 
         val testTitle = TextView(this).apply {
-            text = AppStrings.text(this, "live_test")
+            text = AppStrings.text(this@MainActivity, "live_test")
             textSize = 11f
             letterSpacing = 1.3f
             typeface = Typeface.DEFAULT_BOLD
@@ -262,7 +262,7 @@ class MainActivity : Activity() {
         content.addView(testBox, LinearLayout.LayoutParams(-1, -2))
 
         val footer = TextView(this).apply {
-            text = AppStrings.text(this, "footer")
+            text = AppStrings.text(this@MainActivity, "footer")
             textSize = 10.5f
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#64748B"))
