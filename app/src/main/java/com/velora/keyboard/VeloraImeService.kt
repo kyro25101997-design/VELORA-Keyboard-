@@ -94,7 +94,7 @@ class VeloraImeService : InputMethodService() {
                 voiceDownloadDialog = null
                 prepareInstalledVoiceModel()
             } else if (done) {
-                voiceDownloadStatus?.text = "$status\nDownload မပြီးသေးပါ။ ထပ်စမ်းနိုင်ပါတယ်။"
+                voiceDownloadStatus?.text = "$status\n${com.velora.keyboard.i18n.AppStrings.text(this@VeloraImeService, "voice_download_incomplete")}"
             }
         }
     }
@@ -487,7 +487,7 @@ class VeloraImeService : InputMethodService() {
             } catch (error: Exception) {
                 ErrorDiagnosticLogger.logSilent("Voice panel failed to start AudioRecord", error)
                 isVoiceRecording = false
-                voicePanelView.setListeningState(false, error.message ?: "Microphone ဖွင့်မရပါ")
+                voicePanelView.setListeningState(false, com.velora.keyboard.i18n.AppStrings.text(this, "mic_start_error"))
             }
             return
         }
@@ -550,14 +550,17 @@ class VeloraImeService : InputMethodService() {
             setTextColor(Color.WHITE)
         }
         val description = TextView(this).apply {
-            text = if (showPrompt) "Nara SAR Offline Model လိုအပ်ပါတယ်။\nခန့်မှန်း ဒေါင်းလုဒ်ပမာဏ — 450 MB\nDownload ပြီးလျှင် ဖုန်းထဲမှာ သိမ်းထားပြီး နောက်တစ်ခါ ထပ်မဒေါင်းပါ။"
-                else "Nara SAR Model ဒေါင်းလုဒ်လုပ်နေသည်။ App ပိတ်ထားလည်း ဆက်လုပ်ပါမည်။"
+            text = if (showPrompt) listOf(
+                com.velora.keyboard.i18n.AppStrings.text(this, "voice_model_required"),
+                com.velora.keyboard.i18n.AppStrings.text(this, "voice_model_download_size"),
+                com.velora.keyboard.i18n.AppStrings.text(this, "voice_model_keep")
+            ).joinToString("\n") else com.velora.keyboard.i18n.AppStrings.text(this, "voice_model_downloading")
             textSize = 13f
             setTextColor(0xFFB8C2D1.toInt())
             setPadding(0, dp(10), 0, dp(16))
         }
         val status = TextView(this).apply {
-            text = if (showPrompt) "Download မစရသေးပါ" else VoiceDownloadService.latestStatus
+            text = if (showPrompt) com.velora.keyboard.i18n.AppStrings.text(this, "voice_download_not_started") else VoiceDownloadService.latestStatus
             textSize = 12f
             setTextColor(Color.WHITE)
         }
@@ -579,8 +582,8 @@ class VeloraImeService : InputMethodService() {
         panel.addView(progress)
         val dialog = AlertDialog.Builder(this)
             .setView(panel)
-            .setNegativeButton(if (showPrompt) "နောက်မှ" else "ပိတ်မယ်", null)
-            .setPositiveButton(if (showPrompt) "Download လုပ်မယ်" else "နောက်ခံမှာ ဆက်လုပ်မယ်", null)
+            .setNegativeButton(if (showPrompt) com.velora.keyboard.i18n.AppStrings.text(this, "voice_later") else com.velora.keyboard.i18n.AppStrings.text(this, "voice_dismiss"), null)
+            .setPositiveButton(if (showPrompt) com.velora.keyboard.i18n.AppStrings.text(this, "voice_download") else com.velora.keyboard.i18n.AppStrings.text(this, "voice_continue_background"), null)
             .create()
         dialog.setOnShowListener {
             dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
@@ -589,11 +592,11 @@ class VeloraImeService : InputMethodService() {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 if (showPrompt && !VoiceDownloadService.isDownloading) {
                     ContextCompat.startForegroundService(this, Intent(this, VoiceDownloadService::class.java))
-                    description.text = "Download ကို Background မှာ ဆက်လုပ်နိုင်ပါတယ်။ Notification Bar မှာ တကယ့် Progress ကို ကြည့်နိုင်ပါတယ်။"
-                    status.text = "Download စတင်နေသည်..."
+                    description.text = com.velora.keyboard.i18n.AppStrings.text(this, "voice_download_background")
+                    status.text = com.velora.keyboard.i18n.AppStrings.text(this, "voice_download_starting")
                     progress.visibility = View.VISIBLE
                     progress.isIndeterminate = true
-                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).text = "နောက်ခံမှာ ဆက်လုပ်မယ်"
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).text = com.velora.keyboard.i18n.AppStrings.text(this, "voice_continue_background")
                     dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { dialog.dismiss() }
                 } else dialog.dismiss()
             }
@@ -671,7 +674,7 @@ class VeloraImeService : InputMethodService() {
                     clipboardPanelView.setClips(clipboardManager.getItems())
                 }
                 ActivePanel.VOICE -> {
-                    voicePanelView.setListeningState(false, "စကားပြောရန် မိုက်ခလုတ်ကို နှိပ်ပါ")
+                    voicePanelView.setListeningState(false, com.velora.keyboard.i18n.AppStrings.text(this, "voice_idle_prompt"))
                     checkVoiceModelWhenPanelOpens()
                 }
             }
