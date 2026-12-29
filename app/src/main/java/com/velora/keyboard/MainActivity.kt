@@ -733,7 +733,7 @@ class MainActivity : Activity() {
             else -> {
                 setBadgeStyle(rowVoiceStatus, VoiceDownloadService.latestStatus, Color.LTGRAY)
                 btnVoiceSetup.text = if (AppStrings.isMyanmarUi(this)) "၃။ အော့ဖ်လိုင်းအသံမော်ဒယ် ဒေါင်းလုဒ်လုပ်ရန်" else "3. Setup Offline Voice (Download Model)"
-            if (::voiceCardStatus.isInitialized) voiceCardStatus.text = "≈366 MB"
+            if (::voiceCardStatus.isInitialized) voiceCardStatus.text = "≈450 MB"
             }
         }
     }
