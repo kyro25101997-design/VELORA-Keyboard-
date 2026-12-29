@@ -36,14 +36,10 @@ object KeyboardPrefs {
             .putString(KEY_THEME_MODE, mode.takeIf { it in valid } ?: MODE_AUTO).apply()
     }
 
-    fun resolveActiveTheme(context: Context): KeyboardTheme = when (getThemeMode(context)) {
-        MODE_IOS_LIGHT -> KeyboardTheme.IOS_LIGHT
-        MODE_IOS_DARK -> KeyboardTheme.IOS_DARK
-        MODE_LIQUID_GLASS -> KeyboardTheme.LIQUID_GLASS
-        else -> {
-            val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-            if (night == Configuration.UI_MODE_NIGHT_YES) KeyboardTheme.IOS_DARK else KeyboardTheme.IOS_LIGHT
-        }
+    fun resolveActiveTheme(context: Context): KeyboardTheme {
+        val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        val isSystemDark = night == Configuration.UI_MODE_NIGHT_YES
+        return KeyboardTheme.resolve(getThemeMode(context), isSystemDark)
     }
 
     fun cycleNextThemeMode(context: Context): Pair<String, KeyboardTheme> {
