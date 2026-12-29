@@ -107,16 +107,12 @@ class CandidateBarView @JvmOverloads constructor(
         alpha = 1f
         isEnabled = true
         backgroundPaint.color = theme.bgColor
-        dividerPaint.color = when (theme) {
-            KeyboardTheme.IOS_LIGHT -> Color.parseColor("#C5CBD6")
-            KeyboardTheme.IOS_DARK -> Color.parseColor("#384358")
-            KeyboardTheme.LIQUID_GLASS -> 0x59FFFFFF
-        }
+        dividerPaint.color = theme.dividerColor
         textPaint.color = theme.textColor
         textPaint.alpha = 255
         iconPaint.color = theme.textColor
         iconPaint.alpha = 255
-        buttonBorderPaint.color = theme.keyBorderColor
+        buttonBorderPaint.color = theme.keyBorderColor ?: Color.TRANSPARENT
         buttonBorderPaint.alpha = 255
         requestLayout()
         invalidate()
@@ -130,7 +126,7 @@ class CandidateBarView @JvmOverloads constructor(
         textPaint.alpha = 255
         iconPaint.color = currentTheme.textColor
         iconPaint.alpha = 255
-        buttonBorderPaint.color = currentTheme.keyBorderColor
+        buttonBorderPaint.color = currentTheme.keyBorderColor ?: Color.TRANSPARENT
         buttonBorderPaint.alpha = 255
         canvas.drawColor(currentTheme.bgColor)
         if (width <= 0 || height <= 0) {
@@ -271,7 +267,7 @@ class CandidateBarView @JvmOverloads constructor(
         canvas.drawRoundRect(backButtonBounds, radius, radius, buttonPaint)
         buttonPaint.shader = null
         buttonBorderPaint.color = currentTheme.keyBorderColor
-        if (currentTheme.isGlass || currentTheme.keyBorderColor != Color.TRANSPARENT) {
+        if (currentTheme.keyBorderColor != null) {
             canvas.drawRoundRect(backButtonBounds, radius, radius, buttonBorderPaint)
         }
         KeyIconRenderer.drawKeyIcon(
