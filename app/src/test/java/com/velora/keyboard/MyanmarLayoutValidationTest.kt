@@ -38,9 +38,14 @@ class MyanmarLayoutValidationTest {
         val duplicates = committed.groupingBy { it }.eachCount().filterValues { it > 1 }
         assertTrue("Duplicate Myanmar consonants: ${duplicates.keys}", duplicates.isEmpty())
 
-        val available = (committed + keys.mapNotNull { key ->
-            key.optString("shift").takeIf { it in consonants }
-        }).toSet()
+        val available = (committed +
+            keys.mapNotNull { key -> key.optString("shift").takeIf { it in consonants } } +
+            keys.flatMap { key ->
+                val popup = key.optJSONArray("popup") ?: return@flatMap emptyList()
+                (0 until popup.length()).mapNotNull { index ->
+                    popup.optString(index).takeIf { it in consonants }
+                }
+            }).toSet()
         val missing = consonants - available
         assertTrue("Missing Myanmar consonants: $missing", missing.isEmpty())
     }
