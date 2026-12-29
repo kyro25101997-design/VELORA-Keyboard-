@@ -263,10 +263,12 @@ class IosVoicePanelView @JvmOverloads constructor(
             val committed = result.trim()
             mainHandler.post {
                 if (committed.isNotEmpty()) {
-                    transcriptText.text = committed
-                    transcriptText.visibility = View.VISIBLE
+                    // Commit the final Nara SAR result to the editor without leaving
+                    // a duplicate raw-transcript preview in the voice panel.
                     onFinalText(committed + " ")
                 }
+                transcriptText.text = ""
+                transcriptText.visibility = View.GONE
                 setStatusMessage(
                     if (listening) AppStrings.voiceListening(context)
                     else "စကားပြောရန် မိုက်ခလုတ်ကို နှိပ်ပါ"
