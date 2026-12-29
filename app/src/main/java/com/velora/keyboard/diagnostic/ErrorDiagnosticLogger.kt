@@ -17,24 +17,12 @@ object ErrorDiagnosticLogger {
     private const val MAX_ENTRIES = 25
 
     @Volatile private var appContext: Context? = null
-    @Volatile private var handlerInstalled = false
     
     @Synchronized
     fun init(context: Context) {
+        // VeloraApplication owns the single process-wide crash handler.
+        // This logger only captures categorized non-fatal diagnostics.
         appContext = context.applicationContext
-        if (handlerInstalled) return
-
-        val previous = Thread.getDefaultUncaughtExceptionHandler()
-        val diagnosticHandler = Thread.UncaughtExceptionHandler { thread, throwable ->
-            try {
-                logCrash(thread, throwable)
-            } catch (_: Throwable) {
-                // Diagnostics must never prevent Android's original crash handler from running.
-            }
-            previous?.uncaughtException(thread, throwable)
-        }
-        Thread.setDefaultUncaughtExceptionHandler(diagnosticHandler)
-        handlerInstalled = true
     }
 
     fun logCrash(thread: Thread, error: Throwable) =
