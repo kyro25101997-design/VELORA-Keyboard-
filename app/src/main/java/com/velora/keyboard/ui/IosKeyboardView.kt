@@ -135,6 +135,7 @@ class IosKeyboardView @JvmOverloads constructor(
     private val backspaceRepeatRunnable: Runnable = object : Runnable {
         override fun run() {
             if (pressedKey?.code == -5) {
+                didBackspaceRepeat = true
                 onBackspaceRepeat?.invoke()
                 longPressHandler.postDelayed(this, 55L)
             }
@@ -148,6 +149,7 @@ class IosKeyboardView @JvmOverloads constructor(
         }
     }
     private var pressedKey: KeySpec? = null
+    private var didBackspaceRepeat = false
     private var activePopupKey: KeySpec? = null
     private var previewKey: KeySpec? = null
     private val hidePreviewRunnable = Runnable {
@@ -721,8 +723,8 @@ class IosKeyboardView @JvmOverloads constructor(
                 longPressHandler.removeCallbacks(spaceLongPressRunnable)
                 longPressHandler.removeCallbacks(backspaceRepeatRunnable)
                 if (hit?.code == 32) longPressHandler.postDelayed(spaceLongPressRunnable, 280L)
+                didBackspaceRepeat = false
                 if (hit?.code == -5) {
-                    onBackspaceRepeat?.invoke()
                     longPressHandler.postDelayed(backspaceRepeatRunnable, 400L)
                 }
                 if (hit != null) {
@@ -798,7 +800,7 @@ class IosKeyboardView @JvmOverloads constructor(
                                 theme = resolvedTheme
                             }
                             -1 -> isShifted = !isShifted
-                            -5 -> Unit
+                            -5 -> if (!didBackspaceRepeat) onKeyTriggered?.invoke(key, isShifted)
                             else -> {
                                 onKeyTriggered?.invoke(key, isShifted)
                                 if (isShifted && !key.isSpecial) {
@@ -809,6 +811,7 @@ class IosKeyboardView @JvmOverloads constructor(
                     }
                 }
                 pressedKey = null
+                didBackspaceRepeat = false
                 longPressHandler.removeCallbacks(hidePreviewRunnable)
                 longPressHandler.postDelayed(hidePreviewRunnable, 90L)
                 activePopupKey = null
@@ -821,6 +824,7 @@ class IosKeyboardView @JvmOverloads constructor(
                 longPressHandler.removeCallbacks(backspaceRepeatRunnable)
                 isTrackpadMode = false
                 pressedKey = null
+                didBackspaceRepeat = false
                 longPressHandler.removeCallbacks(hidePreviewRunnable)
                 longPressHandler.postDelayed(hidePreviewRunnable, 90L)
                 activePopupKey = null
