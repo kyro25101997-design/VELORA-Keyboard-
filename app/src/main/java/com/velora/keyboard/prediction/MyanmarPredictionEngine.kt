@@ -155,7 +155,7 @@ object MyanmarPredictionEngine {
         if (ic == null) return
         val before = ic.getTextBeforeCursor(48, 0)?.toString()?.trim().orEmpty()
         val lastWord = before.split(Regex("\\s+")).lastOrNull().orEmpty()
-        if (isMyanmar && lastWord.length >= 2 && lastWord.any { it in '\\u1000'..'\\u1021' }) {
+        if (isMyanmar && lastWord.length >= 2 && lastWord.any { it in '\u1000'..'\u1021' }) {
             learnWord(context, lastWord, true)
         } else if (!isMyanmar && lastWord.length >= 2 && lastWord.all { it.isLetter() || it == '\'' }) {
             learnWord(context, lastWord, false)
