@@ -33,9 +33,14 @@ class IosKeyboardView @JvmOverloads constructor(
     var theme: KeyboardTheme = KeyboardTheme.IOS_LIGHT
         set(value) {
             field = value
+            cachedGlassShader = if (height > 0 && value.bgColor != value.bgGradientEndColor) {
+                LinearGradient(0f, 0f, 0f, height.toFloat(), value.bgColor, value.bgGradientEndColor, Shader.TileMode.CLAMP)
+            } else null
             onThemeChanged?.invoke(value)
             invalidate()
         }
+
+    fun applyTheme(value: KeyboardTheme) { theme = value }
 
     var heightScale: Float = 1.1f
         set(value) {
@@ -100,6 +105,7 @@ class IosKeyboardView @JvmOverloads constructor(
     private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = null; alpha = 255 }
     private val glassSheenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x18FFFFFF }
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1f * density }
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1f * density
@@ -188,7 +194,7 @@ class IosKeyboardView @JvmOverloads constructor(
         cachedGlassShader = if (h > 0) {
             LinearGradient(
                 0f, 0f, 0f, h.toFloat(),
-                intArrayOf(0xFF1A253C.toInt(), 0xFF0E1422.toInt()),
+                intArrayOf(theme.bgColor, theme.bgGradientEndColor),
                 null,
                 Shader.TileMode.CLAMP
             )
@@ -261,8 +267,7 @@ class IosKeyboardView @JvmOverloads constructor(
         super.onDraw(canvas)
         // Always paint an opaque base first so translucent glass keycaps never reveal
         // the host app/window underneath during a pressed-state redraw.
-        canvas.drawColor(theme.bgColor)
-        if (theme.isGlass && cachedGlassShader != null) {
+        if (cachedGlassShader != null) {
             backgroundPaint.shader = cachedGlassShader
             backgroundPaint.alpha = 255
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), backgroundPaint)
@@ -276,7 +281,7 @@ class IosKeyboardView @JvmOverloads constructor(
         textPaint.color = theme.textColor
         hintPaint.color = theme.textColor
         hintPaint.alpha = 130
-        borderPaint.color = theme.keyBorderColor
+        borderPaint.color = theme.keyBorderColor ?: Color.TRANSPARENT
 
         for (row in rows) {
             for (key in row) {
@@ -288,7 +293,7 @@ class IosKeyboardView @JvmOverloads constructor(
                 keyPaint.color = when {
                     isPressed && key.isSpecial -> theme.keySpecialPressedColor
                     isPressed -> theme.keyPressedColor
-                    isActiveShift -> theme.keySpecialPressedColor
+                    isActiveShift -> theme.shiftActiveBgColor
                     key.isSpecial -> theme.keySpecialColor
                     else -> theme.keyNormalColor
                 }
@@ -318,8 +323,16 @@ class IosKeyboardView @JvmOverloads constructor(
                     )
                 }
 
-                if (theme.isGlass) {
+                theme.keyBorderColor?.let { border ->
+                    borderPaint.color = border
+                    borderPaint.strokeWidth = 0.75f * density
                     canvas.drawRoundRect(faceRect, cornerRadius, cornerRadius, borderPaint)
+                }
+                if (theme.isGlass) {
+                    theme.keyTopHighlightColor?.let { highlight ->
+                        rimPaint.color = highlight
+                        canvas.drawLine(faceRect.left + cornerRadius, faceRect.top + 0.5f * density, faceRect.right - cornerRadius, faceRect.top + 0.5f * density, rimPaint)
+                    }
                 }
 
                 when (key.code) {
@@ -337,9 +350,9 @@ class IosKeyboardView @JvmOverloads constructor(
                     10 -> {
                         val actionLabel = getReturnKeyLabel()
                         if (isActionReturnBlue() && actionLabel.isNotEmpty()) {
-                            keyPaint.color = Color.parseColor("#007AFF")
+                            keyPaint.color = theme.actionReturnBgColor
                             canvas.drawRoundRect(faceRect, cornerRadius, cornerRadius, keyPaint)
-                            textPaint.color = Color.WHITE
+                            textPaint.color = theme.actionReturnTextColor
                             textPaint.textSize = 14f * density
                             val textY = faceRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
                             canvas.drawText(actionLabel, faceRect.centerX(), textY, textPaint)
@@ -414,11 +427,9 @@ class IosKeyboardView @JvmOverloads constructor(
         val viewW = width.toFloat()
         if (viewW <= 0f || barH <= 0f) return
 
-        dividerPaint.color = when (theme) {
-            KeyboardTheme.IOS_LIGHT -> Color.parseColor("#B5BAC4")
-            KeyboardTheme.IOS_DARK -> Color.parseColor("#3A3A3C")
-            KeyboardTheme.LIQUID_GLASS -> Color.parseColor("#40FFFFFF")
-        }
+        dividerPaint.color = theme.dividerColor
+        backgroundPaint.color = theme.topBarBgColor
+        canvas.drawRect(0f, 0f, viewW, barH, backgroundPaint)
 
         if (isToolbarVisible) {
             val horizontalPadding = 8f * density
@@ -538,9 +549,9 @@ class IosKeyboardView @JvmOverloads constructor(
         shadowPaint.color = 0x55000000
         canvas.drawRoundRect(shadowShift, 8f * density, 8f * density, shadowPaint)
 
-        keyPaint.color = if (theme.isGlass) 0xF01E293B.toInt() else theme.keyNormalColor
+        keyPaint.color = theme.popupBgColor
         canvas.drawRoundRect(previewRect, 8f * density, 8f * density, keyPaint)
-        canvas.drawRoundRect(previewRect, 8f * density, 8f * density, borderPaint)
+        theme.popupBorderColor.let { color -> borderPaint.color = color; canvas.drawRoundRect(previewRect, 8f * density, 8f * density, borderPaint) }
 
         val label = getDisplayLabel(key)
         textPaint.color = theme.textColor
@@ -582,8 +593,9 @@ class IosKeyboardView @JvmOverloads constructor(
         shadowPaint.color = 0x66000000
         canvas.drawRoundRect(shadowShift, 8f * density, 8f * density, shadowPaint)
 
-        keyPaint.color = if (theme.isGlass) 0xEE1E293B.toInt() else theme.keyNormalColor
+        keyPaint.color = theme.popupBgColor
         canvas.drawRoundRect(popupRect, 8f * density, 8f * density, keyPaint)
+        borderPaint.color = theme.popupBorderColor
         canvas.drawRoundRect(popupRect, 8f * density, 8f * density, borderPaint)
 
         for (i in key.popup.indices) {
@@ -591,7 +603,7 @@ class IosKeyboardView @JvmOverloads constructor(
             val isSelected = i == selectedPopupIndex
 
             if (isSelected) {
-                keyPaint.color = 0xFF007AFF.toInt()
+                keyPaint.color = theme.actionReturnBgColor
                 canvas.drawRoundRect(itemRect, 6f * density, 6f * density, keyPaint)
                 textPaint.color = 0xFFFFFFFF.toInt()
             } else {
