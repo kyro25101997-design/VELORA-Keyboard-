@@ -294,7 +294,6 @@ class VeloraImeService : InputMethodService() {
                         ic.finishComposingText()
                     }
                 }
-                isVoiceRecording = false
                 updateSuggestions()
             },
             onKeyAction = { code -> handleKeyAction(code, null) }
