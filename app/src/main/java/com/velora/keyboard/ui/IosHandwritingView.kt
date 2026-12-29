@@ -292,7 +292,11 @@ class IosHandwritingView @JvmOverloads constructor(
                     modelGateMessage,
                     0,
                     modelGateMessage.length,
-                    TextPaint(textPaint),
+                    TextPaint(textPaint).apply {
+                        // StaticLayout positions text itself; inherit LEFT alignment,
+                        // not the parent canvas paint's CENTER alignment.
+                        textAlign = Paint.Align.LEFT
+                    },
                     messageWidth.toInt().coerceAtLeast(1)
                 )
                 .setAlignment(Layout.Alignment.ALIGN_CENTER)
@@ -302,6 +306,8 @@ class IosHandwritingView @JvmOverloads constructor(
                 .build()
             val messageTop = card.top + 105f * density
             canvas.save()
+            // Keep both the checking status and model-required message inside the card.
+            canvas.clipRect(card.left + 12f * density, messageTop, card.right - 12f * density, card.bottom - 48f * density)
             canvas.translate(card.centerX() - messageWidth / 2f, messageTop)
             messageLayout.draw(canvas)
             canvas.restore()
