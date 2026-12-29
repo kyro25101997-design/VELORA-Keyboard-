@@ -100,6 +100,24 @@ class NaraSarEngine(private val context: Context) {
             File(sharedModelDir, "LICENSE").exists() && File(sharedModelDir, "NOTICE").exists()
     }
 
+    /** Checks the model files and the initialized ONNX session before voice capture starts. */
+    fun isModelReady(context: Context): Boolean {
+        return context.applicationContext.packageName == this.context.applicationContext.packageName &&
+            isModelCachedOnDevice() && ortSession != null && ortEnv != null && inputName != null
+    }
+
+    /** Converts the in-memory 16 kHz PCM16 samples directly into Nara SAR inference input. */
+    @Synchronized
+    fun transcribePcm(context: Context, pcm16k: ShortArray): String {
+        require(context.applicationContext.packageName == this.context.applicationContext.packageName) {
+            "Nara SAR context mismatch"
+        }
+        if (pcm16k.isEmpty()) return ""
+        check(ortSession != null) { "Nara SAR Model မဖွင့်ရသေးပါ" }
+        val floatSamples = FloatArray(pcm16k.size) { index -> pcm16k[index] / 32768.0f }
+        return runInference(floatSamples)
+    }
+
     @Synchronized
     fun ensureModelReady(
         onProgress: (String) -> Unit,
