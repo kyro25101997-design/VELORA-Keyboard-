@@ -307,6 +307,18 @@ class IosKeyboardView @JvmOverloads constructor(
         }
     }
 
+    private fun prepareKeycapLabel(label: String): String {
+        return if (
+            label.length == 1 &&
+            label[0] in '\u102D'..'\u103E' &&
+            label[0] != '\u1031'
+        ) {
+            "\u00A0$label"
+        } else {
+            label
+        }
+    }
+
     private fun drawKeyLabel(canvas: Canvas, label: String, rect: RectF, color: Int, textSizePx: Float) {
         textPaint.typeface = keyTypeface
         textPaint.color = color
@@ -315,15 +327,9 @@ class IosKeyboardView @JvmOverloads constructor(
 
         val fm = textPaint.fontMetrics
         val textCenterY = rect.centerY() - (fm.ascent + fm.descent) / 2f
-        val displayLabel = if (
-            label.length == 1 &&
-            label[0] in '\u102D'..'\u103E' &&
-            label[0] != '\u1031'
-        ) {
-            "\u200B$label"
-        } else {
-            label
-        }
+        // Render standalone Myanmar combining signs over an invisible space.
+        // This prevents fonts from synthesizing a dotted-circle base on keycaps.
+        val displayLabel = prepareKeycapLabel(label)
         canvas.drawText(displayLabel, rect.centerX(), textCenterY, textPaint)
     }
 
@@ -396,11 +402,7 @@ class IosKeyboardView @JvmOverloads constructor(
                             textPaint.textSize = targetTextSize
 
                             val maxTextWidth = faceRect.width() - (6f * density)
-                            val measuredLabel = if (
-                                displayLabel.length == 1 &&
-                                displayLabel[0] in '\u102D'..'\u103E' &&
-                                displayLabel[0] != '\u1031'
-                            ) "\u200B$displayLabel" else displayLabel
+                            val measuredLabel = prepareKeycapLabel(displayLabel)
                             val measuredWidth = textPaint.measureText(measuredLabel)
                             if (measuredWidth > maxTextWidth && maxTextWidth > 0f) {
                                 targetTextSize *= (maxTextWidth / measuredWidth)
