@@ -29,7 +29,9 @@ jobs:
           gradle-version: '8.7'
 
       - name: Run Unit Tests
-        run: gradle testDebugUnitTest
+        env:
+          ROBOLECTRIC_DEPENDENCY_REPO_URL: https://repo.maven.apache.org/maven2
+        run: gradle testDebugUnitTest -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2
 
       - name: Run Android Lint
         run: gradle lintDebug
