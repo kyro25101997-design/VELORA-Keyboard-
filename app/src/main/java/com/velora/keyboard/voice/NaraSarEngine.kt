@@ -16,6 +16,8 @@ import android.util.Log
 import com.velora.keyboard.diagnostic.ErrorDiagnosticLogger
 import org.json.JSONObject
 import java.io.File
+import java.io.FileInputStream
+import java.security.MessageDigest
 import java.nio.FloatBuffer
 import kotlin.concurrent.thread
 import kotlin.math.sqrt
@@ -34,6 +36,11 @@ class NaraSarEngine(private val context: Context) {
         private const val SAMPLE_RATE = 16_000
         private const val MAX_RECORDING_SECONDS = 30
         private const val MIN_MODEL_BYTES = 300_000_000L
+        private const val MODEL_SHA = "f16c6e4bc3274699004bef99af18bb4be08add6ec7d8b0a036fa48210cdab058"
+        private const val LM_SHA = "a3d35159009285b32973acbfea40ebc1dd03df71032b83119217f255d4ce3558"
+        private const val CONFIG_SHA = "2ccd3f72f3db378ec2a2749d99ed8e28e532a356d8ed0ab634c2962f75852571"
+        private const val LICENSE_SHA = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        private const val NOTICE_SHA = "5608e30fea7207e29fdf6f5b8c9d071f74593fe8410af85df19af67597a12fb6"
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -86,6 +93,30 @@ class NaraSarEngine(private val context: Context) {
             File(sharedModelDir, "LICENSE").exists() && File(sharedModelDir, "NOTICE").exists()
     }
 
+    private fun hasValidModelChecksums(): Boolean {
+        val expected = listOf(
+            "acoustic.onnx" to MODEL_SHA,
+            "language.lm" to LM_SHA,
+            "sar.json" to CONFIG_SHA,
+            "LICENSE" to LICENSE_SHA,
+            "NOTICE" to NOTICE_SHA
+        )
+        val buffer = ByteArray(1024 * 1024)
+        return expected.all { (name, checksum) ->
+            val file = File(sharedModelDir, name)
+            if (!file.isFile) return@all false
+            val digest = MessageDigest.getInstance("SHA-256")
+            FileInputStream(file).use { input ->
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                }
+            }
+            digest.digest().joinToString("") { "%02x".format(it) }.equals(checksum, ignoreCase = true)
+        }
+    }
+
     /** Checks the model files and the initialized ONNX session before voice capture starts. */
     fun isModelReady(context: Context): Boolean {
         return context.applicationContext.packageName == this.context.applicationContext.packageName &&
@@ -126,13 +157,16 @@ class NaraSarEngine(private val context: Context) {
         thread(name = "NaraSar-ModelLoad") {
             try {
                 postMain { onProgress("VOICE_MODEL_OPENING") }
+                if (!hasValidModelChecksums()) error("VOICE_MODEL_INTEGRITY_FAILED")
                 loadOnnxSession()
                 NaraSarFinalDecoder(sharedModelDir).close()
                 postMain { onReady() }
             } catch (error: Exception) {
                 ErrorDiagnosticLogger.logSilent("Nara SAR model/ONNX preparation error", error)
                 Log.e(TAG, "Unable to prepare Nara SAR", error)
-                postMain { onError("VOICE_MODEL_OPEN_FAILED") }
+                postMain {
+                    onError(if (error.message == "VOICE_MODEL_INTEGRITY_FAILED") "VOICE_MODEL_INTEGRITY_FAILED" else "VOICE_MODEL_OPEN_FAILED")
+                }
             } finally {
                 isPreparing = false
             }

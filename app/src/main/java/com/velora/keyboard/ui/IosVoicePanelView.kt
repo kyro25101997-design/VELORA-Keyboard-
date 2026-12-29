@@ -87,7 +87,6 @@ class IosVoicePanelView @JvmOverloads constructor(
     private val transcriptText: TextView
     private val controlsRow: LinearLayout
     private val pauseButton: TextView
-    private val creditText: TextView
     private val micContainer: FrameLayout
     private val orbView: GlassOrbView
     private val micButton: ImageView
@@ -147,12 +146,6 @@ class IosVoicePanelView @JvmOverloads constructor(
             }
         }
         micContainer.addView(micButton)
-        creditText = TextView(context).apply {
-            text = AppStrings.text(context, "powered_nara")
-            textSize = 11f
-            gravity = Gravity.CENTER
-            setPadding(0, (6f * density).toInt(), 0, (6f * density).toInt())
-        }
         val bottomRow = LinearLayout(context).apply {
             orientation = HORIZONTAL
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (42f * density).toInt())
@@ -223,7 +216,6 @@ class IosVoicePanelView @JvmOverloads constructor(
         addView(transcriptText)
         addView(waveView)
         addView(micContainer)
-        addView(creditText)
         addView(controlsRow)
         addView(bottomRow)
     }
@@ -487,7 +479,6 @@ class IosVoicePanelView @JvmOverloads constructor(
     }
 
     fun refreshUiLanguage() {
-        creditText.text = AppStrings.text(context, "powered_nara")
         if (!listening && !finalizing) statusText.text = AppStrings.voiceIdle(context)
         updateMicVisualState()
     }
@@ -526,8 +517,15 @@ class IosVoicePanelView @JvmOverloads constructor(
         PanelThemeHelper.applyPanelBackground(this, theme)
         statusText.setTextColor(theme.textColor)
         timerText.setTextColor(theme.hintTextColor)
-        creditText.setTextColor(theme.hintTextColor)
-        creditText.alpha = 0.8f
+        for (index in 0 until controlsRow.childCount) {
+            (controlsRow.getChildAt(index) as? TextView)?.apply {
+                setTextColor(theme.textColor)
+                background = PanelThemeHelper.createCardDrawable(
+                    theme, 18f * density, isSpecial = true, density = density
+                )
+                alpha = if (isEnabled) 1f else 0.72f
+            }
+        }
         micButton.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -105, theme.actionReturnTextColor, 28f))
         waveView.setBarColor(theme.actionReturnBgColor, theme.dividerColor)
         orbView.setThemeColors(theme.actionReturnBgColor, theme.dividerColor)

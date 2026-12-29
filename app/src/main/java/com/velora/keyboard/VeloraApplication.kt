@@ -8,7 +8,9 @@ class VeloraApplication : Application() {
         super.onCreate()
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            ErrorDiagnostic.record(this, "Uncaught exception on thread: ${thread.name}", error)
+            runCatching {
+                ErrorDiagnostic.record(this, "Uncaught exception on thread: ${thread.name}", error)
+            }
             previousHandler?.uncaughtException(thread, error)
         }
     }

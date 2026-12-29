@@ -156,6 +156,11 @@ object AppStrings {
             "voice_continue_background" -> if (my) "နောက်ခံတွင် ဆက်လုပ်ရန်" else "Continue in background"
             "voice_download_incomplete" -> if (my) "ဒေါင်းလုဒ် မပြီးသေးပါ။ ထပ်ကြိုးစားနိုင်ပါသည်။" else "Download is not complete. You can try again."
             "handwriting_draw_hint" -> if (my) "လက်ချောင်းဖြင့် စာရေးဆွဲပါ" else "Write with your finger"
+            "handwriting_need_short_my" -> "လက်ရေးမော်ဒယ် မရှိသေးပါ"
+            "handwriting_need_short_en" -> "Handwriting model is not installed"
+            "handwriting_downloading_short" -> if (my) "မော်ဒယ် ဒေါင်းလုဒ်လုပ်နေသည်…" else "Downloading handwriting model…"
+            "handwriting_checking_short" -> if (my) "မော်ဒယ် စစ်ဆေးနေသည်…" else "Checking handwriting model…"
+            "handwriting_error_short" -> if (my) "မော်ဒယ် စစ်ဆေးမှု မအောင်မြင်ပါ" else "Handwriting model check failed"
             "handwriting_need_model_my" -> if (my) "မြန်မာ လက်ရေးမော်ဒယ် မရှိသေးပါ။ တစ်ကြိမ် ဒေါင်းလုဒ်လုပ်ပါ။\nအင်တာနက်ကို မော်ဒယ်ဒေါင်းလုဒ်အတွက်သာ သုံးပါသည်။\nလက်ရေးဖတ်ခြင်းကို ဖုန်းထဲတွင်သာ လုပ်ဆောင်ပါသည်။" else "Myanmar handwriting model is not installed. Download it once.\nInternet is only used to download the model.\nHandwriting recognition runs on your device."
             "handwriting_need_model_en" -> if (my) "အင်္ဂလိပ် လက်ရေးမော်ဒယ် မရှိသေးပါ။ တစ်ကြိမ် ဒေါင်းလုဒ်လုပ်ပါ။\nအင်တာနက်ကို မော်ဒယ်ဒေါင်းလုဒ်အတွက်သာ သုံးပါသည်။\nလက်ရေးဖတ်ခြင်းကို ဖုန်းထဲတွင်သာ လုပ်ဆောင်ပါသည်။" else "English handwriting model is not installed. Download it once.\nInternet is only used to download the model.\nHandwriting recognition runs on your device."
             "handwriting_downloading_status" -> if (my) "လက်ရေးမော်ဒယ် ဒေါင်းလုဒ်လုပ်နေသည်...\nပြီးဆုံးသည်အထိ ခဏစောင့်ပါ။" else "Downloading handwriting model...\nPlease wait until it completes."
@@ -187,7 +192,14 @@ object AppStrings {
             "voice_model_missing_download" -> if (my) "Nara SAR မော်ဒယ် မရှိသေးပါ။ ဒေါင်းလုဒ်လုပ်ပါ။" else "Nara SAR model is not installed. Please download it."
             "voice_model_opening" -> if (my) "Nara SAR မော်ဒယ်ကို ဖွင့်နေသည်..." else "Loading Nara SAR model..."
             "voice_model_open_failed" -> if (my) "Nara SAR မော်ဒယ် ဖွင့်မရပါ။" else "Could not load the Nara SAR model."
+            "voice_model_integrity_failed" -> if (my) "အသံမော်ဒယ်ဖိုင် မမှန်ကန်ပါ။ ပြန်ဒေါင်းလုဒ်လုပ်ပါ။" else "Voice model files failed integrity checks. Download them again."
+            "voice_storage_title" -> if (my) "ဖိုင်သိုလှောင်ခွင့် လိုအပ်သည်" else "Storage access required"
+            "voice_storage_permission_action" -> if (my) "ခွင့်ပြုရန်" else "Grant access"
             "voice_audio_too_short" -> if (my) "အသံတိုလွန်းနေပါသည်။ ထပ်ပြောကြည့်ပါ။" else "The recording is too short. Please try speaking again."
+            "voice_notification_channel" -> if (my) "VELORA အသံမော်ဒယ် ဒေါင်းလုဒ်" else "VELORA Voice Model Download"
+            "voice_notification_channel_description" -> if (my) "Nara SAR အော့ဖ်လိုင်းအသံမော်ဒယ် ဒေါင်းလုဒ်အခြေအနေ" else "Nara SAR offline voice model download progress"
+            "voice_notification_title" -> if (my) "VELORA အော့ဖ်လိုင်းအသံ" else "VELORA Offline Voice"
+            "diagnostics_title" -> if (my) "VELORA အမှားမှတ်တမ်း (%COUNT%/25)" else "VELORA Error History (%COUNT%/25)"
             else -> key
         }
     }

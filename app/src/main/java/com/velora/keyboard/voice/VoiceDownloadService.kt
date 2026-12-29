@@ -256,9 +256,14 @@ class VoiceDownloadService : Service() {
             notificationManager.createNotificationChannel(
                 NotificationChannel(
                     CHANNEL_ID,
-                    "VELORA Voice Model Download",
+                    com.velora.keyboard.i18n.AppStrings.text(this, "voice_notification_channel"),
                     NotificationManager.IMPORTANCE_LOW
-                ).apply { description = "Nara SAR offline voice model download progress" }
+                ).apply {
+                    description = com.velora.keyboard.i18n.AppStrings.text(
+                        this@VoiceDownloadService,
+                        "voice_notification_channel_description"
+                    )
+                }
             )
         }
     }
@@ -276,7 +281,7 @@ class VoiceDownloadService : Service() {
         }
         return builder
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("VELORA Offline Voice")
+            .setContentTitle(com.velora.keyboard.i18n.AppStrings.text(this, "voice_notification_title"))
             .setContentText(status)
             .setOnlyAlertOnce(true)
             .setOngoing(ongoing)

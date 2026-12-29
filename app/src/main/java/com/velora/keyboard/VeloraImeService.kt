@@ -477,7 +477,7 @@ class VeloraImeService : InputMethodService() {
             return
         }
         if (!naraSarEngine.hasStoragePermission()) {
-            voicePanelView.setStatusMessage(com.velora.keyboard.i18n.AppStrings.text(this, "voice_storage_permission"))
+            showVoiceStoragePermissionDialog()
             return
         }
         if (isVoiceModelLoaded) {
@@ -499,9 +499,38 @@ class VeloraImeService : InputMethodService() {
         else showVoiceDownloadDialog(showPrompt = true)
     }
 
+    private fun showVoiceStoragePermissionDialog() {
+        if (voiceDownloadDialog?.isShowing == true) return
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(com.velora.keyboard.i18n.AppStrings.text(this, "voice_storage_title"))
+            .setMessage(com.velora.keyboard.i18n.AppStrings.text(this, "voice_storage_permission"))
+            .setNegativeButton(com.velora.keyboard.i18n.AppStrings.text(this, "voice_later"), null)
+            .setPositiveButton(com.velora.keyboard.i18n.AppStrings.text(this, "voice_storage_permission_action")) { _, _ ->
+                val settingsIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
+                        data = android.net.Uri.parse("package:$packageName")
+                    }
+                } else {
+                    Intent(this, MainActivity::class.java)
+                }
+                settingsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { startActivity(settingsIntent) }.onFailure {
+                    val fallback = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = android.net.Uri.parse("package:$packageName")
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(fallback)
+                }
+            }
+            .create()
+        voiceDownloadDialog = dialog
+        dialog.setOnDismissListener { if (voiceDownloadDialog === dialog) voiceDownloadDialog = null }
+        dialog.show()
+    }
+
     private fun checkVoiceModelWhenPanelOpens() {
         if (!naraSarEngine.hasStoragePermission()) {
-            voicePanelView.setStatusMessage(com.velora.keyboard.i18n.AppStrings.text(this, "voice_storage_permission"))
+            showVoiceStoragePermissionDialog()
             return
         }
         when {
@@ -518,6 +547,7 @@ class VeloraImeService : InputMethodService() {
             "VOICE_MODEL_MISSING_DOWNLOAD" -> "voice_model_missing_download"
             "VOICE_MODEL_OPENING" -> "voice_model_opening"
             "VOICE_MODEL_OPEN_FAILED" -> "voice_model_open_failed"
+            "VOICE_MODEL_INTEGRITY_FAILED" -> "voice_model_integrity_failed"
             "VOICE_AUDIO_TOO_SHORT" -> "voice_audio_too_short"
             "VOICE_TRANSCRIPTION_FAILED" -> "voice_transcription_failed"
             "VOICE_AUDIO_UNSUPPORTED" -> "voice_audio_unsupported"
@@ -542,7 +572,10 @@ class VeloraImeService : InputMethodService() {
             onError = { error ->
                 isVoiceModelLoading = false
                 isVoiceModelLoaded = false
-                voicePanelView.post { voicePanelView.setStatusMessage(localizeVoiceStatus(error)) }
+                voicePanelView.post {
+                    voicePanelView.setStatusMessage(localizeVoiceStatus(error))
+                    if (error == "VOICE_MODEL_INTEGRITY_FAILED") showVoiceDownloadDialog(showPrompt = true)
+                }
             }
         )
     }
