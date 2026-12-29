@@ -39,6 +39,8 @@ class ClipboardHistoryManager(context: Context) {
         onClipboardUpdated()
     }
 
+    fun captureCurrentClip() = onClipboardUpdated()
+
     @Synchronized
     fun onClipboardUpdated() {
         val clip = try {
