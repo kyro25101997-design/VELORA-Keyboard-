@@ -45,20 +45,6 @@
         "isSpecial": false
       },
       {
-        "label": "မ",
-        "commit": "မ",
-        "code": 4121,
-        "shift": "ှ",
-        "shiftCode": 4158,
-        "popup": [
-          "မ္မ",
-          "မ်",
-          "ံ"
-        ],
-        "weight": 1,
-        "isSpecial": false
-      },
-      {
         "label": "အ",
         "commit": "အ",
         "code": 4129,
@@ -161,21 +147,6 @@
         "isSpecial": false
       },
       {
-        "label": "ျ",
-        "commit": "ျ",
-        "code": 4155,
-        "shift": "ှ",
-        "shiftCode": 4158,
-        "popup": [
-          "ျ",
-          "ြ",
-          "ွ",
-          "ှ"
-        ],
-        "weight": 1,
-        "isSpecial": false
-      },
-      {
         "label": "ိ",
         "commit": "ိ",
         "code": 4141,
@@ -256,20 +227,6 @@
           "ု",
           "ူ",
           "ို့"
-        ],
-        "weight": 1,
-        "isSpecial": false
-      },
-      {
-        "label": "ူ",
-        "commit": "ူ",
-        "code": 4144,
-        "shift": "ဦ",
-        "shiftCode": 4134,
-        "popup": [
-          "ူ",
-          "ဦ",
-          "ဥ"
         ],
         "weight": 1,
         "isSpecial": false
@@ -496,19 +453,6 @@
           "၏",
           "၊",
           "။"
-        ],
-        "weight": 1,
-        "isSpecial": false
-      },
-      {
-        "label": "။",
-        "commit": "။",
-        "code": 4171,
-        "shift": "၊",
-        "shiftCode": 4170,
-        "popup": [
-          "။",
-          "၊"
         ],
         "weight": 1,
         "isSpecial": false
