@@ -374,7 +374,12 @@ class IosHandwritingView @JvmOverloads constructor(
 
     fun showCandidates(items: List<String>) {
         if (items.isEmpty()) {
-            updateCandidateButtons(emptyList())
+            if (currentComposingCandidate.isNotEmpty()) {
+                currentComposingCandidate = ""
+                onPartialPreview?.invoke("")
+            }
+            candidateOptions = emptyList()
+            candidateRects.clear()
             invalidate()
             return
         }
