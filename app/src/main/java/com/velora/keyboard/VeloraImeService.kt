@@ -718,9 +718,42 @@ class VeloraImeService : InputMethodService() {
         }
     }
 
+    override fun onEvaluateFullscreenMode(): Boolean = false
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (::keyboardView.isInitialized) applyCurrentTheme()
+        if (!::keyboardView.isInitialized) return
+
+        keyboardView.requestLayout()
+        keyboardView.post {
+            val width = resources.displayMetrics.widthPixels
+            if (width > 0) {
+                keyboardView.measure(
+                    View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+                )
+                val refreshedHeight = keyboardView.measuredHeight
+                if (refreshedHeight > 0) {
+                    lastKeyboardHeight = refreshedHeight
+                    val panelViews = listOfNotNull(
+                        if (::handwritingView.isInitialized) handwritingView else null,
+                        if (::emojiPanelView.isInitialized) emojiPanelView else null,
+                        if (::clipboardPanelView.isInitialized) clipboardPanelView else null,
+                        if (::voicePanelView.isInitialized) voicePanelView else null
+                    )
+                    panelViews.forEach { panel ->
+                        panel.layoutParams = panel.layoutParams?.apply {
+                            height = refreshedHeight
+                        } ?: LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            refreshedHeight
+                        )
+                        panel.requestLayout()
+                    }
+                }
+            }
+            applyCurrentTheme()
+        }
     }
 
     private fun applyCurrentTheme() {

@@ -1,6 +1,7 @@
 package com.velora.keyboard.ui
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -89,7 +90,10 @@ class IosKeyboardView @JvmOverloads constructor(
     var onBackspaceRepeat: (() -> Unit)? = null
 
     private val density = resources.displayMetrics.density
-    private val topBarHeight = 46f * density
+    private val isLandscape: Boolean
+        get() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    private val topBarHeight: Float
+        get() = (if (isLandscape) 38f else 46f) * density
     private val cornerRadius = 5f * density
     private val shadowOffset = 1f * density
     private val hGap = 3.5f * density
@@ -199,12 +203,16 @@ class IosKeyboardView @JvmOverloads constructor(
             val baseRowHeight = if (rowCount >= 5) 44f else 50f
             val scaledRowHeight = (baseRowHeight * heightScale * density).toInt()
             var totalHeight = (rowCount * scaledRowHeight) + ((rowCount + 1) * vGap).toInt() + (8f * density).toInt()
-
-            // မျက်နှာပြင်အမြင့်၏ 44% ထက် မကျော်စေရန် ကန့်သတ်ခြင်း (Candidate Bar 46dp မပျောက်စေရန်)
             val screenHeight = resources.displayMetrics.heightPixels
-            val maxAllowedKeyboardHeight = (screenHeight * 0.44f).toInt()
-            if (totalHeight > maxAllowedKeyboardHeight && maxAllowedKeyboardHeight > 0) {
-                totalHeight = maxAllowedKeyboardHeight
+
+            if (isLandscape && screenHeight > 0) {
+                val targetTotalHeight = (screenHeight * 0.52f).toInt()
+                totalHeight = (targetTotalHeight - topBarHeight.toInt()).coerceAtLeast(1)
+            } else {
+                val maxAllowedKeyboardHeight = (screenHeight * 0.44f).toInt()
+                if (totalHeight > maxAllowedKeyboardHeight && maxAllowedKeyboardHeight > 0) {
+                    totalHeight = maxAllowedKeyboardHeight
+                }
             }
 
             setMeasuredDimension(width, topBarHeight.toInt() + totalHeight)
@@ -249,8 +257,9 @@ class IosKeyboardView @JvmOverloads constructor(
 
         for ((rowIndex, row) in rows.withIndex()) {
             val totalWeight = row.sumOf { it.weight.toDouble() }.toFloat()
-            val sideMargin = if (rowIndex == 2) (totalW / 10f) * 0.52f else hGap
-            val availableW = totalW - (sideMargin * 2f) - (hGap * (row.size - 1))
+            val sideMargin = if (isLandscape) 28f * density
+                else if (rowIndex == 2) (totalW / 10f) * 0.52f else hGap
+            val availableW = (totalW - (sideMargin * 2f) - (hGap * (row.size - 1))).coerceAtLeast(0f)
             var currentX = sideMargin
 
             for (key in row) {
@@ -378,6 +387,9 @@ class IosKeyboardView @JvmOverloads constructor(
                         } else {
                             val displayLabel = getDisplayLabel(key)
                             var targetTextSize = if (displayLabel.length > 2) 14f * density else 21f * density
+                            if (isLandscape) {
+                                targetTextSize = targetTextSize.coerceAtMost(faceRect.height() * 0.44f)
+                            }
                             textPaint.typeface = keyTypeface
                             textPaint.textSize = targetTextSize
 
@@ -438,7 +450,7 @@ class IosKeyboardView @JvmOverloads constructor(
         if (theme.isGlassStyle && theme.topBarHairlineColor != 0) {
             hairlinePaint.color = theme.topBarHairlineColor
             hairlinePaint.strokeWidth = 0.75f * density
-            canvas.drawLine(0f, 46f * density, viewWidth, 46f * density, hairlinePaint)
+            canvas.drawLine(0f, topBarHeight, viewWidth, topBarHeight, hairlinePaint)
         }
     }
 
@@ -630,17 +642,13 @@ class IosKeyboardView @JvmOverloads constructor(
     }
 
     private fun drawKeyPreview(canvas: Canvas, key: KeySpec) {
-        val previewW = key.rect.width() * 1.45f
-        val previewH = key.rect.height() * 1.15f
-        var left = key.rect.centerX() - (previewW / 2f)
-        if (left < 3f * density) left = 3f * density
-        if (left + previewW > width - 3f * density) left = width - previewW - (3f * density)
-
-        // coerceAtLeast ကို ဖယ်ရှားလိုက်သောကြောင့် အပေါ်ဆုံးအတန်း ခလုတ်များလည်း အပေါ်သို့ လွတ်လပ်စွာ ဖောင်းတက်နိုင်သည်
+        val previewW = (key.rect.width() * 1.45f).coerceAtMost((width - 4f * density).coerceAtLeast(1f))
+        val previewH = (key.rect.height() * 1.15f).coerceAtMost((height - 4f * density).coerceAtLeast(1f))
         val margin = 3f * density
-        val top = (key.rect.top - previewH - margin)
-            .coerceIn(2f * density, (height - previewH - 2f * density).coerceAtLeast(2f * density))
-        left = left.coerceIn(2f * density, (width - previewW - 2f * density).coerceAtLeast(2f * density))
+        val previewX = key.rect.centerX() - previewW / 2f
+        val previewY = key.rect.top - previewH - margin
+        val left = previewX.coerceIn(2f * density, (width - previewW - 2f * density).coerceAtLeast(2f * density))
+        val top = previewY.coerceIn(2f * density, (height - previewH - 2f * density).coerceAtLeast(2f * density))
         previewRect.set(left, top, left + previewW, top + previewH)
 
         val shadowShift = RectF(
@@ -660,24 +668,35 @@ class IosKeyboardView @JvmOverloads constructor(
 
     private fun calculatePopupBounds(key: KeySpec) {
         popupItemRects.clear()
-        val itemW = 38f * density
-        val itemH = 44f * density
-        val padding = 4f * density
         val count = key.popup.size
-        val totalW = (count * itemW) + (padding * 2f)
-        val totalH = itemH + (padding * 2f)
+        if (count == 0 || width <= 0 || height <= 0) {
+            popupRect.setEmpty()
+            return
+        }
+        val edge = (4f * density).coerceAtMost(width / 4f)
+        val padding = (4f * density).coerceAtMost(height / 8f)
+        val itemW = minOf(38f * density, ((width - edge * 2f - padding * 2f) / count).coerceAtLeast(1f))
+        val itemH = minOf(44f * density, (height - padding * 2f - edge * 2f).coerceAtLeast(1f))
+        val totalW = count * itemW + padding * 2f
+        val totalH = itemH + padding * 2f
+        val minLeft = edge
+        val maxLeft = (width - totalW - edge).coerceAtLeast(minLeft)
+        val left = (key.rect.centerX() - totalW / 2f).coerceIn(minLeft, maxLeft)
 
-        var left = key.rect.centerX() - (totalW / 2f)
-        if (left < 4f * density) left = 4f * density
-        if (left + totalW > width - 4f * density) left = width - totalW - (4f * density)
-
-        val bottom = (key.rect.top - (4f * density)).coerceAtLeast(totalH + 2f * density)
-        val top = bottom - totalH
+        val aboveBottom = key.rect.top - edge
+        val proposedTop = if (aboveBottom - totalH >= edge) {
+            aboveBottom - totalH
+        } else {
+            key.rect.bottom + edge
+        }
+        val top = proposedTop.coerceIn(edge, (height - totalH - edge).coerceAtLeast(edge))
+        val bottom = (top + totalH).coerceAtMost(height - edge)
         popupRect.set(left, top, left + totalW, bottom)
 
+        val actualItemHeight = ((bottom - top) - padding * 2f).coerceAtLeast(1f)
         for (i in 0 until count) {
-            val itemLeft = left + padding + (i * itemW)
-            popupItemRects.add(RectF(itemLeft, top + padding, itemLeft + itemW, bottom - padding))
+            val itemLeft = left + padding + i * itemW
+            popupItemRects.add(RectF(itemLeft, top + padding, itemLeft + itemW, top + padding + actualItemHeight))
         }
     }
 
