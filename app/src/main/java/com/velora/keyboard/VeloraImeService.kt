@@ -356,7 +356,7 @@ class VeloraImeService : InputMethodService() {
                 val ic = currentInputConnection ?: return@IosVoicePanelView
                 if (finalText.isNotBlank()) {
                     ic.commitText(finalText, 1)
-                    MyanmarPredictionEngine.learnFromSpaceCommit(this, ic)
+                    MyanmarPredictionEngine.learnFromSpaceCommit(this, ic, isMyanmarActive && !isSymbolsActive)
                     FeedbackManager.performKeyFeedback(this, voicePanelView, 0)
                     updateSuggestions()
                 }
