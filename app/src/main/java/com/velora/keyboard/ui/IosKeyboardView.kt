@@ -2,6 +2,7 @@ package com.velora.keyboard.ui
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Shader
 import android.graphics.Paint
@@ -26,6 +27,8 @@ class IosKeyboardView @JvmOverloads constructor(
 ) : View(context, attrs) {
 
     var onThemeChanged: ((KeyboardTheme) -> Unit)? = null
+    var onToolbarAction: ((Int) -> Unit)? = null // -104 Clipboard, -102 Handwriting, -105 Voice, -100 Theme
+    var onCandidateSelected: ((String) -> Unit)? = null
 
     var theme: KeyboardTheme = KeyboardTheme.IOS_LIGHT
         set(value) {
@@ -69,10 +72,23 @@ class IosKeyboardView @JvmOverloads constructor(
     var onBackspaceRepeat: (() -> Unit)? = null
 
     private val density = resources.displayMetrics.density
+    private val topBarHeight = 46f * density
     private val cornerRadius = 8f * density
     private val shadowOffset = 0f
     private val hGap = 3.5f * density
     private val vGap = 7f * density
+
+    // Integrated top bar state. The same geometry is used for drawing and hit testing.
+    private var isToolbarVisible = true
+    private var isToolbarForced = false
+    private var currentWords: List<String> = emptyList()
+    private val toolCodes = intArrayOf(-104, -102, -105, -100)
+    private val topBarIconRect = RectF()
+    private val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        strokeWidth = 1f * density
+    }
+    private var topBarPressedTarget = -1
+    private var topBarPressedToolbar = true
 
     private var cachedGlassShader: LinearGradient? = null
 
@@ -154,12 +170,12 @@ class IosKeyboardView @JvmOverloads constructor(
                 totalHeight = maxAllowedKeyboardHeight
             }
 
-            setMeasuredDimension(width, totalHeight)
+            setMeasuredDimension(width, topBarHeight.toInt() + totalHeight)
         } catch (error: Exception) {
             ErrorDiagnostic.record(context, "LAYOUT_ON_MEASURE rows=${layoutSpec?.rows?.size ?: -1}", error)
             setMeasuredDimension(
                 MeasureSpec.getSize(widthMeasureSpec),
-                (50f * density).toInt()
+                topBarHeight.toInt() + (50f * density).toInt()
             )
         }
     }
@@ -186,10 +202,11 @@ class IosKeyboardView @JvmOverloads constructor(
 
     private fun computeBounds(totalW: Float, totalH: Float) {
         val rows = layoutSpec?.rows ?: return
-        if (rows.isEmpty() || totalW <= 0f || totalH <= 0f) return
+        val keysAreaH = totalH - topBarHeight
+        if (rows.isEmpty() || totalW <= 0f || keysAreaH <= 0f) return
 
-        val rowHeight = (totalH - vGap * (rows.size + 1)) / rows.size
-        var currentY = vGap
+        val rowHeight = (keysAreaH - vGap * (rows.size + 1)) / rows.size
+        var currentY = topBarHeight + vGap
 
         for (row in rows) {
             val totalWeight = row.sumOf { it.weight.toDouble() }.toFloat()
@@ -226,6 +243,8 @@ class IosKeyboardView @JvmOverloads constructor(
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), backgroundPaint)
             backgroundPaint.shader = null
         }
+
+        drawTopBar(canvas)
 
         val rows = layoutSpec?.rows ?: return
         shadowPaint.color = theme.keyShadowColor
@@ -330,6 +349,115 @@ class IosKeyboardView @JvmOverloads constructor(
         }
     }
 
+
+    private fun drawTopBar(canvas: Canvas) {
+        val barH = topBarHeight
+        val viewW = width.toFloat()
+        if (viewW <= 0f || barH <= 0f) return
+
+        dividerPaint.color = when (theme) {
+            KeyboardTheme.IOS_LIGHT -> Color.parseColor("#C5CBD6")
+            KeyboardTheme.IOS_DARK -> Color.parseColor("#384358")
+            KeyboardTheme.LIQUID_GLASS -> 0x59FFFFFF
+        }
+
+        if (isToolbarVisible) {
+            val horizontalPadding = 8f * density
+            val availableWidth = (viewW - horizontalPadding * 2f).coerceAtLeast(0f)
+            val itemWidth = availableWidth / toolCodes.size
+            for (i in toolCodes.indices) {
+                val centerX = horizontalPadding + itemWidth * i + itemWidth / 2f
+                topBarIconRect.set(
+                    centerX - 12f * density,
+                    barH / 2f - 12f * density,
+                    centerX + 12f * density,
+                    barH / 2f + 12f * density
+                )
+                KeyIconRenderer.drawKeyIcon(
+                    canvas = canvas,
+                    code = toolCodes[i],
+                    rect = topBarIconRect,
+                    color = theme.textColor,
+                    density = density
+                )
+            }
+        } else {
+            val backWidth = 48f * density
+            topBarIconRect.set(
+                backWidth / 2f - 10f * density,
+                barH / 2f - 10f * density,
+                backWidth / 2f + 10f * density,
+                barH / 2f + 10f * density
+            )
+            KeyIconRenderer.drawKeyIcon(
+                canvas = canvas,
+                code = -107,
+                rect = topBarIconRect,
+                color = theme.textColor,
+                density = density
+            )
+            canvas.drawLine(backWidth, barH * 0.25f, backWidth, barH * 0.75f, dividerPaint)
+
+            val contentWidth = (viewW - backWidth).coerceAtLeast(1f)
+            val slotWidth = contentWidth / 3f
+            textPaint.color = theme.textColor
+            textPaint.alpha = 255
+            textPaint.textSize = 15f * density
+            val baseline = barH / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
+            for (i in 0 until 3) {
+                val left = backWidth + slotWidth * i
+                val right = left + slotWidth
+                if (i > 0) {
+                    canvas.drawLine(left, barH * 0.25f, left, barH * 0.75f, dividerPaint)
+                }
+                val word = currentWords.getOrNull(i).orEmpty()
+                if (word.isNotEmpty()) {
+                    val maxWidth = (slotWidth - 10f * density).coerceAtLeast(1f)
+                    val measured = textPaint.measureText(word)
+                    textPaint.textSize = if (measured > maxWidth) {
+                        (15f * density * maxWidth / measured).coerceAtLeast(10f * density)
+                    } else {
+                        15f * density
+                    }
+                    canvas.drawText(word, (left + right) / 2f, baseline, textPaint)
+                }
+            }
+        }
+    }
+
+    fun showToolbar() {
+        isToolbarForced = true
+        isToolbarVisible = true
+        invalidate()
+    }
+
+    fun showSuggestions(
+        words: List<String>,
+        hasActiveTyping: Boolean,
+        forceSuggestions: Boolean = false
+    ) {
+        currentWords = words.take(3)
+        if (forceSuggestions) isToolbarForced = false
+        isToolbarVisible = !(hasActiveTyping || forceSuggestions) || isToolbarForced
+        invalidate()
+    }
+
+    private fun findTopBarTarget(x: Float): Int {
+        if (isToolbarVisible) {
+            val horizontalPadding = 8f * density
+            val availableWidth = (width.toFloat() - horizontalPadding * 2f).coerceAtLeast(1f)
+            val itemWidth = availableWidth / toolCodes.size
+            return ((x - horizontalPadding) / itemWidth).toInt()
+                .takeIf { x >= horizontalPadding && x <= width - horizontalPadding }
+                ?.coerceIn(0, toolCodes.lastIndex) ?: -1
+        }
+
+        val backWidth = 48f * density
+        if (x <= backWidth) return 0
+        val slotWidth = (width.toFloat() - backWidth).coerceAtLeast(1f) / 3f
+        return (((x - backWidth) / slotWidth).toInt() + 1).coerceIn(1, 3)
+    }
+
     private fun drawKeyPreview(canvas: Canvas, key: KeySpec) {
         val previewW = key.rect.width() * 1.45f
         val previewH = key.rect.height() * 1.15f
@@ -419,6 +547,37 @@ class IosKeyboardView @JvmOverloads constructor(
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         try {
+            if (event.y <= topBarHeight || topBarPressedTarget >= 0) {
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        topBarPressedToolbar = isToolbarVisible
+                        topBarPressedTarget = findTopBarTarget(event.x)
+                    }
+                    MotionEvent.ACTION_MOVE -> Unit
+                    MotionEvent.ACTION_UP -> {
+                        val target = findTopBarTarget(event.x)
+                        if (target >= 0 && target == topBarPressedTarget &&
+                            topBarPressedToolbar == isToolbarVisible
+                        ) {
+                            KeyFeedbackManager.performFeedback(this, 32)
+                            if (isToolbarVisible) {
+                                toolCodes.getOrNull(target)?.let { onToolbarAction?.invoke(it) }
+                            } else if (target == 0) {
+                                showToolbar()
+                            } else {
+                                currentWords.getOrNull(target - 1)
+                                    ?.takeIf { it.isNotEmpty() }
+                                    ?.let { onCandidateSelected?.invoke(it) }
+                            }
+                        }
+                        topBarPressedTarget = -1
+                        performClick()
+                    }
+                    MotionEvent.ACTION_CANCEL -> topBarPressedTarget = -1
+                }
+                return true
+            }
+
             if (event.actionMasked == MotionEvent.ACTION_DOWN) {
                 val hit = findKey(event.x, event.y)
                 ErrorDiagnostic.recordEvent(
