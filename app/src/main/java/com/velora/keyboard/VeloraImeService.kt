@@ -909,7 +909,6 @@ class VeloraImeService : InputMethodService() {
             lastSpaceTapTime = 0L
         } else {
             learnCurrentWordBeforeCursor()
-            MyanmarPredictionEngine.learnFromSpaceCommit(this, ic, currentLayoutId == "my_mm_ios")
             ic.commitText(" ", 1)
             lastSpaceTapTime = now
         }
