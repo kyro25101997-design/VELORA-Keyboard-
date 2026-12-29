@@ -424,6 +424,24 @@ class VeloraImeService : InputMethodService() {
             applyTheme(savedTheme)
             visibility = View.GONE
             onMicToggleClicked = { handleVoiceMicToggle() }
+            onPauseToggleClicked = {
+                if (voicePanelView.isPaused()) {
+                    isVoiceRecording = voicePanelView.resumeListening()
+                } else {
+                    voicePanelView.pauseListening()
+                    isVoiceRecording = false
+                }
+            }
+            onCancelClicked = {
+                voicePanelView.cancelListening()
+                isVoiceRecording = false
+            }
+            onFinishClicked = {
+                if (isVoiceRecording || voicePanelView.isPaused()) {
+                    isVoiceRecording = false
+                    voicePanelView.stopListening()
+                }
+            }
             onAutoStopDetected = {
                 if (isVoiceRecording) {
                     isVoiceRecording = false
