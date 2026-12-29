@@ -308,15 +308,27 @@ class IosKeyboardView @JvmOverloads constructor(
     }
 
     private fun prepareKeycapLabel(label: String): String {
-        return if (
-            label.length == 1 &&
-            label[0] in '\u102D'..'\u103E' &&
-            label[0] != '\u1031'
-        ) {
-            "\u00A0$label"
-        } else {
-            label
-        }
+        // Standalone Myanmar vowel signs/medials/kinzi components need an
+        // invisible spacing base to suppress the font's dotted-circle fallback.
+        val startsWithMark = label.firstOrNull()?.let { ch ->
+            ch in '\u102B'..'\u103E' && ch != '\u1031'
+        } ?: false
+        return if (startsWithMark) "\u00A0$label" else label
+    }
+
+    private fun drawCenteredKeycapText(
+        canvas: Canvas,
+        label: String,
+        rect: RectF,
+        baseline: Float
+    ) {
+        val prepared = prepareKeycapLabel(label)
+        val prefixWidth = if (prepared.startsWith("\u00A0")) {
+            textPaint.measureText("\u00A0")
+        } else 0f
+        val visibleWidth = textPaint.measureText(prepared) - prefixWidth
+        val x = rect.centerX() - visibleWidth / 2f - prefixWidth
+        canvas.drawText(prepared, x, baseline, textPaint)
     }
 
     private fun drawKeyLabel(canvas: Canvas, label: String, rect: RectF, color: Int, textSizePx: Float) {
@@ -329,8 +341,7 @@ class IosKeyboardView @JvmOverloads constructor(
         val textCenterY = rect.centerY() - (fm.ascent + fm.descent) / 2f
         // Render standalone Myanmar combining signs over an invisible space.
         // This prevents fonts from synthesizing a dotted-circle base on keycaps.
-        val displayLabel = prepareKeycapLabel(label)
-        canvas.drawText(displayLabel, rect.centerX(), textCenterY, textPaint)
+        drawCenteredKeycapText(canvas, label, rect, textCenterY)
     }
 
     override fun onDraw(canvas: Canvas) {
