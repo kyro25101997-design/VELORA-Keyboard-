@@ -3,7 +3,6 @@ package com.velora.keyboard
 import android.Manifest
 import android.content.pm.PackageManager
 import android.inputmethodservice.InputMethodService
-import android.inputmethodservice.InputMethodService.Insets
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -18,7 +17,6 @@ import com.velora.keyboard.model.LayoutJsonLoader
 import com.velora.keyboard.otp.OtpRepository
 import com.velora.keyboard.prediction.SmartSuggestionEngine
 import com.velora.keyboard.prefs.KeyboardPrefs
-import com.velora.keyboard.ui.CandidateBarView
 import com.velora.keyboard.ui.ClipboardPanelView
 import com.velora.keyboard.ui.IosEmojiPanelView
 import com.velora.keyboard.ui.IosHandwritingView
@@ -29,7 +27,6 @@ import com.velora.keyboard.voice.VoiceDownloadService
 
 class VeloraImeService : InputMethodService() {
 
-    private lateinit var candidateBar: CandidateBarView
     private lateinit var keyboardView: IosKeyboardView
     private lateinit var handwritingView: IosHandwritingView
     private lateinit var emojiPanelView: IosEmojiPanelView
@@ -56,8 +53,8 @@ class VeloraImeService : InputMethodService() {
     private var currentPanel = ActivePanel.KEYBOARD
 
     private val otpCallback: (String) -> Unit = {
-        if (::candidateBar.isInitialized) {
-            candidateBar.post { updateSuggestions() }
+        if (::keyboardView.isInitialized) {
+            keyboardView.post { updateSuggestions() }
         }
     }
 
@@ -68,8 +65,8 @@ class VeloraImeService : InputMethodService() {
         handwritingManager = HandwritingRecognizerManager()
         clipboardManager = ClipboardHistoryManager(this)
         clipboardManager.onNewClipAvailable = {
-            if (::candidateBar.isInitialized) {
-                candidateBar.post { updateSuggestions() }
+            if (::keyboardView.isInitialized) {
+                keyboardView.post { updateSuggestions() }
             }
         }
         naraSarEngine = NaraSarEngine(this)
@@ -86,52 +83,6 @@ class VeloraImeService : InputMethodService() {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
             clipToPadding = false
-        }
-
-        candidateBar = CandidateBarView(this).apply {
-            applyTheme(savedTheme)
-            showToolbar()
-            onToolbarAction = { code ->
-                when (code) {
-                    -100 -> {
-                        val (label, resolvedTheme) = KeyboardPrefs.cycleNextThemeMode(this@VeloraImeService)
-                        keyboardView.theme = resolvedTheme
-                        candidateBar.showSuggestions(listOf(label), true)
-                        candidateBar.postDelayed({ updateSuggestions() }, 1000L)
-                    }
-                    -102 -> {
-                        handwritingView.isMyanmarMode = isMyanmarActive
-                        handwritingView.clearCanvas()
-                        switchPanel(ActivePanel.HANDWRITING)
-                        handwritingManager.setLanguage(isMyanmarActive) { status ->
-                            handwritingView.statusHint = status
-                        }
-                    }
-                    -104 -> switchPanel(ActivePanel.CLIPBOARD)
-                    -105 -> switchPanel(ActivePanel.VOICE)
-                }
-            }
-            onCandidateSelected = { selectedWord ->
-                if (selectedWord.startsWith("🔑 ")) {
-                    val otpCode = selectedWord.removePrefix("🔑 ").trim()
-                    currentInputConnection?.commitText(otpCode, 1)
-                    OtpRepository.consumeOtp()
-                    showToolbar()
-                } else if (selectedWord.startsWith("📋 ")) {
-                    val clipToPaste = clipboardManager.consumeActiveBarClip()
-                    if (clipToPaste != null) {
-                        currentInputConnection?.commitText(clipToPaste, 1)
-                    }
-                    updateSuggestions()
-                } else if (selectedWord.startsWith("Theme:")) {
-                    updateSuggestions()
-                } else if (currentPanel == ActivePanel.HANDWRITING) {
-                    currentInputConnection?.let { MyanmarComposer.smartDelete(it) }
-                    currentInputConnection?.commitText(selectedWord, 1)
-                } else {
-                    commitCandidateWord(selectedWord)
-                }
-            }
         }
 
         keyboardView = IosKeyboardView(this).apply {
@@ -160,11 +111,51 @@ class VeloraImeService : InputMethodService() {
             }
             onThemeChanged = { newTheme ->
                 runDiagnostic("THEME_CHANGED") {
-                    candidateBar.applyTheme(newTheme)
                     if (::handwritingView.isInitialized) handwritingView.theme = newTheme
                     if (::emojiPanelView.isInitialized) emojiPanelView.applyTheme(newTheme)
                     if (::clipboardPanelView.isInitialized) clipboardPanelView.applyTheme(newTheme)
                     if (::voicePanelView.isInitialized) voicePanelView.applyTheme(newTheme)
+                }
+            }
+            onToolbarAction = { code ->
+                when (code) {
+                    -100 -> {
+                        val (_, resolvedTheme) = KeyboardPrefs.cycleNextThemeMode(this@VeloraImeService)
+                        keyboardView.theme = resolvedTheme
+                        keyboardView.showToolbar()
+                    }
+                    -102 -> {
+                        lastHandwritingCommit = ""
+                        handwritingView.isMyanmarMode = isMyanmarActive
+                        handwritingView.clearCanvas()
+                        switchPanel(ActivePanel.HANDWRITING)
+                        handwritingManager.setLanguage(isMyanmarActive) { status ->
+                            handwritingView.statusHint = status
+                        }
+                    }
+                    -104 -> switchPanel(ActivePanel.CLIPBOARD)
+                    -105 -> switchPanel(ActivePanel.VOICE)
+                }
+            }
+            onCandidateSelected = { selectedWord ->
+                if (selectedWord.startsWith("🔑 ")) {
+                    val otpCode = selectedWord.removePrefix("🔑 ").trim()
+                    currentInputConnection?.commitText(otpCode, 1)
+                    OtpRepository.consumeOtp()
+                    keyboardView.showToolbar()
+                } else if (selectedWord.startsWith("📋 ")) {
+                    val clipToPaste = clipboardManager.consumeActiveBarClip()
+                    if (clipToPaste != null) {
+                        currentInputConnection?.commitText(clipToPaste, 1)
+                    }
+                    updateSuggestions()
+                } else if (selectedWord.startsWith("Theme:")) {
+                    updateSuggestions()
+                } else if (currentPanel == ActivePanel.HANDWRITING) {
+                    currentInputConnection?.let { MyanmarComposer.smartDelete(it) }
+                    currentInputConnection?.commitText(selectedWord, 1)
+                } else {
+                    commitCandidateWord(selectedWord)
                 }
             }
             onKeyTriggered = { key, shifted ->
@@ -203,7 +194,7 @@ class VeloraImeService : InputMethodService() {
                             else connection.commitText(best, 1)
                             lastHandwritingCommit = best
                         }
-                        candidateBar.showSuggestions(candidates, true)
+                        keyboardView.showSuggestions(candidates, hasActiveTyping = true, forceSuggestions = true)
                     }
                 }
             }
@@ -288,17 +279,6 @@ class VeloraImeService : InputMethodService() {
             }
         }
 
-        val density = resources.displayMetrics.density
-        val barHeightPx = (46f * density).toInt()
-
-        container.addView(
-            candidateBar,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                barHeightPx
-            )
-        )
-
         val panelParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
@@ -309,20 +289,6 @@ class VeloraImeService : InputMethodService() {
         container.addView(clipboardPanelView, panelParams)
         container.addView(voicePanelView, panelParams)
         return container
-    }
-
-    override fun onComputeInsets(outInsets: Insets) {
-        super.onComputeInsets(outInsets)
-        if (!isFullscreenMode) {
-            val barH = if (::candidateBar.isInitialized && candidateBar.visibility == View.VISIBLE) {
-                candidateBar.height.takeIf { it > 0 } ?: (46f * resources.displayMetrics.density).toInt()
-            } else {
-                0
-            }
-            outInsets.contentTopInsets = barH
-            outInsets.visibleTopInsets = barH
-            outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_FRAME
-        }
     }
 
     private fun handleVoiceMicToggle() {
@@ -453,14 +419,13 @@ class VeloraImeService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
-        if (::keyboardView.isInitialized && ::candidateBar.isInitialized) {
+        if (::keyboardView.isInitialized) {
             val savedTheme = KeyboardPrefs.resolveActiveTheme(this)
             keyboardView.theme = savedTheme
             handwritingView.theme = savedTheme
             emojiPanelView.applyTheme(savedTheme)
             clipboardPanelView.applyTheme(savedTheme)
             voicePanelView.applyTheme(savedTheme)
-            candidateBar.applyTheme(savedTheme)
             keyboardView.heightScale = KeyboardPrefs.getHeightScale(this) / 100f
             keyboardView.showKeyHints = KeyboardPrefs.isShowHintsEnabled(this)
             clipboardManager.captureCurrentClip()
@@ -475,11 +440,6 @@ class VeloraImeService : InputMethodService() {
             keyboardView.showKeyHints = KeyboardPrefs.isShowHintsEnabled(this)
             val activeTheme = KeyboardPrefs.resolveActiveTheme(this)
             keyboardView.theme = activeTheme
-            if (::candidateBar.isInitialized) {
-                candidateBar.applyTheme(activeTheme)
-                candidateBar.visibility = View.VISIBLE
-                candidateBar.alpha = 1f
-            }
             ErrorDiagnostic.recordEvent(
                 this,
                 "IME_WINDOW_SHOWN hints=${keyboardView.showKeyHints} theme=${activeTheme.id}"
@@ -496,7 +456,6 @@ class VeloraImeService : InputMethodService() {
             if (::emojiPanelView.isInitialized) emojiPanelView.applyTheme(activeTheme)
             if (::clipboardPanelView.isInitialized) clipboardPanelView.applyTheme(activeTheme)
             if (::voicePanelView.isInitialized) voicePanelView.applyTheme(activeTheme)
-            if (::candidateBar.isInitialized) candidateBar.applyTheme(activeTheme)
         }
     }
 
@@ -596,7 +555,7 @@ class VeloraImeService : InputMethodService() {
     private fun updateSuggestions(forceSuggestions: Boolean = false) {
         val ic = currentInputConnection
         if (ic == null) {
-            candidateBar.showSuggestions(emptyList(), hasActiveTyping = false)
+            keyboardView.showSuggestions(emptyList(), hasActiveTyping = false)
             return
         }
 
@@ -623,7 +582,7 @@ class VeloraImeService : InputMethodService() {
             activeClip != null
         val selectedMode = if (hasActiveTyping) "SUGGESTIONS" else "TOOLBAR"
         ErrorDiagnostic.recordEvent(this, "CANDIDATE_EXPECTED mode=$selectedMode typing=$hasActiveTyping otpAvailable=${activeOtp != null} clipboardAvailable=${activeClip != null} force=$forceSuggestions")
-        candidateBar.showSuggestions(
+        keyboardView.showSuggestions(
             suggestions.take(3),
             hasActiveTyping = hasActiveTyping,
             forceSuggestions = hasActiveTyping
