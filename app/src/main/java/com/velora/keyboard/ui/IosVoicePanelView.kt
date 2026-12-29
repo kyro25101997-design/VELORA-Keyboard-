@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.AttributeSet
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -44,6 +45,13 @@ class IosVoicePanelView @JvmOverloads constructor(
 
     private val density = resources.displayMetrics.density
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val repeatDeleteHandler = Handler(Looper.getMainLooper())
+    private val repeatDeleteRunnable = object : Runnable {
+        override fun run() {
+            onKeyAction(-5)
+            repeatDeleteHandler.postDelayed(this, 65L)
+        }
+    }
     private val inferenceLock = Any()
     private val pcmLock = Any()
     private val pcmRing = ShortArray(MAX_BUFFER_SAMPLES)
@@ -116,11 +124,27 @@ class IosVoicePanelView @JvmOverloads constructor(
             }
         }
         btnBackspaceIcon = ImageView(context).apply {
-            scaleType = ImageView.ScaleType.CENTER
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setPadding(
+                (10f * density).toInt(), (8f * density).toInt(),
+                (10f * density).toInt(), (8f * density).toInt()
+            )
             layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { marginStart = (4f * density).toInt() }
-            setOnClickListener {
-                com.velora.keyboard.feedback.KeyFeedbackManager.performFeedback(this, -5)
-                onKeyAction(-5)
+            setOnTouchListener { view, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        view.alpha = 0.5f
+                        onKeyAction(-5)
+                        repeatDeleteHandler.postDelayed(repeatDeleteRunnable, 350L)
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        view.alpha = 1.0f
+                        repeatDeleteHandler.removeCallbacks(repeatDeleteRunnable)
+                        true
+                    }
+                    else -> true
+                }
             }
         }
         bottomRow.addView(btnKeyboardIcon)
@@ -264,6 +288,7 @@ class IosVoicePanelView @JvmOverloads constructor(
     }
 
     fun stopListening() {
+        repeatDeleteHandler.removeCallbacks(repeatDeleteRunnable)
         if (!listening) return
         listening = false
         val recorder = audioRecord
@@ -318,6 +343,11 @@ class IosVoicePanelView @JvmOverloads constructor(
         btnKeyboardIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -106, theme.iconColor, 20f))
         btnBackspaceIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -5, theme.iconColor, 20f))
         invalidate()
+    }
+
+    override fun onDetachedFromWindow() {
+        repeatDeleteHandler.removeCallbacks(repeatDeleteRunnable)
+        super.onDetachedFromWindow()
     }
 
     private class WaveformBarView(context: Context) : View(context) {
