@@ -67,6 +67,10 @@ class VeloraImeService : InputMethodService() {
     private var isCommittingMyanmarText = false
     private var lastSpaceTapTime: Long = 0L
     private var isPasswordInput: Boolean = false
+    private var isShifted: Boolean = false
+    private var isCapsLock: Boolean = false
+    private var lastShiftTapTime: Long = 0L
+    private val capsLockWindowMs = 350L
     private val doubleSpaceWindowMs = 350L
 
     private enum class ActivePanel { KEYBOARD, HANDWRITING, EMOJI, CLIPBOARD, VOICE }
@@ -189,16 +193,49 @@ class VeloraImeService : InputMethodService() {
                 } else if (selectedWord.startsWith("Theme:")) {
                     updateSuggestions()
                 } else if (isMyanmarActive && !isSymbolsActive) {
-                    MyanmarPredictionEngine.commitSelectedSuggestion(this@VeloraImeService, currentInputConnection, selectedWord)
+                    MyanmarPredictionEngine.commitSelectedSuggestion(
+                        this@VeloraImeService, currentInputConnection, selectedWord, true
+                    )
                     updateSuggestions()
+                } else if (!isSymbolsActive && currentLayoutId == "en_us_ios") {
+                    MyanmarPredictionEngine.commitSelectedSuggestion(
+                        this@VeloraImeService, currentInputConnection, selectedWord, false
+                    )
+                    updateSuggestions()
+                    updateEnglishAutoCaps()
                 } else {
                     commitCandidateWord(selectedWord)
                 }
+            }
+            onShiftTapped = {
+                if (currentLayoutId == "en_us_ios" && !isPasswordInput) {
+                    val now = System.currentTimeMillis()
+                    if (isCapsLock) {
+                        isCapsLock = false
+                        isShifted = false
+                    } else if (lastShiftTapTime != 0L && now - lastShiftTapTime <= capsLockWindowMs) {
+                        isCapsLock = true
+                        isShifted = true
+                    } else {
+                        isShifted = !isShifted
+                    }
+                    lastShiftTapTime = now
+                } else {
+                    isCapsLock = false
+                    isShifted = !keyboardView.isShifted
+                    lastShiftTapTime = 0L
+                }
+                keyboardView.isCapsLock = isCapsLock
+                keyboardView.isShifted = isShifted
             }
             onKeyTriggered = { key, shifted ->
                 ErrorDiagnostic.recordEvent(this@VeloraImeService, "KEY label=${key.label} code=${key.code} shifted=$shifted")
                 runDiagnostic("KEY label=${key.label} code=${key.code} shifted=$shifted") {
                     handleKey(key, shifted)
+                    keyboardView.post {
+                        isShifted = keyboardView.isShifted
+                        updateEnglishAutoCaps()
+                    }
                     val isPanelAction = key.code in setOf(-100, -102, -103, -104, -105)
                     updateSuggestions(forceSuggestions = !isPanelAction)
                 }
@@ -476,6 +513,13 @@ class VeloraImeService : InputMethodService() {
         super.onStartInputView(info, restarting)
         MyanmarComposer.resetState()
         lastSpaceTapTime = 0L
+        lastShiftTapTime = 0L
+        isCapsLock = false
+        isShifted = false
+        if (::keyboardView.isInitialized) {
+            keyboardView.isCapsLock = false
+            keyboardView.isShifted = false
+        }
         val editor = info ?: currentInputEditorInfo
         val inputType = editor?.inputType ?: 0
         val inputClass = inputType and InputType.TYPE_MASK_CLASS
@@ -522,6 +566,7 @@ class VeloraImeService : InputMethodService() {
             switchPanel(ActivePanel.KEYBOARD)
             refreshTopBarChips()
         }
+        updateEnglishAutoCaps()
     }
 
     private fun isPasswordField(inputClass: Int, variation: Int): Boolean {
@@ -659,6 +704,26 @@ class VeloraImeService : InputMethodService() {
             expectedComposerSelection = extracted.selectionStart to extracted.selectionEnd
         }
         onKeyTypedUpdateBar()
+        if (currentLayoutId == "en_us_ios") {
+            keyboardView.post { updateEnglishAutoCaps() }
+        }
+    }
+
+
+    private fun updateEnglishAutoCaps() {
+        if (!::keyboardView.isInitialized) return
+        if (currentLayoutId != "en_us_ios" || isPasswordInput || isCapsLock) return
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(8, 0)?.toString().orEmpty()
+        val trimmed = before.trimEnd()
+        val last = trimmed.lastOrNull()
+        val shouldCap = before.isEmpty() || before.endsWith("\\n") ||
+            (last == '.' || last == '!' || last == '?')
+        if (isShifted != shouldCap) {
+            isShifted = shouldCap
+            keyboardView.isShifted = shouldCap
+        }
+        keyboardView.isCapsLock = false
     }
 
     private fun handleBackspace() {
@@ -691,6 +756,7 @@ class VeloraImeService : InputMethodService() {
             keyboardView.layoutSpec = activeLayout()
             val action = (currentInputEditorInfo?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
             keyboardView.setImeActionType(action, isMyanmarActive)
+            updateEnglishAutoCaps()
             keyboardView.requestLayout()
             keyboardView.invalidate()
         }
@@ -780,6 +846,7 @@ class VeloraImeService : InputMethodService() {
             -5 -> {
                 handleBackspace()
                 lastHandwritingCommit = ""
+                updateEnglishAutoCaps()
             }
             10 -> {
                 MyanmarComposer.commitActiveSyllable(connection)
@@ -788,6 +855,7 @@ class VeloraImeService : InputMethodService() {
                     KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)
                 )
                 lastHandwritingCommit = ""
+                updateEnglishAutoCaps()
             }
             32 -> handleSpacebarDoubleTap()
             else -> {
@@ -808,7 +876,9 @@ class VeloraImeService : InputMethodService() {
         val before = connection.getTextBeforeCursor(32, 0)?.toString().orEmpty()
         val finishedWord = suggestionEngine.extractCurrentWord(before)
         if (finishedWord.isNotEmpty()) suggestionEngine.learnWord(finishedWord)
-        MyanmarPredictionEngine.learnFromSpaceCommit(this, connection)
+        MyanmarPredictionEngine.learnFromSpaceCommit(
+            this, connection, currentLayoutId == "my_mm_ios"
+        )
     }
 
     private fun handleSpacebarDoubleTap() {
@@ -833,11 +903,13 @@ class VeloraImeService : InputMethodService() {
             lastSpaceTapTime = 0L
         } else {
             learnCurrentWordBeforeCursor()
+            MyanmarPredictionEngine.learnFromSpaceCommit(this, ic, currentLayoutId == "my_mm_ios")
             ic.commitText(" ", 1)
             lastSpaceTapTime = now
         }
         lastHandwritingCommit = ""
         onKeyTypedUpdateBar()
+        updateEnglishAutoCaps()
     }
 
     private fun handleKeyAction(code: Int, label: String?) {
@@ -932,8 +1004,10 @@ class VeloraImeService : InputMethodService() {
         }
 
         val remainingSlots = (3 - barItems.size).coerceAtLeast(0)
-        val dynamicSuggestions = if (isMyanmarActive && !isSymbolsActive) {
-            MyanmarPredictionEngine.getSuggestions(this, currentInputConnection, true)
+        val dynamicSuggestions = if (!isSymbolsActive) {
+            MyanmarPredictionEngine.getSuggestions(
+                this, currentInputConnection, isMyanmarActive
+            )
         } else {
             suggestionEngine.getSuggestions(currentPrefix, false)
         }
