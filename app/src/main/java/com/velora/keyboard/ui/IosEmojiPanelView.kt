@@ -2,10 +2,13 @@ package com.velora.keyboard.ui
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
 import android.view.Gravity
 import android.widget.GridLayout
+import android.util.TypedValue
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -31,7 +34,35 @@ class IosEmojiPanelView @JvmOverloads constructor(
     private lateinit var bottomBar: LinearLayout
     private var currentTheme: KeyboardTheme = KeyboardTheme.IOS_LIGHT
 
+    private val recentEmojis = mutableListOf<String>()
+
+    private val ios26NewEmojis = listOf(
+        "\uD83E\uDEE9", "\uD83E\uDEAA", "\uD83E\uDEAF", "\uD83E\uDE88",
+        "\uD83E\uDE8D", "\uD83E\uDE8A", "\uD83E\uDE8E", "\uD83E\uDE9F",
+        "\uD83E\uDEC6", "\uD83E\uDEBE", "\uD83E\uDEDF", "\uD83E\uDE89",
+        "\uD83E\uDE8F", "🩰", "🤼", "👯", "🫠", "🫡", "🫢", "🫣", "🫤",
+        "🫥", "🫦", "🫧", "🫶"
+    )
+
+    private val customEmojiTypeface: Typeface? by lazy {
+        try {
+            Typeface.createFromAsset(context.assets, "fonts/AppleColorEmoji.ttf")
+        } catch (_: Exception) {
+            null
+        }
+    }
+    private val glyphCheckPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        customEmojiTypeface?.let { typeface = it }
+    }
+
+    private fun filterSupportedEmojis(rawList: List<String>): List<String> =
+        rawList.filter { emoji ->
+            try { glyphCheckPaint.hasGlyph(emoji) } catch (_: Exception) { true }
+        }
+
     private val categories = linkedMapOf(
+        "🕒" to recentEmojis,
+        "✨" to ios26NewEmojis,
         "😀" to listOf(
             "😀", "😃", "😄", "😁", "😆", "😅", "😂", "🤣",
             "😊", "😇", "🙂", "🙃", "😉", "😌", "😍", "🥰",
@@ -61,6 +92,7 @@ class IosEmojiPanelView @JvmOverloads constructor(
             "☕", "🍵", "🧋", "🥤", "🧃", "🍺", "🍰", "🍩"
         )
     )
+    private var selectedCategoryIndex = 1
 
     init {
         orientation = VERTICAL
@@ -97,11 +129,12 @@ class IosEmojiPanelView @JvmOverloads constructor(
         for ((icon, list) in categories) {
             val catBtn = TextView(context).apply {
                 text = icon
-                textSize = 18f
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
                 gravity = Gravity.CENTER
                 layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)
                 setOnClickListener {
                     KeyFeedbackManager.performFeedback(this, 32)
+                    selectedCategoryIndex = categories.keys.indexOf(icon)
                     loadEmojis(list)
                 }
             }
@@ -120,7 +153,7 @@ class IosEmojiPanelView @JvmOverloads constructor(
 
         addView(scrollView)
         addView(bottomBar)
-        loadEmojis(categories.values.first())
+        loadEmojis(categories.values.elementAt(selectedCategoryIndex))
     }
 
     private fun loadEmojis(emojis: List<String>) {
@@ -128,10 +161,12 @@ class IosEmojiPanelView @JvmOverloads constructor(
         val cellWidth = (resources.displayMetrics.widthPixels - (12f * density).toInt()) / 8
         val cellHeight = (42f * density).toInt()
 
-        for (emoji in emojis) {
+        val supported = filterSupportedEmojis(emojis)
+        for (emoji in supported) {
             val tv = TextView(context).apply {
                 text = emoji
-                textSize = 23f
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 23f)
+                customEmojiTypeface?.let { typeface = it }
                 gravity = Gravity.CENTER
                 layoutParams = GridLayout.LayoutParams().apply {
                     width = cellWidth
@@ -139,6 +174,8 @@ class IosEmojiPanelView @JvmOverloads constructor(
                 }
                 setOnClickListener {
                     KeyFeedbackManager.performFeedback(this, 32)
+                    if (emoji !in recentEmojis) recentEmojis.add(0, emoji)
+                    while (recentEmojis.size > 40) recentEmojis.removeAt(recentEmojis.lastIndex)
                     onEmojiSelected?.invoke(emoji)
                 }
             }
