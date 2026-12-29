@@ -313,7 +313,7 @@ class IosKeyboardView @JvmOverloads constructor(
                         val spaceText = when {
                             isTrackpadMode -> "◀ trackpad ▶"
                             isMyanmarLayout -> "မြန်မာ"
-                            else -> "space"
+                            else -> "English"
                         }
                         textPaint.color = theme.textColor
                         textPaint.textSize = 15f * density
