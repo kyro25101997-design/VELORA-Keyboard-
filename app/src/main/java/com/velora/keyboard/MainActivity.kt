@@ -105,7 +105,7 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
         })
         titleColumn.addView(TextView(this).apply {
-            text = "Myanmar · English · iOS-inspired"
+            text = AppStrings.appSubtitle(this)
             textSize = 12f
             setTextColor(Color.parseColor("#94A3B8"))
             setPadding(0, dp(2), 0, 0)
@@ -117,7 +117,7 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
             background = roundedBackground("#1E293B", 18)
             layoutParams = LinearLayout.LayoutParams(dp(48), dp(44)).apply { marginEnd = dp(8) }
-            contentDescription = "Open keyboard picker"
+            contentDescription = AppStrings.text(this, "open_picker")
             setOnClickListener { showInputPicker() }
         }
         val languageButton = TextView(this).apply {
@@ -128,7 +128,7 @@ class MainActivity : Activity() {
             background = roundedBackground("#334155", 14)
             setPadding(dp(12), 0, dp(12), 0)
             layoutParams = LinearLayout.LayoutParams(-2, dp(40))
-            contentDescription = "Switch app language"
+            contentDescription = AppStrings.text(this, "switch_language")
             setOnClickListener { toggleQuickLanguage() }
         }
         topBar.addView(titleColumn)
@@ -179,7 +179,7 @@ class MainActivity : Activity() {
         otpStatusShortcut = otpShortcut
 
         val section = TextView(this).apply {
-            text = "QUICK CONTROL"
+            text = AppStrings.text(this, "quick_control")
             textSize = 11f
             letterSpacing = 1.4f
             typeface = Typeface.DEFAULT_BOLD
@@ -228,7 +228,7 @@ class MainActivity : Activity() {
         }
 
         val voiceHint = TextView(this).apply {
-            text = "Offline Nara SAR · Model download and status"
+            text = AppStrings.text(this, "voice_hint")
             textSize = 11f
             setTextColor(Color.parseColor("#94A3B8"))
             setPadding(dp(3), dp(1), 0, dp(8))
@@ -236,7 +236,7 @@ class MainActivity : Activity() {
         content.addView(voiceHint)
 
         val testTitle = TextView(this).apply {
-            text = "LIVE TEST INPUT"
+            text = AppStrings.text(this, "live_test")
             textSize = 11f
             letterSpacing = 1.3f
             typeface = Typeface.DEFAULT_BOLD
@@ -261,7 +261,7 @@ class MainActivity : Activity() {
         content.addView(testBox, LinearLayout.LayoutParams(-1, -2))
 
         val footer = TextView(this).apply {
-            text = "VELORA Keyboard  ·  Built for Myanmar & English"
+            text = AppStrings.text(this, "footer")
             textSize = 10.5f
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#64748B"))
@@ -318,7 +318,7 @@ class MainActivity : Activity() {
             }
         }
         val title = TextView(this).apply {
-            text = label
+            text = AppStrings.text(context, "card_$label")
             textSize = 10.5f
             letterSpacing = 0.35f
             gravity = Gravity.CENTER
@@ -364,26 +364,26 @@ class MainActivity : Activity() {
         val enabled = isImeEnabled()
         val selected = isImeSelected()
         homeStatusBanner.text = when {
-            !enabled -> "⚠  Keyboard is not enabled  ·  Tap to open Input Method Settings"
-            selected -> "●  Your phone is using VELORA UNICODE  ·  Ready"
-            else -> "✓  VELORA is enabled  ·  Select it as your active keyboard"
+            !enabled -> AppStrings.text(this, "home_not_enabled")
+            selected -> AppStrings.text(this, "home_selected")
+            else -> AppStrings.text(this, "home_enabled")
         }
         homeStatusBanner.background = roundedBackground(
             if (enabled && selected) "#16352D" else "#49321B", 16
         )
         if (::enabledBadge.isInitialized) {
-            enabledBadge.text = if (enabled) "ENABLED ✓" else "NOT ENABLED"
+            enabledBadge.text = AppStrings.text(this, if (enabled) "enabled" else "not_enabled")
             enabledBadge.setTextColor(if (enabled) Color.parseColor("#86EFAC") else Color.parseColor("#FBBF24"))
         }
         if (::activeBadge.isInitialized) {
-            activeBadge.text = if (selected) "ACTIVE ✓" else "NOT ACTIVE"
+            activeBadge.text = AppStrings.text(this, if (selected) "active" else "not_active")
             activeBadge.setTextColor(if (selected) Color.parseColor("#86EFAC") else Color.parseColor("#FBBF24"))
         }
         if (::otpStatusShortcut.isInitialized) {
             val listeners = Settings.Secure.getString(contentResolver, "enabled_notification_listeners").orEmpty()
             val component = ComponentName(this, VeloraNotificationListener::class.java).flattenToString()
             val allowed = listeners.split(':').any { it.equals(component, ignoreCase = true) }
-            otpStatusShortcut.text = if (allowed) "✓ OTP Auto-Catcher access enabled" else "＋ Enable OTP Auto-Catcher notification access"
+            otpStatusShortcut.text = AppStrings.text(this, if (allowed) "otp_enabled" else "otp_enable")
         }
     }
 
@@ -403,21 +403,21 @@ class MainActivity : Activity() {
         )
         val current = KeyboardPrefs.getThemeMode(this)
         AlertDialog.Builder(this)
-            .setTitle("Choose Keyboard Theme")
+            .setTitle(AppStrings.text(this, "theme_title"))
             .setSingleChoiceItems(modes.map { it.second }.toTypedArray(), modes.indexOfFirst { it.first == current }) { dialog, which ->
                 KeyboardPrefs.setThemeMode(this, modes[which].first)
                 dialog.dismiss()
                 recreate()
             }
-            .setNegativeButton("CANCEL", null)
+            .setNegativeButton(AppStrings.text(this, "cancel"), null)
             .show()
     }
 
     private fun showLanguageDialog() {
         val languages = UiLang.entries.toTypedArray()
         AlertDialog.Builder(this)
-            .setTitle("App Language")
-            .setSingleChoiceItems(languages.map { it.label }.toTypedArray(), languages.indexOf(KeyboardPrefs.getUiLang(this))) { dialog, which ->
+            .setTitle(AppStrings.text(this, "language_title"))
+            .setSingleChoiceItems(languages.map { lang -> when (lang) { UiLang.AUTO -> AppStrings.text(this, "language_auto"); UiLang.MYANMAR -> AppStrings.text(this, "language_my"); UiLang.ENGLISH -> AppStrings.text(this, "language_en") } }.toTypedArray(), languages.indexOf(KeyboardPrefs.getUiLang(this))) { dialog, which ->
                 KeyboardPrefs.setUiLang(this, languages[which])
                 dialog.dismiss()
                 recreate()
@@ -432,7 +432,7 @@ class MainActivity : Activity() {
             setPadding(dp(22), dp(8), dp(22), dp(4))
         }
         val heightText = TextView(this).apply {
-            text = "Key height: ${KeyboardPrefs.getHeightScale(this@MainActivity)}%"
+            text = "${AppStrings.text(this@MainActivity, "key_height")}: ${KeyboardPrefs.getHeightScale(this@MainActivity)}%"
             textSize = 14f
             setTextColor(Color.DKGRAY)
         }
@@ -443,7 +443,7 @@ class MainActivity : Activity() {
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                     val value = progress + 80
-                    heightText.text = "Key height: ${value}%"
+                    heightText.text = "${AppStrings.text(this@MainActivity, "key_height")}: ${value}%"
                     KeyboardPrefs.setHeightScale(this@MainActivity, value)
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
@@ -460,15 +460,16 @@ class MainActivity : Activity() {
                 setPadding(0, dp(7), 0, dp(7))
             })
         }
-        addSwitch("Haptic feedback", KeyboardPrefs.isHapticEnabled(this)) { KeyboardPrefs.setHapticEnabled(this, it) }
-        addSwitch("iOS touch sound", KeyboardPrefs.isSoundEnabled(this)) { KeyboardPrefs.setSoundEnabled(this, it) }
-        addSwitch("Show key hints", KeyboardPrefs.isShowHintsEnabled(this)) { KeyboardPrefs.setShowHintsEnabled(this, it) }
-        AlertDialog.Builder(this).setTitle("Keyboard Options").setView(panel)
-            .setPositiveButton("DONE", null).show()
+        addSwitch(AppStrings.text(this, "haptic"), KeyboardPrefs.isHapticEnabled(this)) { KeyboardPrefs.setHapticEnabled(this, it) }
+        addSwitch(AppStrings.text(this, "sound"), KeyboardPrefs.isSoundEnabled(this)) { KeyboardPrefs.setSoundEnabled(this, it) }
+        addSwitch(AppStrings.text(this, "hints"), KeyboardPrefs.isShowHintsEnabled(this)) { KeyboardPrefs.setShowHintsEnabled(this, it) }
+        AlertDialog.Builder(this).setTitle(AppStrings.text(this, "options_title")).setView(panel)
+            .setPositiveButton(AppStrings.text(this, "done"), null).show()
     }
 
     private fun showGuideDialog() {
-        val guideText = """
+        val guideText = AppStrings.guide(this)
+        /*
             ၁။ ကီးဘုတ် စတင်ဖွင့်နည်း (Setup)
             • Enable Keyboard ကို နှိပ်ပြီး VELORA Keyboard ကို ဖွင့်ပါ။
             • Select Keyboard ကို နှိပ်ပြီး VELORA Keyboard ကို ရွေးချယ်ပါ။
@@ -492,6 +493,7 @@ class MainActivity : Activity() {
             ၅။ အလိုအလျောက် OTP ဖမ်းယူခြင်း
             • SMS သို့မဟုတ် Notification မှ ဝင်လာသော OTP ကုဒ်များကို ကီးဘုတ်အပေါ်ဘားတွင် 🔑 123456 ပုံစံဖြင့် အလိုအလျောက် ပြသပေးပါသည်။
         """.trimIndent()
+        */
         val density = resources.displayMetrics.density
         val scrollView = ScrollView(this).apply { setBackgroundColor(Color.parseColor("#1C1C1E")) }
         val messageView = TextView(this).apply {
@@ -504,8 +506,8 @@ class MainActivity : Activity() {
         }
         scrollView.addView(messageView)
         val dialog = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("VELORA User Guide").setView(scrollView)
-            .setPositiveButton("နားလည်ပါပြီ", null).create()
+            .setTitle(AppStrings.text(this, "guide_title")).setView(scrollView)
+            .setPositiveButton(AppStrings.text(this, "guide_ok"), null).create()
         dialog.setOnShowListener {
             dialog.window?.setBackgroundDrawable(android.graphics.drawable.GradientDrawable().apply {
                 setColor(Color.parseColor("#1C1C1E"))
@@ -540,16 +542,16 @@ class MainActivity : Activity() {
         scrollView.addView(logTextView)
 
         android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
-            .setTitle("VELORA Error History (${errors.size}/25)")
+            .setTitle(if (AppStrings.isMyanmarUi(this)) "VELORA အမှားမှတ်တမ်း (${errors.size}/25)" else "VELORA Error History (${errors.size}/25)")
             .setView(scrollView)
-            .setPositiveButton("COPY ALL") { _, _ ->
+            .setPositiveButton(AppStrings.text(this, "copy_all")) { _, _ ->
                 val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
                 cm.setPrimaryClip(android.content.ClipData.newPlainText("VELORA Errors", headerInfo))
             }
-            .setNeutralButton("CLEAR") { _, _ ->
+            .setNeutralButton(AppStrings.text(this, "clear")) { _, _ ->
                 ErrorDiagnosticLogger.clearAll(this)
             }
-            .setNegativeButton("CLOSE", null)
+            .setNegativeButton(AppStrings.text(this, "close"), null)
             .show()
     }
 
@@ -605,9 +607,9 @@ class MainActivity : Activity() {
             .flattenToString()
         val enabled = enabledListeners.split(':').any { it.equals(component, ignoreCase = true) }
         btnOtpAccess.text = if (enabled) {
-            "✓ OTP Notification Access ဖွင့်ထားသည်"
+            if (AppStrings.isMyanmarUi(this)) "✓ OTP အသိပေးချက်ဝင်ရောက်ခွင့် ဖွင့်ထားသည်" else "✓ OTP Notification Access enabled"
         } else {
-            "4. Enable OTP Notification Access"
+            if (AppStrings.isMyanmarUi(this)) "၄။ OTP အသိပေးချက်ဝင်ရောက်ခွင့် ဖွင့်ရန်" else "4. Enable OTP Notification Access"
         }
     }
 
@@ -651,28 +653,28 @@ class MainActivity : Activity() {
         when {
             VoiceDownloadService.isDownloading -> {
                 setBadgeStyle(rowVoiceStatus, VoiceDownloadService.latestStatus, iosOrange)
-                btnVoiceSetup.text = "Nara SAR Model ဒေါင်းလုဒ်လုပ်နေသည်…"
+                btnVoiceSetup.text = if (AppStrings.isMyanmarUi(this)) "Nara SAR အသံမော်ဒယ် ဒေါင်းလုဒ်လုပ်နေသည်…" else "Downloading Nara SAR voice model…"
             if (::voiceCardStatus.isInitialized) voiceCardStatus.text = "DOWNLOADING…"
         if (::voiceCardStatus.isInitialized) voiceCardStatus.text = "DOWNLOADING…"
             }
             !hasStorage -> {
-                setBadgeStyle(rowVoiceStatus, "Storage Permission လိုအပ်သည်", iosOrange)
-                btnVoiceSetup.text = "3. Setup Offline Voice (Allow All Files Access)"
+                setBadgeStyle(rowVoiceStatus, if (AppStrings.isMyanmarUi(this)) "သိုလှောင်ခွင့်ပြုချက် လိုအပ်သည်" else "Storage permission required", iosOrange)
+                btnVoiceSetup.text = if (AppStrings.isMyanmarUi(this)) "၃။ အော့ဖ်လိုင်းအသံစနစ်အတွက် သိုလှောင်ခွင့်ပြုပါ" else "3. Setup Offline Voice (Allow All Files Access)"
             if (::voiceCardStatus.isInitialized) voiceCardStatus.text = "STORAGE NEEDED"
             }
             hasModel && hasMic -> {
-                setBadgeStyle(rowVoiceStatus, "✓ Offline Voice Ready", Color.parseColor("#4ADE80"))
-                btnVoiceSetup.text = "✓ Nara SAR Voice Model အသင့်ရှိနေပါပြီ (Offline Ready)"
+                setBadgeStyle(rowVoiceStatus, if (AppStrings.isMyanmarUi(this)) "✓ အော့ဖ်လိုင်းအသံစနစ် အသင့်ဖြစ်ပါပြီ" else "✓ Offline Voice Ready", Color.parseColor("#4ADE80"))
+                btnVoiceSetup.text = if (AppStrings.isMyanmarUi(this)) "✓ Nara SAR အသံမော်ဒယ် အသင့်ဖြစ်ပါပြီ" else "✓ Nara SAR voice model is ready"
             if (::voiceCardStatus.isInitialized) voiceCardStatus.text = "READY ✓"
             }
             hasModel -> {
-                setBadgeStyle(rowVoiceStatus, "Model ရှိပြီး — Mic Permission လိုအပ်သည်", iosOrange)
-                btnVoiceSetup.text = "✓ Model တွေ့ရှိပြီး — Mic Permission ဖွင့်ပါ"
+                setBadgeStyle(rowVoiceStatus, if (AppStrings.isMyanmarUi(this)) "မော်ဒယ်ရှိပြီး — မိုက်ခွင့်ပြုချက် လိုအပ်သည်" else "Model installed — microphone permission required", iosOrange)
+                btnVoiceSetup.text = if (AppStrings.isMyanmarUi(this)) "✓ မော်ဒယ်ရှိပါပြီ — မိုက်ခွင့်ပြုချက် ဖွင့်ပါ" else "✓ Model found — enable microphone permission"
             if (::voiceCardStatus.isInitialized) voiceCardStatus.text = "MIC NEEDED"
             }
             else -> {
                 setBadgeStyle(rowVoiceStatus, VoiceDownloadService.latestStatus, Color.LTGRAY)
-                btnVoiceSetup.text = "3. Setup Offline Voice (Download Model)"
+                btnVoiceSetup.text = if (AppStrings.isMyanmarUi(this)) "၃။ အော့ဖ်လိုင်းအသံမော်ဒယ် ဒေါင်းလုဒ်လုပ်ရန်" else "3. Setup Offline Voice (Download Model)"
             if (::voiceCardStatus.isInitialized) voiceCardStatus.text = "≈366 MB"
             }
         }
