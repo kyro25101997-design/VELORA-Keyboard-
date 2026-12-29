@@ -133,32 +133,21 @@ class NaraSarEngine(private val context: Context) {
             postMain { onError("Downloads Folder သုံးရန် Storage Permission ဖွင့်ပေးပါ") }
             return
         }
+        if (!isModelCachedOnDevice()) {
+            postMain { onError("Nara SAR Model မရှိသေးပါ။ Download လုပ်ပေးပါ။") }
+            return
+        }
         isPreparing = true
-        thread(name = "NaraSar-ModelSetup") {
+        thread(name = "NaraSar-ModelLoad") {
             try {
-                if (!isModelCachedOnDevice()) {
-                    sharedModelDir.mkdirs()
-                    postMain { onProgress("Nara SAR acoustic model ဒေါင်းလုဒ်...") }
-                    downloadFile(MODEL_URL, onnxFile, MODEL_SHA) { percent ->
-                        postMain { onProgress("Acoustic model: " + percent + "%") }
-                    }
-                    postMain { onProgress("Nara SAR bilingual language model ဒေါင်းလုဒ်...") }
-                    downloadFile(LM_URL, lmFile, LM_SHA) { percent ->
-                        postMain { onProgress("Language model: " + percent + "%") }
-                    }
-                    downloadFile(CONFIG_URL, configFile, CONFIG_SHA) { percent ->
-                        postMain { onProgress("Nara config: " + percent + "%") }
-                    }
-                    downloadFile(LICENSE_URL, File(sharedModelDir, "LICENSE"), LICENSE_SHA) { }
-                    downloadFile(NOTICE_URL, File(sharedModelDir, "NOTICE"), NOTICE_SHA) { }
-                }
+                postMain { onProgress("Nara SAR Model ဖွင့်နေသည်...") }
                 loadOnnxSession()
                 NaraSarFinalDecoder(sharedModelDir).close()
                 postMain { onReady() }
             } catch (error: Exception) {
                 ErrorDiagnosticLogger.logSilent("Nara SAR model/ONNX preparation error", error)
                 Log.e(TAG, "Unable to prepare Nara SAR", error)
-                postMain { onError(error.message ?: "Nara SAR Model ပြင်ဆင်မရပါ") }
+                postMain { onError(error.message ?: "Nara SAR Model ဖွင့်မရပါ") }
             } finally {
                 isPreparing = false
             }
