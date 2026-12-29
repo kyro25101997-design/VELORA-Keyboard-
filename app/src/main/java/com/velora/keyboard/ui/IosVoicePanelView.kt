@@ -13,11 +13,13 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.velora.keyboard.feedback.KeyFeedbackManager
 import com.velora.keyboard.theme.KeyboardTheme
+import com.velora.keyboard.theme.ThemeablePanel
+import com.velora.keyboard.theme.PanelThemeHelper
 
 class IosVoicePanelView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
-) : LinearLayout(context, attrs) {
+) : LinearLayout(context, attrs), ThemeablePanel {
 
     var onMicToggleClicked: (() -> Unit)? = null
     var onSwitchToKeyboard: (() -> Unit)? = null
@@ -31,6 +33,7 @@ class IosVoicePanelView @JvmOverloads constructor(
     private val btnBackspaceIcon: ImageView
     private val waveView: WaveformBarView
     private var currentTheme: KeyboardTheme = KeyboardTheme.IOS_LIGHT
+    private var isListening: Boolean = false
 
     init {
         orientation = VERTICAL
@@ -53,7 +56,7 @@ class IosVoicePanelView @JvmOverloads constructor(
 
         val micBg = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(Color.parseColor("#007AFF"))
+            setColor(KeyboardTheme.IOS_LIGHT.actionReturnBgColor)
         }
 
         micButton = ImageView(context).apply {
@@ -112,9 +115,10 @@ class IosVoicePanelView @JvmOverloads constructor(
     }
 
     fun setListeningState(listening: Boolean, message: String) {
+        isListening = listening
         statusText.text = message
         val micBg = micButton.background as GradientDrawable
-        micBg.setColor(if (listening) Color.parseColor("#FF3B30") else Color.parseColor("#007AFF"))
+        micBg.setColor(if (listening) Color.parseColor("#FF3B30") else currentTheme.actionReturnBgColor)
         if (!listening) waveView.updateAmplitude(0f)
     }
 
@@ -126,27 +130,24 @@ class IosVoicePanelView @JvmOverloads constructor(
         waveView.updateAmplitude(rms)
     }
 
-    fun applyTheme(theme: KeyboardTheme) {
+    override fun applyTheme(theme: KeyboardTheme) {
         currentTheme = theme
-        val bg = when (theme) {
-            KeyboardTheme.IOS_LIGHT -> Color.parseColor("#D1D3D9")
-            KeyboardTheme.IOS_DARK -> Color.parseColor("#1B1B1B")
-            KeyboardTheme.LIQUID_GLASS -> Color.parseColor("#E61E293B")
-        }
-        setBackgroundColor(bg)
+        PanelThemeHelper.applyPanelBackground(this, theme)
         statusText.setTextColor(theme.textColor)
-        creditText.setTextColor(theme.textColor)
-        creditText.alpha = 0.65f
+        creditText.setTextColor(theme.hintTextColor)
+        creditText.alpha = 0.8f
 
-        val keyBg = GradientDrawable().apply {
-            setColor(theme.keySpecialColor)
-            cornerRadius = 5f * density
-        }
-        btnKeyboardIcon.background = keyBg
-        btnBackspaceIcon.background = keyBg.constantState?.newDrawable()?.mutate()
-
-        btnKeyboardIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -106, theme.textColor))
-        btnBackspaceIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -5, theme.textColor))
+        (micButton.background as? GradientDrawable)?.setColor(
+            if (isListening) Color.RED else theme.actionReturnBgColor
+        )
+        micButton.setImageDrawable(
+            KeyIconRenderer.createIconDrawable(context, -105, theme.actionReturnTextColor, (28f * density).toInt())
+        )
+        btnKeyboardIcon.background = PanelThemeHelper.createCardDrawable(theme, 8f * density, true, density)
+        btnBackspaceIcon.background = PanelThemeHelper.createCardDrawable(theme, 8f * density, true, density)
+        btnKeyboardIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -106, theme.iconColor, (20f * density).toInt()))
+        btnBackspaceIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -5, theme.iconColor, (20f * density).toInt()))
+        invalidate()
     }
 
     private class WaveformBarView(context: Context) : View(context) {
