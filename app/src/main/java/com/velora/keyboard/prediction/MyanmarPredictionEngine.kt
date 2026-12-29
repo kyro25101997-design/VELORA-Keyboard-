@@ -2,6 +2,7 @@ package com.velora.keyboard.prediction
 
 import android.content.Context
 import android.view.inputmethod.InputConnection
+import com.velora.keyboard.composition.MyanmarComposer
 
 object MyanmarPredictionEngine {
     private const val PREFS_NAME = "velora_user_words"
@@ -65,18 +66,25 @@ object MyanmarPredictionEngine {
 
     fun commitSelectedSuggestion(context: Context, ic: InputConnection?, selectedWord: String) {
         if (ic == null) return
-        val before = ic.getTextBeforeCursor(32, 0)?.toString().orEmpty()
-        val prefix = before.takeLastWhile { !it.isWhitespace() && it != '။' && it != '၊' && it != '.' }
+        // Clear the active composing buffer before replacing its visible prefix.
+        MyanmarComposer.resetState()
+
+        val before = ic.getTextBeforeCursor(32, 0)?.toString() ?: ""
+        val currentPrefix = before.takeLastWhile {
+            !it.isWhitespace() && it != '။' && it != '၊' && it != '.'
+        }
+
         ic.beginBatchEdit()
         try {
-            if (prefix.isNotEmpty() && selectedWord.startsWith(prefix)) {
-                ic.deleteSurroundingText(prefix.length, 0)
+            if (currentPrefix.isNotEmpty() && selectedWord.startsWith(currentPrefix)) {
+                ic.deleteSurroundingText(currentPrefix.length, 0)
             }
             ic.commitText("$selectedWord ", 1)
             ic.finishComposingText()
         } finally {
             ic.endBatchEdit()
         }
+
         learnWord(context, selectedWord)
     }
 
