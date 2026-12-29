@@ -99,7 +99,7 @@ class NaraSarEngine(private val context: Context) {
             "Nara SAR context mismatch"
         }
         if (pcm16k.isEmpty()) return ""
-        check(ortSession != null) { "Nara SAR Model မဖွင့်ရသေးပါ" }
+        check(ortSession != null) { "VOICE_MODEL_NOT_READY" }
         val floatSamples = FloatArray(pcm16k.size) { index -> pcm16k[index] / 32768.0f }
         return runInference(floatSamples)
     }
@@ -111,28 +111,28 @@ class NaraSarEngine(private val context: Context) {
         onError: (String) -> Unit
     ) {
         if (isPreparing) {
-            postMain { onProgress("Nara SAR Model ပြင်ဆင်နေပြီးပါပြီ...") }
+            postMain { onProgress("VOICE_MODEL_PREPARED") }
             return
         }
         if (!hasStoragePermission()) {
-            postMain { onError("Downloads Folder သုံးရန် Storage Permission ဖွင့်ပေးပါ") }
+            postMain { onError("VOICE_MODEL_STORAGE_REQUIRED") }
             return
         }
         if (!isModelCachedOnDevice()) {
-            postMain { onError("Nara SAR Model မရှိသေးပါ။ Download လုပ်ပေးပါ။") }
+            postMain { onError("VOICE_MODEL_MISSING_DOWNLOAD") }
             return
         }
         isPreparing = true
         thread(name = "NaraSar-ModelLoad") {
             try {
-                postMain { onProgress("Nara SAR Model ဖွင့်နေသည်...") }
+                postMain { onProgress("VOICE_MODEL_OPENING") }
                 loadOnnxSession()
                 NaraSarFinalDecoder(sharedModelDir).close()
                 postMain { onReady() }
             } catch (error: Exception) {
                 ErrorDiagnosticLogger.logSilent("Nara SAR model/ONNX preparation error", error)
                 Log.e(TAG, "Unable to prepare Nara SAR", error)
-                postMain { onError(error.message ?: "Nara SAR Model ဖွင့်မရပါ") }
+                postMain { onError("VOICE_MODEL_OPEN_FAILED") }
             } finally {
                 isPreparing = false
             }
@@ -167,7 +167,7 @@ class NaraSarEngine(private val context: Context) {
             AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT
         )
-        check(minimumBuffer > 0) { "ဒီဖုန်းမှာ 16 kHz AudioRecord မရနိုင်ပါ" }
+        check(minimumBuffer > 0) { "VOICE_AUDIO_UNSUPPORTED" }
 
         val recorder = AudioRecord(
             MediaRecorder.AudioSource.MIC,
@@ -178,7 +178,7 @@ class NaraSarEngine(private val context: Context) {
         )
         check(recorder.state == AudioRecord.STATE_INITIALIZED) {
             recorder.release()
-            "Microphone ကို စတင်ဖွင့်မရပါ"
+            "VOICE_MIC_START_FAILED"
         }
 
         synchronized(sampleLock) { recordedSamples.clear() }
@@ -227,13 +227,13 @@ class NaraSarEngine(private val context: Context) {
         val samples = synchronized(sampleLock) { recordedSamples.toFloatArray() }
         thread(name = "NaraSar-Inference") {
             try {
-                check(samples.size >= SAMPLE_RATE / 2) { "အသံတိုလွန်းနေပါသည်။ ထပ်ပြောကြည့်ပါ။" }
+                check(samples.size >= SAMPLE_RATE / 2) { "VOICE_AUDIO_TOO_SHORT" }
                 val transcript = runInference(samples)
                 postMain { onResult(transcript) }
             } catch (error: Exception) {
                 ErrorDiagnosticLogger.logSilent("Nara SAR ONNX inference error", error)
                 Log.e(TAG, "Transcription failed", error)
-                postMain { onError(error.message ?: "အသံကို စာသားပြောင်းမရပါ") }
+                postMain { onError("VOICE_TRANSCRIPTION_FAILED") }
             }
         }
     }
