@@ -1,6 +1,14 @@
 package com.velora.keyboard
 
 import android.Manifest
+import android.app.AlertDialog
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -13,6 +21,8 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
 import com.velora.keyboard.clipboard.ClipboardHistoryManager
 import com.velora.keyboard.diagnostic.ErrorDiagnostic
 import com.velora.keyboard.diagnostic.ErrorDiagnosticLogger
@@ -36,6 +46,7 @@ import com.velora.keyboard.ui.IosVoicePanelView
 import com.velora.keyboard.voice.NaraSarEngine
 import com.velora.keyboard.voice.NaraSarRuntime
 import com.velora.keyboard.voice.VoiceDownloadService
+import androidx.core.content.ContextCompat
 
 class VeloraImeService : InputMethodService() {
 
@@ -63,6 +74,30 @@ class VeloraImeService : InputMethodService() {
     private var isVoiceRecording = false
     private var isVoiceModelLoaded = false
     private var isVoiceModelLoading = false
+    private var voiceDownloadDialog: AlertDialog? = null
+    private var voiceDownloadProgress: ProgressBar? = null
+    private var voiceDownloadStatus: TextView? = null
+    private var voiceDownloadReceiverRegistered = false
+    private val voiceDownloadReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != VoiceDownloadService.ACTION_PROGRESS) return
+            val status = intent.getStringExtra(VoiceDownloadService.EXTRA_STATUS).orEmpty()
+            val done = intent.getBooleanExtra(VoiceDownloadService.EXTRA_DONE, false)
+            voiceDownloadStatus?.text = status
+            val percent = Regex("(\\d{1,3})%").find(status)?.groupValues?.get(1)?.toIntOrNull()
+            voiceDownloadProgress?.let { bar ->
+                bar.isIndeterminate = percent == null
+                if (percent != null) bar.progress = percent.coerceIn(0, 100)
+            }
+            if (done && status.startsWith("✓")) {
+                voiceDownloadDialog?.dismiss()
+                voiceDownloadDialog = null
+                prepareInstalledVoiceModel()
+            } else if (done) {
+                voiceDownloadStatus?.text = "$status\nDownload မပြီးသေးပါ။ ထပ်စမ်းနိုင်ပါတယ်။"
+            }
+        }
+    }
     private var lastHandwritingCommit = ""
     private var currentLayoutId = "my_mm_ios"
     private var preferredLayoutId = "my_mm_ios"
@@ -103,6 +138,14 @@ class VeloraImeService : InputMethodService() {
         }
         naraSarEngine = NaraSarEngine(this)
         NaraSarRuntime.attach(naraSarEngine)
+        val filter = IntentFilter(VoiceDownloadService.ACTION_PROGRESS)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(voiceDownloadReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(voiceDownloadReceiver, filter)
+        }
+        voiceDownloadReceiverRegistered = true
         myanmarLayout = loadLayoutFromAssets("my_mm_ios")
         englishLayout = loadLayoutFromAssets("en_us_ios")
         symbolsLayout = loadLayoutFromAssets("symbols_ios")
@@ -420,9 +463,7 @@ class VeloraImeService : InputMethodService() {
         if (isVoiceModelLoaded) {
             try {
                 isVoiceRecording = voicePanelView.startListening()
-                if (!isVoiceRecording) {
-                    voicePanelView.setStatusMessage(com.velora.keyboard.i18n.AppStrings.text(this, "voice_wait"))
-                }
+                if (!isVoiceRecording) voicePanelView.setStatusMessage(com.velora.keyboard.i18n.AppStrings.text(this, "voice_wait"))
             } catch (error: Exception) {
                 ErrorDiagnosticLogger.logSilent("Voice panel failed to start AudioRecord", error)
                 isVoiceRecording = false
@@ -431,13 +472,27 @@ class VeloraImeService : InputMethodService() {
             return
         }
         if (VoiceDownloadService.isDownloading) {
-            voicePanelView.setStatusMessage(VoiceDownloadService.latestStatus)
+            showVoiceDownloadDialog(showPrompt = false)
             return
         }
-        if (isVoiceModelLoading) {
-            voicePanelView.setStatusMessage(com.velora.keyboard.i18n.AppStrings.text(this, "voice_model_loading"))
+        if (naraSarEngine.isModelCachedOnDevice()) prepareInstalledVoiceModel()
+        else showVoiceDownloadDialog(showPrompt = true)
+    }
+
+    private fun checkVoiceModelWhenPanelOpens() {
+        if (!naraSarEngine.hasStoragePermission()) {
+            voicePanelView.setStatusMessage(com.velora.keyboard.i18n.AppStrings.text(this, "voice_storage_permission"))
             return
         }
+        when {
+            VoiceDownloadService.isDownloading -> showVoiceDownloadDialog(showPrompt = false)
+            naraSarEngine.isModelCachedOnDevice() -> prepareInstalledVoiceModel()
+            else -> showVoiceDownloadDialog(showPrompt = true)
+        }
+    }
+
+    private fun prepareInstalledVoiceModel() {
+        if (isVoiceModelLoaded || isVoiceModelLoading) return
         isVoiceModelLoading = true
         voicePanelView.setStatusMessage(com.velora.keyboard.i18n.AppStrings.text(this, "voice_model_checking"))
         naraSarEngine.ensureModelReady(
@@ -445,16 +500,93 @@ class VeloraImeService : InputMethodService() {
             onReady = {
                 isVoiceModelLoading = false
                 isVoiceModelLoaded = true
-                voicePanelView.post {
-                    voicePanelView.setStatusMessage(com.velora.keyboard.i18n.AppStrings.text(this, "voice_ready_speak"))
-                    handleVoiceMicToggle()
-                }
+                voicePanelView.post { voicePanelView.setStatusMessage(com.velora.keyboard.i18n.AppStrings.text(this, "voice_ready_speak")) }
             },
             onError = { error ->
                 isVoiceModelLoading = false
+                isVoiceModelLoaded = false
                 voicePanelView.post { voicePanelView.setStatusMessage(error) }
             }
         )
+    }
+
+    private fun showVoiceDownloadDialog(showPrompt: Boolean) {
+        if (voiceDownloadDialog?.isShowing == true) return
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(20), dp(22), dp(12))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(25, 31, 43))
+                cornerRadius = dp(24).toFloat()
+                setStroke(dp(1), 0x33FFFFFF)
+            }
+        }
+        val title = TextView(this).apply {
+            text = "VELORA Voice Model"
+            textSize = 18f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+        }
+        val description = TextView(this).apply {
+            text = if (showPrompt) "Nara SAR Offline Model လိုအပ်ပါတယ်။\nခန့်မှန်း ဒေါင်းလုဒ်ပမာဏ — 450 MB\nDownload ပြီးလျှင် ဖုန်းထဲမှာ သိမ်းထားပြီး နောက်တစ်ခါ ထပ်မဒေါင်းပါ။"
+                else "Nara SAR Model ဒေါင်းလုဒ်လုပ်နေသည်။ App ပိတ်ထားလည်း ဆက်လုပ်ပါမည်။"
+            textSize = 13f
+            setTextColor(0xFFB8C2D1.toInt())
+            setPadding(0, dp(10), 0, dp(16))
+        }
+        val status = TextView(this).apply {
+            text = if (showPrompt) "Download မစရသေးပါ" else VoiceDownloadService.latestStatus
+            textSize = 12f
+            setTextColor(Color.WHITE)
+        }
+        val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            isIndeterminate = !showPrompt
+            progress = 0
+            progressTintList = android.content.res.ColorStateList.valueOf(0xFF60A5FA.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x33475566)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(6)).apply {
+                topMargin = dp(10)
+                bottomMargin = dp(8)
+            }
+            visibility = if (showPrompt) View.GONE else View.VISIBLE
+        }
+        panel.addView(title)
+        panel.addView(description)
+        panel.addView(status)
+        panel.addView(progress)
+        val dialog = AlertDialog.Builder(this)
+            .setView(panel)
+            .setNegativeButton(if (showPrompt) "နောက်မှ" else "ပိတ်မယ်", null)
+            .setPositiveButton(if (showPrompt) "Download လုပ်မယ်" else "နောက်ခံမှာ ဆက်လုပ်မယ်", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(0xFF60A5FA.toInt())
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(0xFFB8C2D1.toInt())
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (showPrompt && !VoiceDownloadService.isDownloading) {
+                    ContextCompat.startForegroundService(this, Intent(this, VoiceDownloadService::class.java))
+                    description.text = "Download ကို Background မှာ ဆက်လုပ်နိုင်ပါတယ်။ Notification Bar မှာ တကယ့် Progress ကို ကြည့်နိုင်ပါတယ်။"
+                    status.text = "Download စတင်နေသည်..."
+                    progress.visibility = View.VISIBLE
+                    progress.isIndeterminate = true
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).text = "နောက်ခံမှာ ဆက်လုပ်မယ်"
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { dialog.dismiss() }
+                } else dialog.dismiss()
+            }
+        }
+        voiceDownloadStatus = status
+        voiceDownloadProgress = progress
+        voiceDownloadDialog = dialog
+        dialog.setOnDismissListener {
+            if (voiceDownloadDialog === dialog) voiceDownloadDialog = null
+            voiceDownloadStatus = null
+            voiceDownloadProgress = null
+        }
+        dialog.show()
     }
 
     private fun switchPanel(target: ActivePanel) {
@@ -519,10 +651,8 @@ class VeloraImeService : InputMethodService() {
                     clipboardPanelView.setClips(clipboardManager.getItems())
                 }
                 ActivePanel.VOICE -> {
-                    voicePanelView.setListeningState(
-                        false,
-                        "စကားပြောရန် မိုက်ခလုတ်ကို နှိပ်ပါ"
-                    )
+                    voicePanelView.setListeningState(false, "စကားပြောရန် မိုက်ခလုတ်ကို နှိပ်ပါ")
+                    checkVoiceModelWhenPanelOpens()
                 }
             }
             applyCurrentTheme()
@@ -1079,6 +1209,11 @@ class VeloraImeService : InputMethodService() {
         }
         if (::handwritingManager.isInitialized) handwritingManager.close()
         if (::clipboardManager.isInitialized) clipboardManager.release()
+        voiceDownloadDialog?.dismiss()
+        if (voiceDownloadReceiverRegistered) {
+            unregisterReceiver(voiceDownloadReceiver)
+            voiceDownloadReceiverRegistered = false
+        }
         if (::naraSarEngine.isInitialized) {
             NaraSarRuntime.detach(naraSarEngine)
             naraSarEngine.release()
