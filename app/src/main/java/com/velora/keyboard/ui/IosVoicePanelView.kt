@@ -11,6 +11,7 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.Gravity
 import android.view.MotionEvent
@@ -38,10 +39,13 @@ class IosVoicePanelView @JvmOverloads constructor(
     var onAutoStopDetected: (() -> Unit)? = null
     var onSwitchToKeyboard: (() -> Unit)? = null
     var onBackspaceClicked: (() -> Unit)? = null
+    var onPauseToggleClicked: (() -> Unit)? = null
+    var onCancelClicked: (() -> Unit)? = null
+    var onFinishClicked: (() -> Unit)? = null
 
     private companion object {
         const val SAMPLE_RATE = 16000
-        const val MAX_RECORD_SECONDS = 30
+        const val MAX_RECORD_SECONDS = 60
         const val MAX_SAMPLES = SAMPLE_RATE * MAX_RECORD_SECONDS
         const val VAD_SILENCE_DURATION_MS = 1_500L
         const val VAD_SPEECH_THRESHOLD_RMS = 500.0
@@ -65,10 +69,24 @@ class IosVoicePanelView @JvmOverloads constructor(
     private var recordingThread: Thread? = null
     @Volatile private var listening = false
     @Volatile private var finalizing = false
+    @Volatile private var paused = false
+    private var recordingStartedAt = 0L
+    private var accumulatedRecordingMs = 0L
+    private val timerRunnable = object : Runnable {
+        override fun run() {
+            if (!listening && !paused) return
+            val elapsed = accumulatedRecordingMs + if (listening) SystemClock.elapsedRealtime() - recordingStartedAt else 0L
+            timerText.text = formatDuration(elapsed)
+            mainHandler.postDelayed(this, 250L)
+        }
+    }
     private var currentTheme: KeyboardTheme = KeyboardTheme.IOS_LIGHT
 
     private val statusText: TextView
+    private val timerText: TextView
     private val transcriptText: TextView
+    private val controlsRow: LinearLayout
+    private val pauseButton: TextView
     private val creditText: TextView
     private val micContainer: FrameLayout
     private val micCircleBg = GradientDrawable().apply { shape = GradientDrawable.OVAL }
@@ -80,13 +98,20 @@ class IosVoicePanelView @JvmOverloads constructor(
     init {
         orientation = VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
-        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (240f * density).toInt())
+        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (264f * density).toInt())
         setPadding((12f * density).toInt(), (10f * density).toInt(), (12f * density).toInt(), (6f * density).toInt())
 
         statusText = TextView(context).apply {
             text = AppStrings.voiceIdle(context)
             textSize = 14f
             gravity = Gravity.CENTER
+        }
+        timerText = TextView(context).apply {
+            text = "00:00 / 01:00"
+            textSize = 12f
+            gravity = Gravity.CENTER
+            alpha = 0.78f
+            setPadding(0, (2f * density).toInt(), 0, (2f * density).toInt())
         }
         transcriptText = TextView(context).apply {
             textSize = 14f
@@ -163,16 +188,53 @@ class IosVoicePanelView @JvmOverloads constructor(
         }
         bottomRow.addView(btnKeyboardIcon)
         bottomRow.addView(btnBackspaceIcon)
+        controlsRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (34f * density).toInt()).apply {
+                topMargin = (4f * density).toInt()
+            }
+        }
+        fun control(label: String, action: () -> Unit): TextView = TextView(context).apply {
+            text = label
+            textSize = 11f
+            gravity = Gravity.CENTER
+            setTextColor(0xFFE8EEF8.toInt())
+            background = GradientDrawable().apply {
+                cornerRadius = 18f * density
+                setColor(0x332E3B50)
+                setStroke((1f * density).toInt(), 0x335F7898)
+            }
+            setPadding((14f * density).toInt(), 0, (14f * density).toInt(), 0)
+            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT).apply {
+                marginStart = (4f * density).toInt(); marginEnd = (4f * density).toInt()
+            }
+            setOnClickListener { action() }
+        }
+        controlsRow.addView(control("ပယ်ဖျက်", { onCancelClicked?.invoke() }))
+        pauseButton = control("ခဏရပ်", { onPauseToggleClicked?.invoke() })
+        controlsRow.addView(pauseButton)
+        controlsRow.addView(control("ပြီးပြီ", { onFinishClicked?.invoke() }))
         addView(statusText)
+        addView(timerText)
         addView(transcriptText)
         addView(waveView)
         addView(micContainer)
         addView(creditText)
+        addView(controlsRow)
         addView(bottomRow)
     }
 
     @SuppressLint("MissingPermission")
     fun startListening(): Boolean {
+        if (listening || finalizing) return false
+        accumulatedRecordingMs = 0L
+        timerText.text = "00:00 / 01:00"
+        return startCapture(resetBuffer = true)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startCapture(resetBuffer: Boolean): Boolean {
         if (listening || finalizing) return false
         val minimumBuffer = AudioRecord.getMinBufferSize(
             SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
@@ -189,7 +251,7 @@ class IosVoicePanelView @JvmOverloads constructor(
             recorder.release()
             AppStrings.text(context, "mic_start_error")
         }
-        synchronized(pcmLock) {
+        if (resetBuffer) synchronized(pcmLock) {
             ringWriteIndex = 0
             ringSize = 0
         }
@@ -202,7 +264,12 @@ class IosVoicePanelView @JvmOverloads constructor(
         )
         recorder.startRecording()
         audioRecord = recorder
+        paused = false
         listening = true
+        recordingStartedAt = SystemClock.elapsedRealtime()
+        pauseButton.text = "ခဏရပ်"
+        mainHandler.removeCallbacks(timerRunnable)
+        mainHandler.post(timerRunnable)
         setListeningState(true, AppStrings.text(context, "voice_silence"))
         recordingThread = thread(name = "VELORA-Voice-Capture") {
             val buffer = ShortArray(2048)
@@ -279,8 +346,11 @@ class IosVoicePanelView @JvmOverloads constructor(
 
     fun stopListening() {
         repeatDeleteHandler.removeCallbacks(repeatDeleteRunnable)
-        if (!listening) return
+        if (!listening && !paused) return
+        if (listening) accumulatedRecordingMs += SystemClock.elapsedRealtime() - recordingStartedAt
         listening = false
+        paused = false
+        mainHandler.removeCallbacks(timerRunnable)
         val recorder = audioRecord
         audioRecord = null
         try {
@@ -297,6 +367,7 @@ class IosVoicePanelView @JvmOverloads constructor(
             Thread.currentThread().interrupt()
         }
         recordingThread = null
+        timerText.text = formatDuration(accumulatedRecordingMs)
         if (snapshotPcm().size >= SAMPLE_RATE / 4 && !finalizing) {
             finalizeUtterance()
             setStatusMessage(AppStrings.text(context, "voice_processing"))
@@ -305,6 +376,78 @@ class IosVoicePanelView @JvmOverloads constructor(
         } else {
             setListeningState(false, AppStrings.voiceIdle(context))
         }
+    }
+
+    fun isPaused(): Boolean = paused
+
+    fun pauseListening() {
+        if (!listening || finalizing) return
+        accumulatedRecordingMs += SystemClock.elapsedRealtime() - recordingStartedAt
+        listening = false
+        paused = true
+        mainHandler.removeCallbacks(timerRunnable)
+        val recorder = audioRecord
+        audioRecord = null
+        try {
+            if (recorder?.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop()
+        } catch (error: Exception) {
+            ErrorDiagnosticLogger.logSilent("Voice pause error", error)
+        }
+        try { recorder?.release() } catch (error: Exception) {
+            ErrorDiagnosticLogger.logSilent("Voice pause release error", error)
+        }
+        try { recordingThread?.join(400L) } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
+        recordingThread = null
+        timerText.text = formatDuration(accumulatedRecordingMs)
+        pauseButton.text = "ဆက်ပြော"
+        setStatusMessage("ခဏရပ်ထားသည်")
+    }
+
+    fun resumeListening(): Boolean {
+        if (!paused || finalizing) return false
+        return try {
+            startCapture(resetBuffer = false)
+        } catch (error: Exception) {
+            paused = true
+            setStatusMessage(error.message ?: "မိုက်ခရိုဖုန်း ပြန်ဖွင့်မရပါ")
+            false
+        }
+    }
+
+    fun cancelListening() {
+        if (finalizing) return
+        repeatDeleteHandler.removeCallbacks(repeatDeleteRunnable)
+        mainHandler.removeCallbacks(timerRunnable)
+        val recorder = audioRecord
+        audioRecord = null
+        listening = false
+        paused = false
+        try {
+            if (recorder?.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop()
+        } catch (error: Exception) {
+            ErrorDiagnosticLogger.logSilent("Voice cancel stop error", error)
+        }
+        try { recorder?.release() } catch (error: Exception) {
+            ErrorDiagnosticLogger.logSilent("Voice cancel release error", error)
+        }
+        try { recordingThread?.join(400L) } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
+        recordingThread = null
+        synchronized(pcmLock) { ringWriteIndex = 0; ringSize = 0 }
+        accumulatedRecordingMs = 0L
+        timerText.text = "00:00 / 01:00"
+        transcriptText.text = ""
+        transcriptText.visibility = View.GONE
+        pauseButton.text = "ခဏရပ်"
+        setListeningState(false, AppStrings.voiceIdle(context))
+    }
+
+    private fun formatDuration(durationMs: Long): String {
+        val seconds = (durationMs / 1000L).coerceAtMost(MAX_RECORD_SECONDS.toLong())
+        return "%02d:%02d / 01:00".format(seconds / 60L, seconds % 60L)
     }
 
     private fun snapshotPcm(): ShortArray = synchronized(pcmLock) {
@@ -375,6 +518,7 @@ class IosVoicePanelView @JvmOverloads constructor(
         currentTheme = theme
         PanelThemeHelper.applyPanelBackground(this, theme)
         statusText.setTextColor(theme.textColor)
+        timerText.setTextColor(theme.hintTextColor)
         creditText.setTextColor(theme.hintTextColor)
         creditText.alpha = 0.8f
         updateMicVisualState()
@@ -389,6 +533,7 @@ class IosVoicePanelView @JvmOverloads constructor(
 
     override fun onDetachedFromWindow() {
         repeatDeleteHandler.removeCallbacks(repeatDeleteRunnable)
+        mainHandler.removeCallbacks(timerRunnable)
         micContainer.animate().cancel()
         super.onDetachedFromWindow()
     }
