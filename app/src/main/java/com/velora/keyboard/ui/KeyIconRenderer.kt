@@ -22,6 +22,7 @@ object KeyIconRenderer {
     }
 
     private val path = Path()
+    private val shiftPath = Path()
 
     fun hasVectorIcon(code: Int): Boolean {
         return code in listOf(-1, -5, 10, -100, -101, -102, -103, -104, -105, -106, -107)
@@ -44,7 +45,8 @@ object KeyIconRenderer {
         rect: RectF,
         color: Int,
         density: Float,
-        isShifted: Boolean = false
+        isShifted: Boolean = false,
+        isCapsLocked: Boolean = false
     ) {
         val cx = rect.centerX()
         val cy = rect.centerY()
@@ -55,7 +57,7 @@ object KeyIconRenderer {
         fillPaint.color = color
 
         when (code) {
-            -1 -> drawShiftIcon(canvas, cx, cy, s, isShifted)
+            -1 -> drawShiftIcon(canvas, rect, color, isShifted, isCapsLocked)
             -5 -> drawBackspaceIcon(canvas, rect, color, density)
             10 -> drawReturnIcon(canvas, rect, color, density)
             -100 -> drawThemeIcon(canvas, cx, cy, s)
@@ -69,17 +71,43 @@ object KeyIconRenderer {
         }
     }
 
-    private fun drawShiftIcon(canvas: Canvas, cx: Float, cy: Float, s: Float, filled: Boolean) {
-        path.reset()
-        path.moveTo(cx, cy - s)
-        path.lineTo(cx + s * 0.95f, cy + s * 0.05f)
-        path.lineTo(cx + s * 0.42f, cy + s * 0.05f)
-        path.lineTo(cx + s * 0.42f, cy + s * 0.85f)
-        path.lineTo(cx - s * 0.42f, cy + s * 0.85f)
-        path.lineTo(cx - s * 0.42f, cy + s * 0.05f)
-        path.lineTo(cx - s * 0.95f, cy + s * 0.05f)
-        path.close()
-        if (filled) canvas.drawPath(path, fillPaint) else canvas.drawPath(path, strokePaint)
+    private fun drawShiftIcon(
+        canvas: Canvas,
+        rect: RectF,
+        color: Int,
+        isActive: Boolean,
+        isCapsLocked: Boolean
+    ) {
+        val cx = rect.centerX()
+        val cy = rect.centerY()
+        val size = minOf(rect.width(), rect.height()) * 0.22f
+        val verticalOffset = if (isCapsLocked) -size * 0.22f else 0f
+
+        shiftPath.reset()
+        shiftPath.moveTo(cx, cy - size + verticalOffset)
+        shiftPath.lineTo(cx + size, cy + verticalOffset)
+        shiftPath.lineTo(cx + size * 0.45f, cy + verticalOffset)
+        shiftPath.lineTo(cx + size * 0.45f, cy + size * 0.85f + verticalOffset)
+        shiftPath.lineTo(cx - size * 0.45f, cy + size * 0.85f + verticalOffset)
+        shiftPath.lineTo(cx - size * 0.45f, cy + verticalOffset)
+        shiftPath.lineTo(cx - size, cy + verticalOffset)
+        shiftPath.close()
+
+        strokePaint.color = color
+        strokePaint.style = if (isActive || isCapsLocked) {
+            Paint.Style.FILL_AND_STROKE
+        } else {
+            Paint.Style.STROKE
+        }
+        canvas.drawPath(shiftPath, strokePaint)
+
+        if (isCapsLocked) {
+            val barY = cy + size * 1.18f + verticalOffset
+            val barHalfWidth = size * 0.45f
+            strokePaint.style = Paint.Style.STROKE
+            canvas.drawLine(cx - barHalfWidth, barY, cx + barHalfWidth, barY, strokePaint)
+        }
+        strokePaint.style = Paint.Style.STROKE
     }
 
     private fun drawBackspaceIcon(canvas: Canvas, bounds: RectF, color: Int, density: Float) {
