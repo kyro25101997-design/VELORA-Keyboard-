@@ -214,10 +214,10 @@ class IosVoicePanelView @JvmOverloads constructor(
             }
             setOnClickListener { action() }
         }
-        controlsRow.addView(control("ပယ်ဖျက်", { onCancelClicked?.invoke() }))
-        pauseButton = control("ခဏရပ်", { onPauseToggleClicked?.invoke() })
+        controlsRow.addView(control(AppStrings.text(context, "voice_cancel"), { onCancelClicked?.invoke() }))
+        pauseButton = control(AppStrings.text(context, "voice_pause"), { onPauseToggleClicked?.invoke() })
         controlsRow.addView(pauseButton)
-        controlsRow.addView(control("ပြီးပြီ", { onFinishClicked?.invoke() }))
+        controlsRow.addView(control(AppStrings.text(context, "voice_finish"), { onFinishClicked?.invoke() }))
         addView(statusText)
         addView(timerText)
         addView(transcriptText)
@@ -231,7 +231,7 @@ class IosVoicePanelView @JvmOverloads constructor(
     @SuppressLint("MissingPermission")
     fun startListening(): Boolean {
         if (listening || finalizing || paused) {
-            if (paused) setStatusMessage("ခဏရပ်ထားသည်။ ဆက်ပြောရန် Resume ကိုနှိပ်ပါ။")
+            if (paused) setStatusMessage(AppStrings.text(context, "voice_paused_hint"))
             return false
         }
         accumulatedRecordingMs = 0L
@@ -242,11 +242,11 @@ class IosVoicePanelView @JvmOverloads constructor(
     @SuppressLint("MissingPermission")
     private fun startCapture(resetBuffer: Boolean): Boolean {
         if (listening || finalizing) return false
-        check(recordingThread?.isAlive != true) { "ယခင် Microphone Capture မပြီးသေးပါ။ ခဏစောင့်ပါ။" }
+        check(recordingThread?.isAlive != true) { AppStrings.text(context, "voice_capture_previous") }
         val minimumBuffer = AudioRecord.getMinBufferSize(
             SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
         )
-        check(minimumBuffer > 0) { "ဒီဖုန်းမှာ 16 kHz AudioRecord မရနိုင်ပါ" }
+        check(minimumBuffer > 0) { AppStrings.text(context, "voice_audio_unsupported") }
         val recorder = AudioRecord(
             MediaRecorder.AudioSource.VOICE_RECOGNITION,
             SAMPLE_RATE,
@@ -276,7 +276,7 @@ class IosVoicePanelView @JvmOverloads constructor(
         paused = false
         listening = true
         recordingStartedAt = SystemClock.elapsedRealtime()
-        pauseButton.text = "ခဏရပ်"
+        pauseButton.text = AppStrings.text(context, "voice_pause")
         mainHandler.removeCallbacks(timerRunnable)
         mainHandler.post(timerRunnable)
         setListeningState(true, AppStrings.text(context, "voice_silence"))
@@ -324,7 +324,7 @@ class IosVoicePanelView @JvmOverloads constructor(
                 }
             } catch (error: Exception) {
                 ErrorDiagnosticLogger.logSilent("Voice ONNX inference error", error)
-                mainHandler.post { setStatusMessage(error.message ?: "အသံကို စာသားပြောင်းမရပါ") }
+                mainHandler.post { setStatusMessage(AppStrings.text(context, "voice_transcription_failed")) }
             }
             pcmBuffer.clear()
             val committed = result.trim()
@@ -339,7 +339,7 @@ class IosVoicePanelView @JvmOverloads constructor(
                 finalizing = false
                 setStatusMessage(
                     if (listening) AppStrings.voiceListening(context)
-                    else "စကားပြောရန် မိုက်ခလုတ်ကို နှိပ်ပါ"
+                    else AppStrings.text(context, "voice_idle_prompt")
                 )
             }
         }
@@ -366,7 +366,7 @@ class IosVoicePanelView @JvmOverloads constructor(
         }
         if (!awaitCaptureStopped()) {
             paused = true
-            setStatusMessage("Microphone Capture မရပ်သေးပါ။ ခဏစောင့်ပြီး Finish ထပ်နှိပ်ပါ။")
+            setStatusMessage(AppStrings.text(context, "voice_capture_wait_finish"))
             return
         }
         timerText.text = formatDuration(accumulatedRecordingMs)
@@ -374,7 +374,7 @@ class IosVoicePanelView @JvmOverloads constructor(
             finalizeUtterance()
             setStatusMessage(AppStrings.text(context, "voice_processing"))
         } else if (finalizing) {
-            setStatusMessage("စာသားပြောင်းလဲနေပါသည်...")
+            setStatusMessage(AppStrings.text(context, "voice_processing_wait"))
         } else {
             setListeningState(false, AppStrings.voiceIdle(context))
         }
@@ -399,14 +399,14 @@ class IosVoicePanelView @JvmOverloads constructor(
             ErrorDiagnosticLogger.logSilent("Voice pause release error", error)
         }
         if (!awaitCaptureStopped()) {
-            setStatusMessage("Microphone Capture ပိတ်နေဆဲပါ။ ခဏစောင့်ပြီး Resume ပြန်နှိပ်ပါ။")
+            setStatusMessage(AppStrings.text(context, "voice_capture_wait_resume"))
             return
         }
         timerText.text = formatDuration(accumulatedRecordingMs)
-        pauseButton.text = "ဆက်ပြော"
+        pauseButton.text = AppStrings.text(context, "voice_resume")
         updateMicVisualState()
         waveView.updateAmplitude(0.08f, false)
-        setStatusMessage("ခဏရပ်ထားသည်")
+        setStatusMessage(AppStrings.text(context, "voice_paused_hint"))
     }
 
     fun resumeListening(): Boolean {
@@ -415,7 +415,7 @@ class IosVoicePanelView @JvmOverloads constructor(
             startCapture(resetBuffer = false)
         } catch (error: Exception) {
             paused = true
-            setStatusMessage(error.message ?: "မိုက်ခရိုဖုန်း ပြန်ဖွင့်မရပါ")
+            setStatusMessage(AppStrings.text(context, "voice_mic_restart_error"))
             false
         }
     }
@@ -438,7 +438,7 @@ class IosVoicePanelView @JvmOverloads constructor(
         }
         if (!awaitCaptureStopped()) {
             paused = true
-            setStatusMessage("Microphone Capture ပိတ်နေဆဲပါ။ ခဏစောင့်ပြီး Cancel ထပ်နှိပ်ပါ။")
+            setStatusMessage(AppStrings.text(context, "voice_capture_wait_cancel"))
             return
         }
         pcmBuffer.clear()
