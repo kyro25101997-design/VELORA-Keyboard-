@@ -101,10 +101,10 @@ object MyanmarPredictionEngine {
                 ?.lowercase(Locale.ROOT).orEmpty()
             val next = nextWordMapEn[previous] ?: listOf("the", "to", "and")
             val wasSentenceStart = before.dropLast(1).isBlank() ||
-                before.dropLast(1).lastOrNull() in listOf('.', '!', '?', '\\n')
+                before.dropLast(1).lastOrNull() in listOf('.', '!', '?', '\n')
             return if (wasSentenceStart) next.map { it.replaceFirstChar { ch -> ch.titlecase(Locale.ROOT) } } else next
         }
-        val rawPrefix = before.takeLastWhile { it.isLetter() || it == '\\'' }
+        val rawPrefix = before.takeLastWhile { it.isLetter() || it == '\'' }
         if (rawPrefix.isEmpty()) return defaultStartEn
         val lowerPrefix = rawPrefix.lowercase(Locale.ROOT)
         val allCaps = rawPrefix.length >= 2 && rawPrefix.all { it.isUpperCase() }
@@ -136,7 +136,7 @@ object MyanmarPredictionEngine {
         val prefix = if (isMyanmar) {
             before.takeLastWhile { !it.isWhitespace() && it != '။' && it != '၊' && it != '.' }
         } else {
-            before.takeLastWhile { it.isLetter() || it == '\\'' }
+            before.takeLastWhile { it.isLetter() || it == '\'' }
         }
         ic.beginBatchEdit()
         try {
@@ -157,7 +157,7 @@ object MyanmarPredictionEngine {
         val lastWord = before.split(Regex("\\s+")).lastOrNull().orEmpty()
         if (isMyanmar && lastWord.length >= 2 && lastWord.any { it in '\\u1000'..'\\u1021' }) {
             learnWord(context, lastWord, true)
-        } else if (!isMyanmar && lastWord.length >= 2 && lastWord.all { it.isLetter() || it == '\\'' }) {
+        } else if (!isMyanmar && lastWord.length >= 2 && lastWord.all { it.isLetter() || it == '\'' }) {
             learnWord(context, lastWord, false)
         }
     }
