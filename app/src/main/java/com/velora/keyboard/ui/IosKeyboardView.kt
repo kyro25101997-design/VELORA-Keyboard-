@@ -288,52 +288,8 @@ class IosKeyboardView @JvmOverloads constructor(
                 val isPressed = key === pressedKey
                 val isActiveShift = key.code == -1 && isShifted
 
-                canvas.drawRoundRect(key.rect, cornerRadius, cornerRadius, shadowPaint)
-
-                keyPaint.color = when {
-                    isPressed && key.isSpecial -> theme.keySpecialPressedColor
-                    isPressed -> theme.keyPressedColor
-                    isActiveShift -> theme.shiftActiveBgColor
-                    key.isSpecial -> theme.keySpecialColor
-                    else -> theme.keyNormalColor
-                }
-
-                faceRect.set(
-                    key.rect.left,
-                    key.rect.top,
-                    key.rect.right,
-                    key.rect.bottom - shadowOffset
-                )
-                canvas.drawRoundRect(faceRect, cornerRadius, cornerRadius, keyPaint)
-
-                // A subtle static top sheen avoids allocating/changing shaders on every
-                // key redraw. Suppress it while pressed so a tap cannot flash white.
-                if (theme.isGlass && !isPressed) {
-                    glassSheenRect.set(
-                        faceRect.left,
-                        faceRect.top,
-                        faceRect.right,
-                        faceRect.top + faceRect.height() * 0.42f
-                    )
-                    canvas.drawRoundRect(
-                        glassSheenRect,
-                        cornerRadius,
-                        cornerRadius,
-                        glassSheenPaint
-                    )
-                }
-
-                theme.keyBorderColor?.let { border ->
-                    borderPaint.color = border
-                    borderPaint.strokeWidth = 0.75f * density
-                    canvas.drawRoundRect(faceRect, cornerRadius, cornerRadius, borderPaint)
-                }
-                if (theme.isGlass) {
-                    theme.keyTopHighlightColor?.let { highlight ->
-                        rimPaint.color = highlight
-                        canvas.drawLine(faceRect.left + cornerRadius, faceRect.top + 0.5f * density, faceRect.right - cornerRadius, faceRect.top + 0.5f * density, rimPaint)
-                    }
-                }
+                faceRect.set(key.rect.left, key.rect.top, key.rect.right, key.rect.bottom - shadowOffset)
+                drawKeyCap(canvas, key, key.rect, isPressed, isShifted)
 
                 when (key.code) {
                     32 -> {
@@ -428,8 +384,13 @@ class IosKeyboardView @JvmOverloads constructor(
         if (viewW <= 0f || barH <= 0f) return
 
         dividerPaint.color = theme.dividerColor
-        backgroundPaint.color = theme.topBarBgColor
+        backgroundPaint.color = theme.bgColor
         canvas.drawRect(0f, 0f, viewW, barH, backgroundPaint)
+        if (theme.isGlassStyle && theme.topBarHairlineColor != 0) {
+            hairlinePaint.color = theme.topBarHairlineColor
+            hairlinePaint.strokeWidth = 0.75f * density
+            canvas.drawLine(0f, barH, viewW, barH, hairlinePaint)
+        }
 
         if (isToolbarVisible) {
             val horizontalPadding = 8f * density
