@@ -589,11 +589,11 @@ class IosKeyboardView @JvmOverloads constructor(
         if (left + previewW > width - 3f * density) left = width - previewW - (3f * density)
 
         // coerceAtLeast ကို ဖယ်ရှားလိုက်သောကြောင့် အပေါ်ဆုံးအတန်း ခလုတ်များလည်း အပေါ်သို့ လွတ်လပ်စွာ ဖောင်းတက်နိုင်သည်
-        val bottom = key.rect.top - (3f * density)
-        var top = bottom - previewH
-        if (top < 2f * density) top = 2f * density
-        val safeBottom = top + previewH
-        previewRect.set(left, top, left + previewW, safeBottom)
+        val margin = 3f * density
+        val top = (key.rect.top - previewH - margin)
+            .coerceIn(2f * density, (height - previewH - 2f * density).coerceAtLeast(2f * density))
+        left = left.coerceIn(2f * density, (width - previewW - 2f * density).coerceAtLeast(2f * density))
+        previewRect.set(left, top, left + previewW, top + previewH)
 
         val shadowShift = RectF(
             previewRect.left,
@@ -604,9 +604,7 @@ class IosKeyboardView @JvmOverloads constructor(
         shadowPaint.color = 0x55000000
         canvas.drawRoundRect(shadowShift, 8f * density, 8f * density, shadowPaint)
 
-        keyPaint.color = theme.popupBgColor
-        canvas.drawRoundRect(previewRect, 8f * density, 8f * density, keyPaint)
-        theme.popupBorderColor.let { color -> borderPaint.color = color; canvas.drawRoundRect(previewRect, 8f * density, 8f * density, borderPaint) }
+        drawPopupBubble(canvas, previewRect, 8f * density)
 
         val label = getDisplayLabel(key)
         textPaint.color = theme.textColor
@@ -648,10 +646,7 @@ class IosKeyboardView @JvmOverloads constructor(
         shadowPaint.color = 0x66000000
         canvas.drawRoundRect(shadowShift, 8f * density, 8f * density, shadowPaint)
 
-        keyPaint.color = theme.popupBgColor
-        canvas.drawRoundRect(popupRect, 8f * density, 8f * density, keyPaint)
-        borderPaint.color = theme.popupBorderColor
-        canvas.drawRoundRect(popupRect, 8f * density, 8f * density, borderPaint)
+        drawPopupBubble(canvas, popupRect, 8f * density)
 
         for (i in key.popup.indices) {
             val itemRect = popupItemRects[i]
