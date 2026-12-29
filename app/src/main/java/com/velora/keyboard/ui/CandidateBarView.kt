@@ -62,7 +62,6 @@ class CandidateBarView @JvmOverloads constructor(
     init {
         isClickable = true
         contentDescription = "Candidate suggestions and keyboard toolbar"
-        setLayerType(View.LAYER_TYPE_SOFTWARE, null)
         applyTheme(KeyboardTheme.IOS_LIGHT)
     }
 
