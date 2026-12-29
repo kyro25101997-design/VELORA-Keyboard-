@@ -121,10 +121,11 @@ class VeloraImeService : InputMethodService() {
             }
             onThemeChanged = { newTheme ->
                 runDiagnostic("THEME_CHANGED") {
-                    if (::handwritingView.isInitialized) handwritingView.theme = newTheme
+                    if (::handwritingView.isInitialized) handwritingView.applyTheme(newTheme)
                     if (::emojiPanelView.isInitialized) emojiPanelView.applyTheme(newTheme)
                     if (::clipboardPanelView.isInitialized) clipboardPanelView.applyTheme(newTheme)
                     if (::voicePanelView.isInitialized) voicePanelView.applyTheme(newTheme)
+                    syncSystemNavigationBarWithTheme(newTheme)
                 }
             }
             onToolbarAction = { code ->
