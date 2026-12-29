@@ -182,6 +182,12 @@ object AppStrings {
             "voice_file_config" -> if (my) "Nara SAR ပြင်ဆင်မှုဖိုင်" else "Nara SAR config"
             "voice_file_license" -> if (my) "လိုင်စင်ဖိုင်" else "License"
             "voice_file_notice" -> if (my) "အသိပေးချက်ဖိုင်" else "Notice"
+            "voice_model_prepared" -> if (my) "Nara SAR မော်ဒယ် အသင့်ဖြစ်ပါပြီ..." else "Nara SAR model is ready..."
+            "voice_model_storage_required" -> if (my) "Downloads ဖိုလ်ဒါ အသုံးပြုရန် သိုလှောင်ခွင့်ပြုချက် ဖွင့်ပါ။" else "Enable storage permission to access the Downloads folder."
+            "voice_model_missing_download" -> if (my) "Nara SAR မော်ဒယ် မရှိသေးပါ။ ဒေါင်းလုဒ်လုပ်ပါ။" else "Nara SAR model is not installed. Please download it."
+            "voice_model_opening" -> if (my) "Nara SAR မော်ဒယ်ကို ဖွင့်နေသည်..." else "Loading Nara SAR model..."
+            "voice_model_open_failed" -> if (my) "Nara SAR မော်ဒယ် ဖွင့်မရပါ။" else "Could not load the Nara SAR model."
+            "voice_audio_too_short" -> if (my) "အသံတိုလွန်းနေပါသည်။ ထပ်ပြောကြည့်ပါ။" else "The recording is too short. Please try speaking again."
             else -> key
         }
     }
