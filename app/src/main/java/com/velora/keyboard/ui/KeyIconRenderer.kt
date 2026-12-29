@@ -64,7 +64,7 @@ object KeyIconRenderer {
             -103 -> drawEmojiIcon(canvas, cx, cy, s)
             -104 -> drawClipboardIcon(canvas, cx, cy, s)
             -105 -> drawMicIcon(canvas, cx, cy, s)
-            -106 -> drawKeyboardIcon(canvas, cx, cy, s)
+            -106 -> drawKeyboardIcon(canvas, cx, cy, s, density)
             -107 -> drawAppsGridIcon(canvas, cx, cy, s)
         }
     }
@@ -202,14 +202,14 @@ object KeyIconRenderer {
         canvas.drawLine(cx - s * 0.38f, cy + s * 0.9f, cx + s * 0.38f, cy + s * 0.9f, strokePaint)
     }
 
-    private fun drawKeyboardIcon(canvas: Canvas, cx: Float, cy: Float, s: Float) {
+    private fun drawKeyboardIcon(canvas: Canvas, cx: Float, cy: Float, s: Float, density: Float) {
         val bounds = RectF(cx - s * 1.15f, cy - s * 0.78f, cx + s * 1.15f, cy + s * 0.78f)
         val w = bounds.width() * 0.78f
         val h = bounds.height() * 0.56f
         val left = bounds.centerX() - (w / 2f)
         val top = bounds.centerY() - (h / 2f)
         val rect = RectF(left, top, left + w, top + h)
-        canvas.drawRoundRect(rect, 3f * (s / 9.5f), 3f * (s / 9.5f), strokePaint)
+        canvas.drawRoundRect(rect, 3f * density, 3f * density, strokePaint)
 
         val dotY1 = top + h * 0.34f
         val dotY2 = top + h * 0.68f
