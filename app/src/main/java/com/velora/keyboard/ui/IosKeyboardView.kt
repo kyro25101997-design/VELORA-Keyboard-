@@ -101,6 +101,14 @@ class IosKeyboardView @JvmOverloads constructor(
 
     // Keep background, key fills and glass highlights on separate Paint instances.
     // Sharing a shader Paint across these layers can cause stale shader/alpha state during rapid redraws.
+    private val bgGradientPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glassFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glassStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val innerGlossPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val hairlinePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val shadowRect = RectF()
+    private val glassGlossRect = RectF()
+    private val glassBorderRect = RectF()
     private val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = null; alpha = 255 }
     private val glassSheenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x18FFFFFF }
@@ -265,18 +273,7 @@ class IosKeyboardView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        // Always paint an opaque base first so translucent glass keycaps never reveal
-        // the host app/window underneath during a pressed-state redraw.
-        if (cachedGlassShader != null) {
-            backgroundPaint.shader = cachedGlassShader
-            backgroundPaint.alpha = 255
-            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), backgroundPaint)
-            backgroundPaint.shader = null
-        } else {
-            canvas.drawColor(theme.bgColor)
-            backgroundPaint.shader = null
-        }
-
+        drawKeyboardBackgroundAndHairline(canvas, width.toFloat(), height.toFloat())
         drawTopBar(canvas)
 
         val rows = layoutSpec?.rows ?: return
