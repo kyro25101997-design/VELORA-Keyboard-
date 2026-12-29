@@ -59,6 +59,7 @@ class VeloraImeService : InputMethodService() {
     private var isVoiceModelLoading = false
     private var lastHandwritingCommit = ""
     private var currentLayoutId = "my_mm_ios"
+    private var preferredLayoutId = "my_mm_ios"
     private var expectedComposerSelection: Pair<Int, Int>? = null
     private var isCommittingMyanmarText = false
     private var lastSpaceTapTime: Long = 0L
@@ -467,7 +468,7 @@ class VeloraImeService : InputMethodService() {
                     (variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
                      variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS ||
                      variation == InputType.TYPE_TEXT_VARIATION_URI)) -> "en_us_ios"
-            else -> currentLayoutId
+            else -> preferredLayoutId
         }
         if (targetLayout != currentLayoutId) {
             when (targetLayout) {
@@ -641,6 +642,9 @@ class VeloraImeService : InputMethodService() {
             isSymbolsActive -> "symbols_ios"
             isMyanmarActive -> "my_mm_ios"
             else -> "en_us_ios"
+        }
+        if (source != "INPUT_TYPE_AUTO_LAYOUT" && source != "PANEL_KEYBOARD_LAYOUT") {
+            preferredLayoutId = currentLayoutId
         }
         ErrorDiagnostic.recordEvent(this, source)
         runDiagnostic(source) {
