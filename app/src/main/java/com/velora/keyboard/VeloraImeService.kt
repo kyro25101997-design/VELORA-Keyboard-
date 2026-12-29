@@ -418,7 +418,7 @@ class VeloraImeService : InputMethodService() {
                         this@VeloraImeService,
                         Intent(this@VeloraImeService, VoiceDownloadService::class.java)
                     )
-                    voicePanelView.showDownloadGate(true, com.velora.keyboard.i18n.AppStrings.text(this, "voice_download_starting"), null)
+                    voicePanelView.showDownloadGate(true, com.velora.keyboard.i18n.AppStrings.text(this@VeloraImeService, "voice_download_starting"), null)
                 }
             }
             onPauseToggleClicked = {
