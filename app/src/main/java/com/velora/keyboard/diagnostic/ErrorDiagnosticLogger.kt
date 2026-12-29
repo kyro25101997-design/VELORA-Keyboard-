@@ -18,27 +18,20 @@ object ErrorDiagnosticLogger {
 
     @Volatile private var appContext: Context? = null
     @Volatile private var handlerInstalled = false
-    @Volatile private var previousHandler: Thread.UncaughtExceptionHandler? = null
-
+    
     @Synchronized
     fun init(context: Context) {
         appContext = context.applicationContext
         if (handlerInstalled) return
 
         val previous = Thread.getDefaultUncaughtExceptionHandler()
-        previousHandler = previous
         val diagnosticHandler = Thread.UncaughtExceptionHandler { thread, throwable ->
             try {
                 logCrash(thread, throwable)
             } catch (_: Throwable) {
                 // Diagnostics must never prevent Android's original crash handler from running.
-            } finally {
-                if (previous != null && previous !== Thread.getDefaultUncaughtExceptionHandler()) {
-                    previous.uncaughtException(thread, throwable)
-                } else if (previous != null) {
-                    previous.uncaughtException(thread, throwable)
-                }
             }
+            previous?.uncaughtException(thread, throwable)
         }
         Thread.setDefaultUncaughtExceptionHandler(diagnosticHandler)
         handlerInstalled = true
