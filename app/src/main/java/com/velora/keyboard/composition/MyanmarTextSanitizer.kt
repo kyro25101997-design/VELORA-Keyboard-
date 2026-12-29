@@ -33,11 +33,6 @@ object MyanmarTextSanitizer {
         val out = StringBuilder(input.length)
         input.forEach { ch ->
             when (ch) {
-                '\u1039' -> out.append('\u103A')
-                '\u103A' -> out.append('\u103B')
-                '\u103B' -> out.append('\u103C')
-                '\u103C' -> out.append('\u103D')
-                '\u103D' -> out.append('\u103E')
                 '\u1088' -> out.append("\u103E\u102F")
                 '\u1089' -> out.append("\u103E\u1030")
                 '\u108A' -> out.append("\u103D\u103E")
