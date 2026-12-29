@@ -38,20 +38,14 @@ class NaraSarEngine(private val context: Context) {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     /**
-     * Public model directory. Users can find and keep the Nara SAR files
-     * under Download/VELORA/models outside the app's private sandbox.
+     * Nara SAR files are stored independently from ML Kit's managed handwriting model.
+     * Public location: Download/VELORA_Voice_Model/
      */
     private val sharedModelDir: File by lazy {
-        val modelDirectory = if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
-            // Android 10 enforces scoped storage for targetSdk 34.
-            context.getExternalFilesDir("nara_sar") ?: File(context.filesDir, "nara_sar")
-        } else {
-            File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                "VELORA/models"
-            )
-        }
-        modelDirectory.apply { mkdirs() }
+        File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+            "VELORA_Voice_Model"
+        ).apply { mkdirs() }
     }
     private val onnxFile: File get() = File(sharedModelDir, "acoustic.onnx")
     private val lmFile: File get() = File(sharedModelDir, "language.lm")
@@ -79,11 +73,20 @@ class NaraSarEngine(private val context: Context) {
         return granted && (sharedModelDir.exists() || sharedModelDir.mkdirs())
     }
 
+    /**
+     * Required voice assets are checked independently before any microphone capture.
+     * Keep these thresholds aligned with the public VELORA voice-model contract.
+     */
+    fun isVoiceModelReady(): Boolean {
+        return onnxFile.isFile && onnxFile.length() > 1_000_000L &&
+            configFile.isFile && configFile.length() > 100L
+    }
+
     fun isModelCachedOnDevice(): Boolean {
-        return onnxFile.exists() && onnxFile.length() > MIN_MODEL_BYTES &&
-            lmFile.exists() && lmFile.length() > 80_000_000L &&
-            configFile.exists() && configFile.length() > 100_000L &&
-            File(sharedModelDir, "LICENSE").exists() && File(sharedModelDir, "NOTICE").exists()
+        return isVoiceModelReady() &&
+            lmFile.isFile && lmFile.length() > 80_000_000L &&
+            File(sharedModelDir, "LICENSE").isFile &&
+            File(sharedModelDir, "NOTICE").isFile
     }
 
     /** Checks the model files and the initialized ONNX session before voice capture starts. */
