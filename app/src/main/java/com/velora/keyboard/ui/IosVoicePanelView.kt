@@ -112,7 +112,7 @@ class IosVoicePanelView @JvmOverloads constructor(
             layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = (4f * density).toInt() }
             setOnClickListener {
                 com.velora.keyboard.feedback.KeyFeedbackManager.performFeedback(this, 32)
-                onSwitchToKeyboard?.invoke()
+                if (onKeyAction != null) onKeyAction?.invoke(-106) else onSwitchToKeyboard?.invoke()
             }
         }
         btnBackspaceIcon = ImageView(context).apply {
@@ -120,7 +120,7 @@ class IosVoicePanelView @JvmOverloads constructor(
             layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { marginStart = (4f * density).toInt() }
             setOnClickListener {
                 com.velora.keyboard.feedback.KeyFeedbackManager.performFeedback(this, -5)
-                onBackspaceClicked?.invoke()
+                if (onKeyAction != null) onKeyAction?.invoke(-5) else onBackspaceClicked?.invoke()
             }
         }
         bottomRow.addView(btnKeyboardIcon)
@@ -272,7 +272,7 @@ class IosVoicePanelView @JvmOverloads constructor(
         recordingThread = null
         if (speechDetected && !finalizing) {
             finalizeUtterance()
-        } else {
+        } else if (!finalizing) {
             mainHandler.post { onFinalText?.invoke("") }
         }
         setListeningState(false, "အသံဖမ်းခြင်း ရပ်ထားပါသည်")
