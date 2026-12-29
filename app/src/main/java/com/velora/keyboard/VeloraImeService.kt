@@ -52,21 +52,21 @@ class VeloraImeService : InputMethodService() {
     private enum class ActivePanel { KEYBOARD, HANDWRITING, EMOJI, CLIPBOARD, VOICE }
     private var currentPanel = ActivePanel.KEYBOARD
 
-    private val otpCallback: (String) -> Unit = {
+    private val otpCallback: (String?) -> Unit = {
         if (::keyboardView.isInitialized) {
-            keyboardView.post { updateSuggestions() }
+            keyboardView.post { refreshTopBarChips() }
         }
     }
 
     override fun onCreate() {
         super.onCreate()
-        OtpRepository.onOtpReceived = otpCallback
+        OtpRepository.onOtpChanged = otpCallback
         suggestionEngine = SmartSuggestionEngine(this)
         handwritingManager = HandwritingRecognizerManager()
         clipboardManager = ClipboardHistoryManager(this)
         clipboardManager.onNewClipAvailable = {
             if (::keyboardView.isInitialized) {
-                keyboardView.post { updateSuggestions() }
+                keyboardView.post { refreshTopBarChips() }
             }
         }
         naraSarEngine = NaraSarEngine(this)
@@ -144,7 +144,7 @@ class VeloraImeService : InputMethodService() {
                     OtpRepository.consumeOtp()
                     keyboardView.showToolbar()
                 } else if (selectedWord.startsWith("📋 ")) {
-                    val clipToPaste = clipboardManager.consumeActiveBarClip()
+                    val clipToPaste = clipboardManager.consumeQuickPasteAndClearSystem()
                     if (clipToPaste != null) {
                         currentInputConnection?.commitText(clipToPaste, 1)
                     }
@@ -420,6 +420,8 @@ class VeloraImeService : InputMethodService() {
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         if (::keyboardView.isInitialized) {
+            val action = (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
+            keyboardView.setImeActionType(action, isMyanmarActive && !isSymbolsActive)
             val savedTheme = KeyboardPrefs.resolveActiveTheme(this)
             keyboardView.theme = savedTheme
             handwritingView.theme = savedTheme
@@ -430,6 +432,7 @@ class VeloraImeService : InputMethodService() {
             keyboardView.showKeyHints = KeyboardPrefs.isShowHintsEnabled(this)
             clipboardManager.captureCurrentClip()
             switchPanel(ActivePanel.KEYBOARD)
+            refreshTopBarChips()
         }
     }
 
@@ -479,6 +482,8 @@ class VeloraImeService : InputMethodService() {
         ErrorDiagnostic.recordEvent(this, source)
         runDiagnostic(source) {
             keyboardView.layoutSpec = activeLayout()
+            val action = (currentInputEditorInfo?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
+            keyboardView.setImeActionType(action, isMyanmarActive && !isSymbolsActive)
             keyboardView.requestLayout()
             keyboardView.invalidate()
         }
@@ -527,6 +532,7 @@ class VeloraImeService : InputMethodService() {
                 learnCurrentWordBeforeCursor()
                 connection?.commitText(" ", 1)
                 lastHandwritingCommit = ""
+                onKeyTypedUpdateBar()
             }
             else -> {
                 val textToCommit = when {
@@ -540,6 +546,7 @@ class VeloraImeService : InputMethodService() {
                     } else {
                         connection.commitText(textToCommit, 1)
                     }
+                    onKeyTypedUpdateBar()
                 }
             }
         }
@@ -553,37 +560,44 @@ class VeloraImeService : InputMethodService() {
     }
 
     private fun updateSuggestions(forceSuggestions: Boolean = false) {
-        val ic = currentInputConnection
-        if (ic == null) {
-            keyboardView.showSuggestions(emptyList(), hasActiveTyping = false)
-            return
-        }
+        refreshTopBarChips(forceSuggestions)
+    }
 
-        val before = ic.getTextBeforeCursor(32, 0)?.toString().orEmpty()
+    private fun onKeyTypedUpdateBar() {
+        clipboardManager.dismissQuickPaste()
+        refreshTopBarChips(forceSuggestions = true)
+    }
+
+    private fun refreshTopBarChips(forceSuggestions: Boolean = false) {
+        if (currentPanel != ActivePanel.KEYBOARD || !::keyboardView.isInitialized) return
+
+        val validOtp = OtpRepository.getValidOtp()
+        val validClip = clipboardManager.getValidQuickPaste()
+        val before = currentInputConnection?.getTextBeforeCursor(32, 0)?.toString().orEmpty()
         val currentPrefix = suggestionEngine.extractCurrentWord(before)
-        val activeOtp = OtpRepository.getActiveOtp()
-        val activeClip = clipboardManager.activeBarClip
+        val barItems = mutableListOf<String>()
 
-        val suggestions = mutableListOf<String>()
-        if (activeOtp != null) {
-            suggestions.add("🔑 $activeOtp")
+        when {
+            validOtp != null -> barItems.add("🔑 $validOtp")
+            validClip != null -> {
+                val preview = if (validClip.length > 14) validClip.take(14) + "…" else validClip
+                barItems.add("📋 $preview")
+            }
         }
-        if (activeClip != null && activeClip != activeOtp) {
-            val preview = if (activeClip.length > 14) activeClip.take(14) + "…" else activeClip
-            suggestions.add("📋 $preview")
-        }
-        suggestions.addAll(suggestionEngine.getSuggestions(currentPrefix, isMyanmarActive))
 
-        // Keep the candidate row visible for active typing, OTP, clipboard,
-        // or an explicit request; only a truly idle state returns to the toolbar.
-        val hasActiveTyping = forceSuggestions ||
-            currentPrefix.isNotEmpty() ||
-            activeOtp != null ||
-            activeClip != null
-        val selectedMode = if (hasActiveTyping) "SUGGESTIONS" else "TOOLBAR"
-        ErrorDiagnostic.recordEvent(this, "CANDIDATE_EXPECTED mode=$selectedMode typing=$hasActiveTyping otpAvailable=${activeOtp != null} clipboardAvailable=${activeClip != null} force=$forceSuggestions")
+        val remainingSlots = (3 - barItems.size).coerceAtLeast(0)
+        barItems.addAll(
+            suggestionEngine.getSuggestions(currentPrefix, isMyanmarActive).take(remainingSlots)
+        )
+
+        val hasActiveTyping = forceSuggestions || currentPrefix.isNotEmpty() ||
+            validOtp != null || validClip != null
+        ErrorDiagnostic.recordEvent(
+            this,
+            "TOP_BAR items=${barItems.size} otpAvailable=${validOtp != null} clipboardAvailable=${validClip != null} typing=$hasActiveTyping"
+        )
         keyboardView.showSuggestions(
-            suggestions.take(3),
+            barItems.take(3),
             hasActiveTyping = hasActiveTyping,
             forceSuggestions = hasActiveTyping
         )
@@ -602,8 +616,8 @@ class VeloraImeService : InputMethodService() {
     }
 
     override fun onDestroy() {
-        if (OtpRepository.onOtpReceived === otpCallback) {
-            OtpRepository.onOtpReceived = null
+        if (OtpRepository.onOtpChanged === otpCallback) {
+            OtpRepository.onOtpChanged = null
         }
         if (::handwritingManager.isInitialized) handwritingManager.close()
         if (::clipboardManager.isInitialized) clipboardManager.release()
