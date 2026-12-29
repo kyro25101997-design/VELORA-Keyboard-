@@ -170,13 +170,13 @@ class IosEmojiPanelView @JvmOverloads constructor(
                 GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = 6f * density
-                    setColor(currentTheme.shiftActiveBgColor)
+                    setColor(currentTheme.keyNormalColor)
                 }
             } else {
                 null
             }
             categoryButton.setTextColor(
-                if (isSelected) currentTheme.shiftActiveIconColor else currentTheme.textColor
+                if (isSelected) currentTheme.actionReturnBgColor else currentTheme.textColor
             )
             categoryButton.isSelected = isSelected
         }
@@ -212,7 +212,8 @@ class IosEmojiPanelView @JvmOverloads constructor(
     override fun applyTheme(theme: KeyboardTheme) {
         currentTheme = theme
         PanelThemeHelper.applyPanelBackground(this, theme)
-        bottomBar.setBackgroundColor(theme.topBarBgColor)
+        bottomBar.setBackgroundColor(theme.panelSurfaceColor)
+        gridLayout.setBackgroundColor(theme.bgColor)
         for (index in 0 until bottomBar.childCount) {
             (bottomBar.getChildAt(index) as? TextView)?.setTextColor(theme.textColor)
         }

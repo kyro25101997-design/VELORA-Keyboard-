@@ -167,8 +167,8 @@ class VeloraImeService : InputMethodService() {
                         handwritingView.isMyanmarMode = isMyanmarActive
                         handwritingView.clearCanvas()
                         switchPanel(ActivePanel.HANDWRITING)
-                        handwritingManager.setLanguage(isMyanmarActive) { status ->
-                            handwritingView.statusHint = status
+                        handwritingManager.checkAndPrepareModel(if (isMyanmarActive) "my" else "en") { status, ready ->
+                            handwritingView.post { handwritingView.setModelGateState(ready, status) }
                         }
                     }
                     -104 -> switchPanel(ActivePanel.CLIPBOARD)
@@ -307,8 +307,8 @@ class VeloraImeService : InputMethodService() {
                 clearCanvas()
                 lastHandwritingCommit = ""
                 applyActiveLayout("LAYOUT_SWITCH")
-                handwritingManager.setLanguage(isMyanmarActive) { status ->
-                    post { setModelGateState(handwritingManager.isModelReady, status) }
+                handwritingManager.checkAndPrepareModel(if (isMyanmarActive) "my" else "en") { status, ready ->
+                    post { setModelGateState(ready, status) }
                 }
                 updateSuggestions()
             }

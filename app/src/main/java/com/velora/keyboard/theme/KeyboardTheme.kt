@@ -19,6 +19,7 @@ data class KeyboardTheme(
     val isGlassStyle: Boolean,
     val isDark: Boolean,
     val bgColor: Int,
+    val panelSurfaceColor: Int,
     val bgGradientEndColor: Int,
     val keyNormalColor: Int,
     val keyNormalBottomColor: Int,
@@ -61,7 +62,7 @@ data class KeyboardTheme(
             ThemeMode.AUTO -> if (isSystemDark) iosDark() else iosLight()
             ThemeMode.IOS_LIGHT -> iosLight()
             ThemeMode.IOS_DARK -> iosDark()
-            ThemeMode.LIQUID_GLASS -> if (isSystemDark) liquidGlassDark() else liquidGlassLight()
+            ThemeMode.LIQUID_GLASS -> liquidGlassDark()
         }
 
         fun resolve(mode: String, isSystemDark: Boolean): KeyboardTheme {
@@ -80,7 +81,7 @@ data class KeyboardTheme(
 
         fun iosLight(): KeyboardTheme = KeyboardTheme(
             mode = ThemeMode.IOS_LIGHT, isGlassStyle = false, isDark = false,
-            bgColor = 0xFFD1D3D9.toInt(), bgGradientEndColor = 0xFFD1D3D9.toInt(),
+            bgColor = 0xFFD1D3D9.toInt(), panelSurfaceColor = 0xFFFFFFFF.toInt(), bgGradientEndColor = 0xFFD1D3D9.toInt(),
             keyNormalColor = 0xFFFFFFFF.toInt(), keyNormalBottomColor = 0xFFFFFFFF.toInt(),
             keySpecialColor = 0xFFAEB3BE.toInt(), keySpecialBottomColor = 0xFFAEB3BE.toInt(),
             keyPressedColor = 0xFFAEB3BE.toInt(), keyPressedBottomColor = 0xFFAEB3BE.toInt(),
@@ -98,7 +99,7 @@ data class KeyboardTheme(
 
         fun iosDark(): KeyboardTheme = KeyboardTheme(
             mode = ThemeMode.IOS_DARK, isGlassStyle = false, isDark = true,
-            bgColor = 0xFF1B1B1B.toInt(), bgGradientEndColor = 0xFF1B1B1B.toInt(),
+            bgColor = 0xFF1B1B1B.toInt(), panelSurfaceColor = 0xFF2C2C2E.toInt(), bgGradientEndColor = 0xFF1B1B1B.toInt(),
             keyNormalColor = 0xFF3A3A3C.toInt(), keyNormalBottomColor = 0xFF3A3A3C.toInt(),
             keySpecialColor = 0xFF2C2C2E.toInt(), keySpecialBottomColor = 0xFF2C2C2E.toInt(),
             keyPressedColor = 0xFF636366.toInt(), keyPressedBottomColor = 0xFF636366.toInt(),
@@ -116,7 +117,7 @@ data class KeyboardTheme(
 
         fun liquidGlassLight(): KeyboardTheme = KeyboardTheme(
             mode = ThemeMode.LIQUID_GLASS, isGlassStyle = true, isDark = false,
-            bgColor = 0xFFDCE3EE.toInt(), bgGradientEndColor = 0xFFCBD5E1.toInt(),
+            bgColor = 0xFFDCE3EE.toInt(), panelSurfaceColor = 0xFFFFFFFF.toInt(), bgGradientEndColor = 0xFFCBD5E1.toInt(),
             keyNormalColor = 0xEBFFFFFF.toInt(), keyNormalBottomColor = 0x99FFFFFF.toInt(),
             keySpecialColor = 0x6694A3B8, keySpecialBottomColor = 0x4094A3B8,
             keyPressedColor = 0xFFFFFFFF.toInt(), keyPressedBottomColor = 0xD9E2E8F0.toInt(),
@@ -135,7 +136,7 @@ data class KeyboardTheme(
 
         fun liquidGlassDark(): KeyboardTheme = KeyboardTheme(
             mode = ThemeMode.LIQUID_GLASS, isGlassStyle = true, isDark = true,
-            bgColor = 0xFF141A26.toInt(), bgGradientEndColor = 0xFF0D111A.toInt(),
+            bgColor = 0xFF141A26.toInt(), panelSurfaceColor = 0xFF1D2636.toInt(), bgGradientEndColor = 0xFF141A26.toInt(),
             keyNormalColor = 0x33FFFFFF, keyNormalBottomColor = 0x14FFFFFF,
             keySpecialColor = 0x24FFFFFF, keySpecialBottomColor = 0x0AFFFFFF,
             keyPressedColor = 0x66FFFFFF, keyPressedBottomColor = 0x33FFFFFF,

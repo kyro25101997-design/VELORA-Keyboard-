@@ -98,13 +98,59 @@ class HandwritingRecognizerManager {
             }
     }
 
-    fun setLanguage(isMyanmar: Boolean, onStatusChanged: (String) -> Unit) {
+    fun checkAndPrepareModel(languageTag: String, onStatusChanged: (String, Boolean) -> Unit) {
         val request = ++requestId
-        if (!modelsReady) {
-            ensureModelsReady(isMyanmar) { status, _ -> onStatusChanged(status) }
+        val normalizedTag = when (languageTag.lowercase()) {
+            "my", "my-mm" -> "my"
+            "en", "en-us" -> "en-US"
+            else -> languageTag
+        }
+        onStatusChanged("⏳ လက်ရေးမော်ဒယ် စစ်ဆေးနေသည်...", false)
+        val identifier = try {
+            DigitalInkRecognitionModelIdentifier.fromLanguageTag(normalizedTag)
+        } catch (error: Exception) {
+            ErrorDiagnosticLogger.logSilent("Handwriting model identifier error: $normalizedTag", error)
+            null
+        }
+        if (identifier == null) {
+            isModelReady = false
+            onStatusChanged("ဘာသာစကား မော်ဒယ် မတွေ့ပါ", false)
             return
         }
-        activateLanguage(isMyanmar, request) { status, _ -> onStatusChanged(status) }
+        val model = DigitalInkRecognitionModel.builder(identifier).build()
+        val manager = RemoteModelManager.getInstance()
+        manager.isModelDownloaded(model)
+            .addOnSuccessListener { downloaded ->
+                if (request != requestId) return@addOnSuccessListener
+                if (downloaded) {
+                    if (normalizedTag == "my") myModel = model else enModel = model
+                    activateLanguage(normalizedTag == "my", request, onStatusChanged)
+                } else {
+                    onStatusChanged("⬇️ $normalizedTag လက်ရေးမော်ဒယ် ဒေါင်းလုဒ်ဆွဲနေသည်...\nအင်တာနက် လိုအပ်ပါသည်", false)
+                    manager.download(model, DownloadConditions.Builder().build())
+                        .addOnSuccessListener {
+                            if (request != requestId) return@addOnSuccessListener
+                            if (normalizedTag == "my") myModel = model else enModel = model
+                            activateLanguage(normalizedTag == "my", request, onStatusChanged)
+                        }
+                        .addOnFailureListener { error ->
+                            if (request != requestId) return@addOnFailureListener
+                            ErrorDiagnosticLogger.logSilent("Handwriting model download failed: $normalizedTag", error)
+                            isModelReady = false
+                            onStatusChanged("⚠️ ဒေါင်းလုဒ် မအောင်မြင်ပါ — အင်တာနက် စစ်ဆေးပါ", false)
+                        }
+                }
+            }
+            .addOnFailureListener { error ->
+                if (request != requestId) return@addOnFailureListener
+                ErrorDiagnosticLogger.logSilent("Handwriting model check failed: $normalizedTag", error)
+                isModelReady = false
+                onStatusChanged("မော်ဒယ် စစ်ဆေး၍မရပါ၊ ထပ်မံကြိုးစားပါ", false)
+            }
+    }
+
+    fun setLanguage(isMyanmar: Boolean, onStatusChanged: (String) -> Unit) {
+        checkAndPrepareModel(if (isMyanmar) "my" else "en") { status, _ -> onStatusChanged(status) }
     }
 
     private fun activateLanguage(

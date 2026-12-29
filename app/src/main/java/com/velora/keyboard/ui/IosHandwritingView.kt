@@ -23,6 +23,8 @@ import com.velora.keyboard.theme.KeyboardTheme
 import com.velora.keyboard.theme.ThemeablePanel
 import com.velora.keyboard.theme.PanelThemeHelper
 
+enum class HandwritingState { CHECKING, DOWNLOADING, ERROR, READY }
+
 class IosHandwritingView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
@@ -59,6 +61,7 @@ class IosHandwritingView @JvmOverloads constructor(
     var onEnterClicked: (() -> Unit)? = null
     var onEnsureHandwritingModelReady: (() -> Unit)? = null
 
+    private var currentState: HandwritingState = HandwritingState.CHECKING
     private var isModelReady: Boolean = false
     private var modelGateMessage: String = "လက်ရေးမော်ဒယ် စစ်ဆေးနေပါသည်..."
     private val modelGatePaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -166,7 +169,7 @@ class IosHandwritingView @JvmOverloads constructor(
         }
 
         val padRect = RectF(6f * density, 4f * density, width - 6f * density, padAreaBottom)
-        btnPaint.color = theme.keyNormalColor
+        btnPaint.color = theme.panelSurfaceColor
         canvas.drawRoundRect(padRect, 8f * density, 8f * density, btnPaint)
         if (theme.isGlass) {
             borderPaint.color = theme.keyBorderColor ?: android.graphics.Color.TRANSPARENT
@@ -273,24 +276,39 @@ class IosHandwritingView @JvmOverloads constructor(
     }
 
     fun ensureHandwritingModelReady() {
-        if (isModelReady) return
-        modelGateMessage = "မြန်မာနှင့် English လက်ရေးမော်ဒယ်များ စစ်ဆေးနေပါသည်..."
-        invalidate()
+        if (isModelReady || currentState == HandwritingState.DOWNLOADING) return
+        updateHandwritingState(HandwritingState.CHECKING)
         onEnsureHandwritingModelReady?.invoke()
     }
 
-    fun setModelGateState(ready: Boolean, message: String) {
-        isModelReady = ready
-        modelGateMessage = message
-        if (ready) statusHint = message
+    private fun updateHandwritingState(state: HandwritingState, errorMessage: String? = null) {
+        currentState = state
+        isModelReady = state == HandwritingState.READY
+        modelGateMessage = when (state) {
+            HandwritingState.CHECKING -> "⏳ လက်ရေးမော်ဒယ် စစ်ဆေးနေသည်..."
+            HandwritingState.DOWNLOADING -> "⬇️ လက်ရေးမော်ဒယ် ဒေါင်းလုဒ်ဆွဲနေသည်...\nအင်တာနက် လိုအပ်ပါသည်"
+            HandwritingState.ERROR -> errorMessage ?: "⚠️ ဒေါင်းလုဒ် မအောင်မြင်ပါ — အင်တာနက် စစ်ဆေးပါ"
+            HandwritingState.READY -> if (isMyanmarMode) "မြန်မာ လက်ရေးရေးနိုင်ပါပြီ" else "Write English here"
+        }
+        if (state == HandwritingState.READY) statusHint = modelGateMessage
         invalidate()
+    }
+
+    fun setModelGateState(ready: Boolean, message: String) {
+        val state = when {
+            ready -> HandwritingState.READY
+            message.contains("ဒေါင်းလုဒ်") -> HandwritingState.DOWNLOADING
+            message.contains("မအောင်မြင်") || message.contains("မတွေ့") ||
+                message.contains("မရပါ") || message.contains("ရှာမတွေ့") -> HandwritingState.ERROR
+            else -> HandwritingState.CHECKING
+        }
+        updateHandwritingState(state, message)
     }
 
     override fun applyTheme(theme: KeyboardTheme) {
         this.theme = theme
-        backgroundShader = if (height > 0 && theme.bgColor != theme.bgGradientEndColor) {
-            LinearGradient(0f, 0f, 0f, height.toFloat(), theme.bgColor, theme.bgGradientEndColor, Shader.TileMode.CLAMP)
-        } else null
+        backgroundShader = null
+        setBackgroundColor(theme.bgColor)
         invalidate()
     }
 

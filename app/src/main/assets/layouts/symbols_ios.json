@@ -1,0 +1,246 @@
+{
+  "id": "symbols_ios",
+  "locale": "und",
+  "rows": [
+    [
+      {
+        "label": "၁",
+        "commit": "၁",
+        "code": 4161,
+        "shift": "[",
+        "weight": 1
+      },
+      {
+        "label": "၂",
+        "commit": "၂",
+        "code": 4162,
+        "shift": "]",
+        "weight": 1
+      },
+      {
+        "label": "၃",
+        "commit": "၃",
+        "code": 4163,
+        "shift": "{",
+        "weight": 1
+      },
+      {
+        "label": "၄",
+        "commit": "၄",
+        "code": 4164,
+        "shift": "}",
+        "weight": 1
+      },
+      {
+        "label": "၅",
+        "commit": "၅",
+        "code": 4165,
+        "shift": "#",
+        "weight": 1
+      },
+      {
+        "label": "၆",
+        "commit": "၆",
+        "code": 4166,
+        "shift": "%",
+        "weight": 1
+      },
+      {
+        "label": "၇",
+        "commit": "၇",
+        "code": 4167,
+        "shift": "^",
+        "weight": 1
+      },
+      {
+        "label": "၈",
+        "commit": "၈",
+        "code": 4168,
+        "shift": "*",
+        "weight": 1
+      },
+      {
+        "label": "၉",
+        "commit": "၉",
+        "code": 4169,
+        "shift": "+",
+        "weight": 1
+      },
+      {
+        "label": "၀",
+        "commit": "၀",
+        "code": 4160,
+        "shift": "=",
+        "weight": 1
+      }
+    ],
+    [
+      {
+        "label": "-",
+        "commit": "-",
+        "code": 45,
+        "shift": "_",
+        "weight": 1
+      },
+      {
+        "label": "/",
+        "commit": "/",
+        "code": 47,
+        "shift": "\\",
+        "weight": 1
+      },
+      {
+        "label": ":",
+        "commit": ":",
+        "code": 58,
+        "shift": "|",
+        "weight": 1
+      },
+      {
+        "label": ";",
+        "commit": ";",
+        "code": 59,
+        "shift": "~",
+        "weight": 1
+      },
+      {
+        "label": "(",
+        "commit": "(",
+        "code": 40,
+        "shift": "<",
+        "weight": 1
+      },
+      {
+        "label": ")",
+        "commit": ")",
+        "code": 41,
+        "shift": ">",
+        "weight": 1
+      },
+      {
+        "label": "ကျပ်",
+        "commit": "ကျပ်",
+        "code": -202,
+        "shift": "€",
+        "weight": 1
+      },
+      {
+        "label": "&",
+        "commit": "&",
+        "code": 38,
+        "shift": "£",
+        "weight": 1
+      },
+      {
+        "label": "@",
+        "commit": "@",
+        "code": 64,
+        "shift": "¥",
+        "weight": 1
+      },
+      {
+        "label": "\"",
+        "commit": "\"",
+        "code": 34,
+        "shift": "•",
+        "weight": 1
+      }
+    ],
+    [
+      {
+        "label": "#+=",
+        "code": -1,
+        "weight": 1.35,
+        "isSpecial": true
+      },
+      {
+        "label": "။",
+        "commit": "။",
+        "code": 4171,
+        "shift": "၎",
+        "weight": 1
+      },
+      {
+        "label": "၊",
+        "commit": "၊",
+        "code": 4170,
+        "shift": "၏",
+        "weight": 1
+      },
+      {
+        "label": "?",
+        "commit": "?",
+        "code": 63,
+        "shift": "ဤ",
+        "weight": 1
+      },
+      {
+        "label": "!",
+        "commit": "!",
+        "code": 33,
+        "shift": "ဥ",
+        "weight": 1
+      },
+      {
+        "label": "'",
+        "commit": "'",
+        "code": 39,
+        "shift": "ဦ",
+        "weight": 1
+      },
+      {
+        "label": "၌",
+        "commit": "၌",
+        "code": 4172,
+        "shift": "ဧ",
+        "weight": 1
+      },
+      {
+        "label": "၍",
+        "commit": "၍",
+        "code": 4173,
+        "shift": "ဪ",
+        "weight": 1
+      },
+      {
+        "label": "BACKSPACE",
+        "code": -5,
+        "weight": 1.35,
+        "isSpecial": true
+      }
+    ],
+    [
+      {
+        "label": "ကခဂ",
+        "code": -2,
+        "weight": 1.25,
+        "isSpecial": true
+      },
+      {
+        "label": "GLOBE",
+        "code": -101,
+        "weight": 1.15,
+        "isSpecial": true
+      },
+      {
+        "label": "EMOJI",
+        "code": -103,
+        "weight": 1.15,
+        "isSpecial": true
+      },
+      {
+        "label": "မြန်မာ",
+        "commit": " ",
+        "code": 32,
+        "weight": 4.45,
+        "isSpecial": false
+      },
+      {
+        "label": "RETURN",
+        "code": 10,
+        "weight": 2,
+        "isSpecial": true
+      }
+    ]
+  ]
+}

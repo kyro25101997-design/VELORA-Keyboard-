@@ -107,7 +107,7 @@ class ClipboardPanelView @JvmOverloads constructor(
         }
 
         for (clip in items) {
-            val cardBg = PanelThemeHelper.createCardDrawable(currentTheme, 8f * density, density = density)
+            val cardBg = PanelThemeHelper.createPanelSurfaceDrawable(currentTheme, 8f * density, density)
 
             val itemTv = TextView(context).apply {
                 text = clip

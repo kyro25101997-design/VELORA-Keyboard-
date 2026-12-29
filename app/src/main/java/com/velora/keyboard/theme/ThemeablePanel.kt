@@ -9,7 +9,9 @@ interface ThemeablePanel {
 
 object PanelThemeHelper {
     fun applyPanelBackground(view: View, theme: KeyboardTheme) {
-        if (theme.bgColor != theme.bgGradientEndColor) {
+        if (theme.isGlassStyle) {
+            view.setBackgroundColor(theme.bgColor)
+        } else if (theme.bgColor != theme.bgGradientEndColor) {
             view.background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(theme.bgColor, theme.bgGradientEndColor)
@@ -17,6 +19,17 @@ object PanelThemeHelper {
         } else {
             view.setBackgroundColor(theme.bgColor)
         }
+    }
+
+    fun createPanelSurfaceDrawable(
+        theme: KeyboardTheme,
+        cornerRadiusPx: Float,
+        density: Float = 1f
+    ): GradientDrawable = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = cornerRadiusPx
+        setColor(theme.panelSurfaceColor)
+        if (theme.isGlassStyle) setStroke((1f * density).toInt().coerceAtLeast(1), theme.glassBorderMidColor)
     }
 
     fun createCardDrawable(

@@ -468,34 +468,52 @@ class MainActivity : Activity() {
     }
 
     private fun showGuideDialog() {
-        val guide = """
-            VELORA KEYBOARD — QUICK GUIDE
+        val guideText = """
+            ၁။ ကီးဘုတ် စတင်ဖွင့်နည်း (Setup)
+            • Enable Keyboard ကို နှိပ်ပြီး VELORA Keyboard ကို ဖွင့်ပါ။
+            • Select Keyboard ကို နှိပ်ပြီး VELORA Keyboard ကို ရွေးချယ်ပါ။
+            • HyperOS / Android 13+ တွင် ခွင့်ပြုချက် ပိတ်နေပါက App Info > ညာဘက်အပေါ် အစက် ၃ စက် > Allow restricted settings ကို နှိပ်ပါ။
 
-            1. ENABLE
-            Open Android Input Method settings and turn on VELORA Keyboard.
+            ၂။ မြန်မာစာ ရိုက်နည်း (33 Consonants)
+            • ဗျည်း ၃၃ လုံး အပြည့်အစုံ ပါဝင်ပြီး အသုံးများသော ဗျည်းများကို အလွယ်တကူ ရိုက်နိုင်ရန် စီစဉ်ထားပါသည်။
+            • သဝေထိုး (ေ) ကို ရှေ့မှ ရိုက်ရုံဖြင့် ကေ၊ ကျေ၊ ကြေ စသဖြင့် အလိုအလျောက် နေရာချပေးပါသည်။
+            • ပါဠိဆင့်စာလုံးများ ရိုက်ရန် Shift (⬆) ကို နှိပ်ပါ။
 
-            2. SELECT
-            Choose VELORA Keyboard from the keyboard picker.
+            ၃။ Spacebar Trackpad & Smart Backspace
+            • Spacebar ကို ဖိပြီး ဘယ်/ညာ ဆွဲပါက Cursor (◀ trackpad ▶) ကို စာလုံးတစ်လုံးချင်း ရွှေ့နိုင်ပါသည်။
+            • ဖျက်သည့်ခလုတ် (⌫) ကို ဖိထားပါက စာလုံးအတွဲလိုက် မြန်ဆန်စွာ ဖျက်ပေးပါသည်။
 
-            3. HYPEROS / ANDROID 13–17
-            If Android blocks a restricted setting, open App Info → menu (⋮) → Allow restricted settings. Then return to the relevant Android settings page and enable VELORA. The exact menu wording can vary by device and OS version.
+            ၄။ အပေါ်ဘား (Top Bar) လုပ်ဆောင်ချက်များ
+            • 📋 Clipboard: ကူးယူထားသော စာသားများကို တစ်ချက်နှိပ်ရုံဖြင့် ထည့်သွင်းနိုင်ပြီး ပြန်လည်ရှင်းလင်းပေးပါသည်။
+            • ✍️ Handwriting: လက်ရေးဖြင့် မြန်မာ/အင်္ဂလိပ် စာလုံးများ ရေးသားနိုင်ပါသည်။
+            • 🎙️ Voice (Nara SAR): အင်တာနက် မလိုဘဲ (Offline) မြန်မာ/အင်္ဂလိပ် အသံဖြင့် စာရိုက်နိုင်ပါသည်။
+            • 🎨 Theme: Auto (System) -> iOS Light -> iOS Dark -> Liquid Glass ဒီဇိုင်း ၄ မျိုး ပြောင်းနိုင်ပါသည်။
 
-            4. USE THE KEYBOARD
-            Use the language key to switch Myanmar / English. Long-press supported keys for alternatives. Use the toolbar for voice, handwriting and clipboard features.
-
-            5. OFFLINE VOICE
-            Open VOICE MODEL, grant microphone access, and download the Nara SAR files. Keep enough free storage and allow the download notification when prompted.
+            ၅။ အလိုအလျောက် OTP ဖမ်းယူခြင်း
+            • SMS သို့မဟုတ် Notification မှ ဝင်လာသော OTP ကုဒ်များကို ကီးဘုတ်အပေါ်ဘားတွင် 🔑 123456 ပုံစံဖြင့် အလိုအလျောက် ပြသပေးပါသည်။
         """.trimIndent()
-        val textView = TextView(this).apply {
-            text = guide
-            textSize = 14f
-            setTextColor(Color.parseColor("#E2E8F0"))
-            setPadding(dp(20), dp(16), dp(20), dp(16))
-            setLineSpacing(dp(4).toFloat(), 1f)
+        val density = resources.displayMetrics.density
+        val scrollView = ScrollView(this).apply { setBackgroundColor(Color.parseColor("#1C1C1E")) }
+        val messageView = TextView(this).apply {
+            text = guideText
+            setTextColor(Color.parseColor("#F2F2F7"))
+            textSize = 14.5f
+            setLineSpacing(6f * density, 1f)
+            setPadding((20 * density).toInt(), (16 * density).toInt(), (20 * density).toInt(), (16 * density).toInt())
+            setTextIsSelectable(true)
         }
-        val scroll = ScrollView(this).apply { addView(textView) }
-        AlertDialog.Builder(this).setTitle("User Guide").setView(scroll)
-            .setPositiveButton("CLOSE", null).show()
+        scrollView.addView(messageView)
+        val dialog = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("VELORA User Guide").setView(scrollView)
+            .setPositiveButton("နားလည်ပါပြီ", null).create()
+        dialog.setOnShowListener {
+            dialog.window?.setBackgroundDrawable(android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.parseColor("#1C1C1E"))
+                cornerRadius = 16f * density
+            })
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(Color.parseColor("#0A84FF"))
+        }
+        dialog.show()
     }
 
     private fun showErrorDiagnosticDialog() {
