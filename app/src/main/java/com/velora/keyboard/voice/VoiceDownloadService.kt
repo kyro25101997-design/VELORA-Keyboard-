@@ -46,7 +46,7 @@ class VoiceDownloadService : Service() {
 
         @Volatile var isDownloading: Boolean = false
             private set
-        @Volatile var latestStatus: String = "Voice Model မဒေါင်းလုဒ်ရသေးပါ"
+        @Volatile var latestStatus: String = com.velora.keyboard.i18n.AppStrings.text(this, "voice_download_not_started")
             private set
     }
 
@@ -74,30 +74,30 @@ class VoiceDownloadService : Service() {
         if (isDownloading) return START_NOT_STICKY
 
         isDownloading = true
-        updateStatus("Nara SAR Model ဒေါင်းလုဒ် စတင်နေသည်…", false)
+        updateStatus(com.velora.keyboard.i18n.AppStrings.text(this, "voice_service_start"), false)
         startForeground(NOTIFICATION_ID, buildNotification(latestStatus, true))
 
         thread(name = "VELORA-Voice-Download") {
             var success = false
             try {
                 modelDirectory.mkdirs()
-                downloadIfNeeded(MODEL_URL, "acoustic.onnx", MODEL_SHA, "Acoustic model")
-                downloadIfNeeded(LM_URL, "language.lm", LM_SHA, "Language model")
-                downloadIfNeeded(CONFIG_URL, "sar.json", CONFIG_SHA, "Nara config")
-                downloadIfNeeded(LICENSE_URL, "LICENSE", LICENSE_SHA, "License")
-                downloadIfNeeded(NOTICE_URL, "NOTICE", NOTICE_SHA, "Notice")
-                check(isModelComplete()) { "Nara SAR Model ဖိုင်များ မပြည့်စုံပါ" }
+                downloadIfNeeded(MODEL_URL, "acoustic.onnx", MODEL_SHA, com.velora.keyboard.i18n.AppStrings.text(this, "voice_file_acoustic"))
+                downloadIfNeeded(LM_URL, "language.lm", LM_SHA, com.velora.keyboard.i18n.AppStrings.text(this, "voice_file_language"))
+                downloadIfNeeded(CONFIG_URL, "sar.json", CONFIG_SHA, com.velora.keyboard.i18n.AppStrings.text(this, "voice_file_config"))
+                downloadIfNeeded(LICENSE_URL, "LICENSE", LICENSE_SHA, com.velora.keyboard.i18n.AppStrings.text(this, "voice_file_license"))
+                downloadIfNeeded(NOTICE_URL, "NOTICE", NOTICE_SHA, com.velora.keyboard.i18n.AppStrings.text(this, "voice_file_notice"))
+                check(isModelComplete()) { com.velora.keyboard.i18n.AppStrings.text(this, "voice_service_incomplete") }
                 success = true
-                updateStatus("✓ Nara SAR Model Download ပြီးပါပြီ", true)
+                updateStatus(com.velora.keyboard.i18n.AppStrings.text(this, "voice_service_complete"), true)
             } catch (error: Exception) {
                 Log.e(TAG, "Voice model download failed", error)
                 updateStatus(
-                    "Download ခဏရပ်နေသည် — ပြန်ဖွင့်လျှင် ဆက်ဒေါင်းလုဒ်လုပ်မည်",
+                    com.velora.keyboard.i18n.AppStrings.text(this, "voice_service_paused"),
                     true
                 )
             } finally {
                 isDownloading = false
-                if (!success && latestStatus.startsWith("Download ခဏရပ်")) {
+                if (!success && latestStatus == com.velora.keyboard.i18n.AppStrings.text(this, "voice_service_paused")) {
                     broadcastStatus(true)
                 }
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -110,7 +110,7 @@ class VoiceDownloadService : Service() {
     private fun downloadIfNeeded(url: String, fileName: String, sha256: String, label: String) {
         val destination = File(modelDirectory, fileName)
         if (destination.exists() && sha256(destination).equals(sha256, true)) {
-            updateStatus("$label: ရှိပြီးသား ✓", false)
+            updateStatus("$label: ${com.velora.keyboard.i18n.AppStrings.text(this, "voice_service_existing")}", false)
             return
         }
         if (destination.exists()) destination.delete()
@@ -176,7 +176,7 @@ class VoiceDownloadService : Service() {
                             ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
                         } else -1
                         val status = if (percent >= 0) "$label: $percent%" else
-                            "$label: ${downloaded / (1024 * 1024)} MB ဒေါင်းလုဒ်လုပ်နေသည်"
+                            "$label: ${downloaded / (1024 * 1024)} MB ${com.velora.keyboard.i18n.AppStrings.text(this, "voice_service_downloading_mb")}"
                         if (percent != lastPercent || percent < 0) {
                             lastPercent = percent
                             updateStatus(status, false)
