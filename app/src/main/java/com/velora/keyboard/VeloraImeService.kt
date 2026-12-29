@@ -313,13 +313,10 @@ class VeloraImeService : InputMethodService() {
 
     override fun onComputeInsets(outInsets: Insets) {
         super.onComputeInsets(outInsets)
-        if (!isFullscreenMode && ::candidateBar.isInitialized) {
-            // CandidateBar အမြင့်ကို System သိစေရန် သတ်မှတ်ပေးခြင်း
-            val barHeight = candidateBar.height.takeIf { it > 0 }
-                ?: (46f * resources.displayMetrics.density).toInt()
-            outInsets.contentTopInsets = barHeight
-            outInsets.visibleTopInsets = barHeight
-            outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_VISIBLE
+        if (!isFullscreenMode) {
+            outInsets.contentTopInsets = 0
+            outInsets.visibleTopInsets = 0
+            outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_FRAME
         }
     }
 
