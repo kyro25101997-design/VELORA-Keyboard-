@@ -1,139 +1,163 @@
 package com.velora.keyboard.composition
 
 import android.view.inputmethod.InputConnection
-import com.velora.keyboard.diagnostic.ErrorDiagnosticLogger
 
 object MyanmarComposer {
+
     private const val E_VOWEL = '\u1031'
     private const val RA_MEDIAL = '\u103C'
     private const val VIRAMA = '\u1039'
     private const val ASAT = '\u103A'
-    private const val VISARGA = '\u1038'
     private const val KINZI_NGA = '\u1004'
 
-    private val pendingPreBaseChars = StringBuilder()
+    private val activeBuffer = StringBuilder()
+    private var expectingStackedConsonant = false
 
-    private fun isConsonant(c: Char): Boolean =
-        c in '\u1000'..'\u1021' || c == '\u103F'
+    private fun isConsonant(c: Char): Boolean {
+        return c in '\u1000'..'\u1021' || c == '\u103F'
+    }
 
-    private fun isDependentModifier(c: Char): Boolean = c in '\u102B'..'\u103E'
+    private fun isMedial(c: Char): Boolean {
+        return c in '\u103B'..'\u103E'
+    }
+
+    private fun isVowelOrTone(c: Char): Boolean {
+        return c in '\u102B'..'\u103A' && c != E_VOWEL && c != VIRAMA
+    }
+
+    private fun bufferHasConsonant(): Boolean {
+        for (i in 0 until activeBuffer.length) {
+            if (isConsonant(activeBuffer[i])) return true
+        }
+        return false
+    }
+
+    fun commitActiveSyllable(ic: InputConnection?) {
+        if (activeBuffer.isNotEmpty()) {
+            ic?.finishComposingText()
+            activeBuffer.clear()
+        }
+        expectingStackedConsonant = false
+    }
 
     fun resetState() {
-        pendingPreBaseChars.clear()
+        activeBuffer.clear()
+        expectingStackedConsonant = false
     }
 
     fun commitMyanmarText(ic: InputConnection?, input: String) {
-        try {
         if (ic == null || input.isEmpty()) return
+
+        if (input == "\u1004\u103A\u1039") {
+            commitActiveSyllable(ic)
+            activeBuffer.append(input)
+            expectingStackedConsonant = true
+            ic.setComposingText(activeBuffer.toString(), 1)
+            return
+        }
+        if (input.length > 1) {
+            commitActiveSyllable(ic)
+            ic.commitText(input, 1)
+            return
+        }
+
         val ch = input[0]
 
-        if ((ch == E_VOWEL || ch == RA_MEDIAL) && !canAttachToPreviousSyllable(ic)) {
-            if (!pendingPreBaseChars.contains(ch)) {
-                pendingPreBaseChars.append(ch)
+        if (ch == VIRAMA) {
+            if (bufferHasConsonant()) {
+                activeBuffer.append(VIRAMA)
+                expectingStackedConsonant = true
+                ic.setComposingText(activeBuffer.toString(), 1)
+            } else {
+                commitActiveSyllable(ic)
                 ic.commitText(input, 1)
             }
             return
         }
 
-        if (pendingPreBaseChars.isNotEmpty() && isConsonant(ch)) {
-            val pending = pendingPreBaseChars.toString()
-            pendingPreBaseChars.clear()
-            val before = ic.getTextBeforeCursor(pending.length + 1, 0)?.toString() ?: ""
-            if (before.endsWith(pending)) {
-                val combined = normalizeSyllable(input + pending)
-                ic.beginBatchEdit()
-                try {
-                    ic.deleteSurroundingText(pending.length, 0)
-                    ic.commitText(combined, 1)
-                } finally {
-                    ic.endBatchEdit()
-                }
-                return
+        if (ch == E_VOWEL) {
+            if (bufferHasConsonant()) {
+                commitActiveSyllable(ic)
             }
+            if (!activeBuffer.contains(E_VOWEL)) {
+                activeBuffer.append(E_VOWEL)
+                ic.setComposingText(activeBuffer.toString(), 1)
+            }
+            return
         }
 
-        if (isDependentModifier(ch) || input.startsWith(VIRAMA)) {
-            pendingPreBaseChars.clear()
-            val before = ic.getTextBeforeCursor(16, 0)?.toString() ?: ""
-            val syllableStart = findCurrentSyllableStart(before)
-            if (syllableStart >= 0) {
-                val rawSyllable = before.substring(syllableStart) + input
-                val normalized = normalizeSyllable(rawSyllable)
-                if (rawSyllable != normalized) {
-                    val deleteCount = before.length - syllableStart
-                    ic.beginBatchEdit()
-                    try {
-                        ic.deleteSurroundingText(deleteCount, 0)
-                        ic.commitText(normalized, 1)
-                    } finally {
-                        ic.endBatchEdit()
-                    }
-                    return
-                }
+        if (isConsonant(ch)) {
+            if (expectingStackedConsonant) {
+                expectingStackedConsonant = false
+                activeBuffer.append(ch)
+                val normalized = normalizeSyllable(activeBuffer.toString())
+                activeBuffer.clear()
+                activeBuffer.append(normalized)
+                ic.setComposingText(normalized, 1)
+            } else if (!bufferHasConsonant() && activeBuffer.isNotEmpty()) {
+                activeBuffer.append(ch)
+                val normalized = normalizeSyllable(activeBuffer.toString())
+                activeBuffer.clear()
+                activeBuffer.append(normalized)
+                ic.setComposingText(normalized, 1)
+            } else {
+                commitActiveSyllable(ic)
+                activeBuffer.append(ch)
+                ic.setComposingText(activeBuffer.toString(), 1)
             }
+            return
         }
 
-        pendingPreBaseChars.clear()
+        if (isMedial(ch) || isVowelOrTone(ch)) {
+            expectingStackedConsonant = false
+            if (activeBuffer.isNotEmpty()) {
+                activeBuffer.append(ch)
+                val normalized = normalizeSyllable(activeBuffer.toString())
+                activeBuffer.clear()
+                activeBuffer.append(normalized)
+                ic.setComposingText(normalized, 1)
+            } else if (ch == RA_MEDIAL) {
+                activeBuffer.append(RA_MEDIAL)
+                ic.setComposingText(activeBuffer.toString(), 1)
+            } else {
+                ic.commitText(input, 1)
+            }
+            return
+        }
+
+        commitActiveSyllable(ic)
         ic.commitText(input, 1)
-    
-        } catch (error: Exception) {
-            ErrorDiagnosticLogger.logCandidate("MyanmarComposer reorder error", error)
-            pendingPreBaseChars.clear()
-        }
-    }
-
-    private fun canAttachToPreviousSyllable(ic: InputConnection): Boolean {
-        val before = ic.getTextBeforeCursor(12, 0)?.toString() ?: return false
-        if (before.isEmpty()) return false
-        val trimmed = if (pendingPreBaseChars.isNotEmpty() && before.endsWith(pendingPreBaseChars.toString())) {
-            before.dropLast(pendingPreBaseChars.length)
-        } else before
-        val start = findCurrentSyllableStart(trimmed)
-        if (start < 0) return false
-        val lastSyllable = trimmed.substring(start)
-        return !lastSyllable.contains(ASAT) &&
-            !lastSyllable.contains(VISARGA) &&
-            !lastSyllable.contains(E_VOWEL)
-    }
-
-    private fun findCurrentSyllableStart(text: String): Int {
-        if (text.isEmpty()) return -1
-        var idx = text.length - 1
-        while (idx >= 0 && isDependentModifier(text[idx])) idx--
-        if (idx < 0 || !isConsonant(text[idx])) return -1
-        var start = idx
-        while (start >= 2 && text[start - 1] == VIRAMA && isConsonant(text[start - 2])) {
-            start -= 2
-        }
-        if (start >= 3 && text[start - 1] == VIRAMA &&
-            text[start - 2] == ASAT && text[start - 3] == KINZI_NGA
-        ) start -= 3
-        return start
     }
 
     private fun normalizeSyllable(syllable: String): String {
         val basePart = StringBuilder()
         val rawModifiers = mutableListOf<Char>()
+
         var i = 0
-        if (syllable.length >= 3 && syllable[0] == KINZI_NGA &&
-            syllable[1] == ASAT && syllable[2] == VIRAMA
+        if (syllable.length >= 3 &&
+            syllable[0] == KINZI_NGA &&
+            syllable[1] == ASAT &&
+            syllable[2] == VIRAMA
         ) {
             basePart.append(syllable.substring(0, 3))
             i = 3
         }
-        if (i < syllable.length && isConsonant(syllable[i])) {
-            basePart.append(syllable[i++])
-            while (i + 1 < syllable.length && syllable[i] == VIRAMA &&
-                isConsonant(syllable[i + 1])
-            ) {
-                basePart.append(syllable[i]).append(syllable[i + 1])
-                i += 2
+
+        while (i < syllable.length) {
+            val c = syllable[i]
+            if (isConsonant(c) || c == VIRAMA) {
+                basePart.append(c)
+            } else {
+                rawModifiers.add(c)
             }
+            i++
         }
-        while (i < syllable.length) rawModifiers.add(syllable[i++])
 
         val slotMap = LinkedHashMap<Int, Char>()
-        for (mod in rawModifiers) slotMap[modifierSlotGroup(mod)] = mod
+        for (mod in rawModifiers) {
+            slotMap[modifierSlotGroup(mod)] = mod
+        }
+
         val sortedModifiers = slotMap.values.sortedBy { modifierPriority(it) }
         return basePart.toString() + sortedModifiers.joinToString("")
     }
@@ -175,26 +199,58 @@ object MyanmarComposer {
 
     fun smartDelete(ic: InputConnection?) {
         if (ic == null) return
-        pendingPreBaseChars.clear()
+        expectingStackedConsonant = false
+
+        if (activeBuffer.isNotEmpty()) {
+            val len = activeBuffer.length
+            if (len >= 3 &&
+                activeBuffer[len - 1] == VIRAMA &&
+                activeBuffer[len - 2] == ASAT &&
+                activeBuffer[len - 3] == KINZI_NGA
+            ) {
+                activeBuffer.delete(len - 3, len)
+            } else if (len >= 2 &&
+                activeBuffer[len - 2] == VIRAMA &&
+                isConsonant(activeBuffer[len - 1])
+            ) {
+                activeBuffer.delete(len - 2, len)
+            } else {
+                activeBuffer.deleteCharAt(len - 1)
+            }
+
+            if (activeBuffer.isEmpty()) {
+                ic.setComposingText("", 1)
+                ic.finishComposingText()
+            } else {
+                ic.setComposingText(activeBuffer.toString(), 1)
+            }
+            return
+        }
+
         val selected = ic.getSelectedText(0)
         if (!selected.isNullOrEmpty()) {
             ic.commitText("", 1)
             return
         }
+
         val before = ic.getTextBeforeCursor(6, 0)?.toString() ?: ""
         if (before.isEmpty()) {
             ic.deleteSurroundingText(1, 0)
             return
         }
+
         val len = before.length
-        if (len >= 2 && Character.isLowSurrogate(before[len - 1]) &&
+        if (len >= 2 &&
+            Character.isLowSurrogate(before[len - 1]) &&
             Character.isHighSurrogate(before[len - 2])
         ) {
             ic.deleteSurroundingText(2, 0)
             return
         }
-        if (len >= 3 && before[len - 1] == VIRAMA &&
-            before[len - 2] == ASAT && before[len - 3] == KINZI_NGA
+        if (len >= 3 &&
+            before[len - 1] == VIRAMA &&
+            before[len - 2] == ASAT &&
+            before[len - 3] == KINZI_NGA
         ) {
             ic.deleteSurroundingText(3, 0)
             return
