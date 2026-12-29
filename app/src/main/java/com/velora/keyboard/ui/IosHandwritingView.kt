@@ -16,11 +16,13 @@ import android.view.View
 import com.google.mlkit.vision.digitalink.Ink
 import com.velora.keyboard.feedback.KeyFeedbackManager
 import com.velora.keyboard.theme.KeyboardTheme
+import com.velora.keyboard.theme.ThemeablePanel
+import com.velora.keyboard.theme.PanelThemeHelper
 
 class IosHandwritingView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
-) : View(context, attrs) {
+) : View(context, attrs), ThemeablePanel {
 
     var theme: KeyboardTheme = KeyboardTheme.IOS_LIGHT
         set(value) {
@@ -66,6 +68,7 @@ class IosHandwritingView @JvmOverloads constructor(
         style = Paint.Style.STROKE
         strokeWidth = 1f * density
     }
+    private var backgroundShader: LinearGradient? = null
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
     }
@@ -113,6 +116,7 @@ class IosHandwritingView @JvmOverloads constructor(
         val btnHeight = 42f * density
         val margin = 4.5f * density
         padAreaBottom = h - btnHeight - (margin * 2f)
+        backgroundShader = if (theme.bgColor != theme.bgGradientEndColor) LinearGradient(0f, 0f, 0f, h.toFloat(), theme.bgColor, theme.bgGradientEndColor, Shader.TileMode.CLAMP) else null
 
         val totalWeight = bottomButtons.sumOf { it.weight.toDouble() }.toFloat()
         val availableW = w - (margin * 2f) - (margin * (bottomButtons.size - 1))
@@ -128,14 +132,8 @@ class IosHandwritingView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        if (theme.isGlass) {
-            val shader = LinearGradient(
-                0f, 0f, 0f, height.toFloat(),
-                intArrayOf(0xE61E293B.toInt(), 0xF20F172A.toInt()),
-                null,
-                Shader.TileMode.CLAMP
-            )
-            btnPaint.shader = shader
+        if (backgroundShader != null) {
+            btnPaint.shader = backgroundShader
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), btnPaint)
             btnPaint.shader = null
         } else {
@@ -146,11 +144,17 @@ class IosHandwritingView @JvmOverloads constructor(
         btnPaint.color = theme.keyNormalColor
         canvas.drawRoundRect(padRect, 8f * density, 8f * density, btnPaint)
         if (theme.isGlass) {
-            borderPaint.color = theme.keyBorderColor
+            borderPaint.color = theme.keyBorderColor ?: android.graphics.Color.TRANSPARENT
+            borderPaint.strokeWidth = 0.75f * density
             canvas.drawRoundRect(padRect, 8f * density, 8f * density, borderPaint)
+            theme.keyTopHighlightColor?.let { highlight ->
+                borderPaint.color = highlight
+                borderPaint.strokeWidth = 1f * density
+                canvas.drawLine(padRect.left + 8f * density, padRect.top + 0.5f * density, padRect.right - 8f * density, padRect.top + 0.5f * density, borderPaint)
+            }
         }
 
-        guidePaint.color = theme.textColor
+        guidePaint.color = theme.dividerColor
         guidePaint.alpha = 50
         val guideY = padRect.top + (padRect.height() * 0.65f)
         canvas.drawLine(padRect.left + 16f * density, guideY, padRect.right - 16f * density, guideY, guidePaint)
@@ -163,7 +167,7 @@ class IosHandwritingView @JvmOverloads constructor(
             textPaint.alpha = 255
         }
 
-        strokePaint.color = if (theme == KeyboardTheme.IOS_LIGHT) 0xFF007AFF.toInt() else 0xFF38BDF8.toInt()
+        strokePaint.color = theme.textColor
         canvas.drawPath(drawPath, strokePaint)
 
         shadowPaint.color = theme.keyShadowColor
@@ -181,7 +185,11 @@ class IosHandwritingView @JvmOverloads constructor(
             val face = RectF(btn.rect.left, btn.rect.top, btn.rect.right, btn.rect.bottom - 1f * density)
             canvas.drawRoundRect(face, 5f * density, 5f * density, btnPaint)
             if (theme.isGlass) {
-                canvas.drawRoundRect(face, 5f * density, 5f * density, borderPaint)
+                theme.keyBorderColor?.let { border ->
+                    borderPaint.color = border
+                    borderPaint.strokeWidth = 0.75f * density
+                    canvas.drawRoundRect(face, 5f * density, 5f * density, borderPaint)
+                }
             }
 
             if (btn.iconCode != 0) {
@@ -191,6 +199,14 @@ class IosHandwritingView @JvmOverloads constructor(
                 canvas.drawText(btn.label, face.centerX(), textY, textPaint)
             }
         }
+    }
+
+    override fun applyTheme(theme: KeyboardTheme) {
+        this.theme = theme
+        backgroundShader = if (height > 0 && theme.bgColor != theme.bgGradientEndColor) {
+            LinearGradient(0f, 0f, 0f, height.toFloat(), theme.bgColor, theme.bgGradientEndColor, Shader.TileMode.CLAMP)
+        } else null
+        invalidate()
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
