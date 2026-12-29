@@ -25,12 +25,11 @@ import kotlin.math.sqrt
 
 class IosVoicePanelView @JvmOverloads constructor(
     context: Context,
+    private val onPartialText: (String) -> Unit,
+    private val onFinalText: (String) -> Unit,
+    private val onKeyAction: (Int) -> Unit,
     attrs: AttributeSet? = null
 ) : LinearLayout(context, attrs), ThemeablePanel {
-
-    var onPartialText: ((String) -> Unit)? = null
-    var onFinalText: ((String) -> Unit)? = null
-    var onKeyAction: ((Int) -> Unit)? = null
     var onMicToggleClicked: (() -> Unit)? = null
     var onSwitchToKeyboard: (() -> Unit)? = null
     var onBackspaceClicked: (() -> Unit)? = null
@@ -112,7 +111,7 @@ class IosVoicePanelView @JvmOverloads constructor(
             layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = (4f * density).toInt() }
             setOnClickListener {
                 com.velora.keyboard.feedback.KeyFeedbackManager.performFeedback(this, 32)
-                if (onKeyAction != null) onKeyAction?.invoke(-106) else onSwitchToKeyboard?.invoke()
+                onKeyAction(-106)
             }
         }
         btnBackspaceIcon = ImageView(context).apply {
@@ -120,7 +119,7 @@ class IosVoicePanelView @JvmOverloads constructor(
             layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { marginStart = (4f * density).toInt() }
             setOnClickListener {
                 com.velora.keyboard.feedback.KeyFeedbackManager.performFeedback(this, -5)
-                if (onKeyAction != null) onKeyAction?.invoke(-5) else onBackspaceClicked?.invoke()
+                onKeyAction(-5)
             }
         }
         bottomRow.addView(btnKeyboardIcon)
