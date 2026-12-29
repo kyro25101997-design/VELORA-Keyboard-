@@ -230,7 +230,10 @@ class IosVoicePanelView @JvmOverloads constructor(
 
     @SuppressLint("MissingPermission")
     fun startListening(): Boolean {
-        if (listening || finalizing) return false
+        if (listening || finalizing || paused) {
+            if (paused) setStatusMessage("ခဏရပ်ထားသည်။ ဆက်ပြောရန် Resume ကိုနှိပ်ပါ။")
+            return false
+        }
         accumulatedRecordingMs = 0L
         timerText.text = "00:00 / 01:00"
         return startCapture(resetBuffer = true)
@@ -324,7 +327,6 @@ class IosVoicePanelView @JvmOverloads constructor(
                 mainHandler.post { setStatusMessage(error.message ?: "အသံကို စာသားပြောင်းမရပါ") }
             }
             pcmBuffer.clear()
-            finalizing = false
             val committed = result.trim()
             mainHandler.post {
                 if (committed.isNotEmpty()) {
@@ -334,6 +336,7 @@ class IosVoicePanelView @JvmOverloads constructor(
                 }
                 transcriptText.text = ""
                 transcriptText.visibility = View.GONE
+                finalizing = false
                 setStatusMessage(
                     if (listening) AppStrings.voiceListening(context)
                     else "စကားပြောရန် မိုက်ခလုတ်ကို နှိပ်ပါ"
