@@ -1,43 +1,47 @@
 package com.velora.keyboard.otp
 
 object OtpRepository {
-    private const val OTP_TTL_MS = 3 * 60 * 1000L
-
-    @Volatile
     private var latestOtp: String? = null
+    private var timestamp: Long = 0L
+    private const val OTP_EXPIRY_MS = 2 * 60 * 1000L
 
-    @Volatile
-    private var capturedAtMillis: Long = 0L
+    var onOtpChanged: ((String?) -> Unit)? = null
 
-    @Volatile
-    var onOtpReceived: ((String) -> Unit)? = null
+    @Synchronized
+    fun setOtp(code: String?) {
+        val cleaned = code?.trim()?.takeIf { it.isNotEmpty() && it != "123456" }
+        latestOtp = cleaned
+        timestamp = if (cleaned != null) System.currentTimeMillis() else 0L
+        onOtpChanged?.invoke(latestOtp)
+    }
 
     @Synchronized
     fun submitCandidateText(rawText: String?) {
-        val code = OtpExtractor.extractOtp(rawText) ?: return
-        latestOtp = code
-        capturedAtMillis = System.currentTimeMillis()
-        onOtpReceived?.invoke(code)
+        setOtp(OtpExtractor.extractOtp(rawText))
     }
 
     @Synchronized
-    fun getActiveOtp(): String? {
-        val code = latestOtp ?: return null
-        if (System.currentTimeMillis() - capturedAtMillis >= OTP_TTL_MS) {
-            clearLocked()
+    fun getValidOtp(): String? {
+        val current = latestOtp ?: return null
+        if (System.currentTimeMillis() - timestamp >= OTP_EXPIRY_MS) {
+            clearOtp()
             return null
         }
-        return code
+        return current
     }
 
     @Synchronized
-    fun consumeOtp() {
-        clearLocked()
-    }
+    fun getActiveOtp(): String? = getValidOtp()
 
     @Synchronized
-    private fun clearLocked() {
-        latestOtp = null
-        capturedAtMillis = 0L
+    fun consumeOtp() = clearOtp()
+
+    @Synchronized
+    fun clearOtp() {
+        if (latestOtp != null) {
+            latestOtp = null
+            timestamp = 0L
+            onOtpChanged?.invoke(null)
+        }
     }
 }
