@@ -18,6 +18,7 @@ import android.view.MotionEvent
 import android.view.View
 import com.google.mlkit.vision.digitalink.Ink
 import com.velora.keyboard.audio.FeedbackManager
+import com.velora.keyboard.diagnostic.ErrorDiagnosticLogger
 import com.velora.keyboard.theme.KeyboardTheme
 import com.velora.keyboard.theme.ThemeablePanel
 import com.velora.keyboard.theme.PanelThemeHelper
@@ -426,6 +427,7 @@ class IosHandwritingView @JvmOverloads constructor(
     }
 
     private fun runHandwritingRecognition() {
+        try {
         val dots = checkDotPunctuationCandidates()
         if (dots != null) {
             updateCandidateButtons(dots)
@@ -438,6 +440,9 @@ class IosHandwritingView @JvmOverloads constructor(
         if (ink.strokes.isNotEmpty()) {
             onInkRecognized?.invoke(ink)
             clearCanvas()
+        }
+        } catch (error: Exception) {
+            ErrorDiagnosticLogger.logSilent("ML Kit Handwriting recognition error", error)
         }
     }
 
