@@ -146,7 +146,7 @@ class IosVoicePanelView @JvmOverloads constructor(
         btnKeyboardIcon.background = PanelThemeHelper.createCardDrawable(theme, 8f * density, true, density)
         btnBackspaceIcon.background = PanelThemeHelper.createCardDrawable(theme, 8f * density, true, density)
         btnKeyboardIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -106, theme.iconColor, 20f))
-        btnBackspaceIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -5, theme.iconColor, (20f * density).toInt()))
+        btnBackspaceIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -5, theme.iconColor, 20f))
         invalidate()
     }
 
