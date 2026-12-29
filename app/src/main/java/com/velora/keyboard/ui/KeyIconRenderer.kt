@@ -48,7 +48,7 @@ object KeyIconRenderer {
     ) {
         val cx = rect.centerX()
         val cy = rect.centerY()
-        val s = 9.5f * density
+        val s = minOf(9.5f * density, minOf(rect.width(), rect.height()) * 0.38f)
 
         strokePaint.color = color
         strokePaint.strokeWidth = 1.75f * density
