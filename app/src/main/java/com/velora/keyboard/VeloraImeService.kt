@@ -523,7 +523,7 @@ class VeloraImeService : InputMethodService() {
             "VOICE_AUDIO_UNSUPPORTED" -> "voice_audio_unsupported"
             "VOICE_MIC_START_FAILED" -> "mic_start_error"
             "VOICE_MODEL_NOT_READY" -> "voice_model_open_failed"
-            else -> return status
+            else -> "voice_model_open_failed"
         }
         return com.velora.keyboard.i18n.AppStrings.text(this, key)
     }
