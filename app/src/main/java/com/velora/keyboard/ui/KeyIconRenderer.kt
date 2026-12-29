@@ -83,16 +83,16 @@ object KeyIconRenderer {
     }
 
     private fun drawBackspaceIcon(canvas: Canvas, bounds: RectF, color: Int, density: Float) {
-        val w = bounds.width() * 0.68f
-        val h = bounds.height() * 0.48f
+        val w = 20f * density
+        val h = 14f * density
         val cx = bounds.centerX()
         val cy = bounds.centerY()
         val left = cx - w / 2f
         val right = cx + w / 2f
         val top = cy - h / 2f
         val bottom = cy + h / 2f
-        val tipW = h * 0.52f
-        val r = 3.2f * density
+        val tipW = 6.5f * density
+        val r = 2.5f * density
 
         strokePaint.color = color
         strokePaint.style = Paint.Style.STROKE
@@ -113,14 +113,14 @@ object KeyIconRenderer {
         canvas.drawPath(path, strokePaint)
 
         val bodyCenterX = left + tipW + (right - (left + tipW)) * 0.48f
-        val crossR = h * 0.21f
+        val crossR = 2.6f * density
         canvas.drawLine(bodyCenterX - crossR, cy - crossR, bodyCenterX + crossR, cy + crossR, strokePaint)
         canvas.drawLine(bodyCenterX + crossR, cy - crossR, bodyCenterX - crossR, cy + crossR, strokePaint)
     }
 
     private fun drawReturnIcon(canvas: Canvas, bounds: RectF, color: Int, density: Float) {
-        val w = bounds.width() * 0.58f
-        val h = bounds.height() * 0.44f
+        val w = 18f * density
+        val h = 11f * density
         val left = bounds.centerX() - w / 2f
         val right = bounds.centerX() + w / 2f
         val top = bounds.centerY() - h / 2f
@@ -213,8 +213,8 @@ object KeyIconRenderer {
     }
 
     private fun drawKeyboardIcon(canvas: Canvas, bounds: RectF, color: Int, density: Float) {
-        val w = bounds.width() * 0.78f
-        val h = bounds.height() * 0.56f
+        val w = 22f * density
+        val h = 15f * density
         val left = bounds.centerX() - w / 2f
         val top = bounds.centerY() - h / 2f
         val frameRect = RectF(left, top, left + w, top + h)
