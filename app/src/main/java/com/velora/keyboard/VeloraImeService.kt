@@ -330,7 +330,6 @@ class VeloraImeService : InputMethodService() {
         if (isVoiceRecording) {
             isVoiceRecording = false
             voicePanelView.stopListening()
-            voicePanelView.setListeningState(false, "အသံဖမ်းခြင်း ရပ်ထားပါသည်")
             return
         }
         val hasMic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
