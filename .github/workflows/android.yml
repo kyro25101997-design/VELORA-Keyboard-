@@ -31,7 +31,19 @@ jobs:
       - name: Run Unit Tests
         env:
           ROBOLECTRIC_DEPENDENCY_REPO_URL: https://repo.maven.apache.org/maven2
-        run: gradle testDebugUnitTest -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            echo "Unit test attempt $attempt/3"
+            if gradle testDebugUnitTest --no-daemon -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Tests failed; retrying in 15 seconds in case Robolectric SDK download was transient."
+              sleep 15
+            fi
+          done
+          exit 1
 
       - name: Run Android Lint
         run: gradle lintDebug
