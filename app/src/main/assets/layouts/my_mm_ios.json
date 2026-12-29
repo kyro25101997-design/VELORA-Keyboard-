@@ -148,6 +148,13 @@
         "isSpecial": false
       },
       {
+        "label": "ျ",
+        "commit": "ျ",
+        "code": 4155,
+        "weight": 1,
+        "isSpecial": false
+      },
+      {
         "label": "ိ",
         "commit": "ိ",
         "code": 4141,
