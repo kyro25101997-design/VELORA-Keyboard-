@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.Configuration
 import com.velora.keyboard.theme.KeyboardTheme
 import com.velora.keyboard.theme.ThemeMode
+import com.velora.keyboard.i18n.UiLang
 
 object KeyboardPrefs {
     private const val PREF_NAME = "velora_keyboard_prefs"
@@ -18,6 +19,17 @@ object KeyboardPrefs {
     const val MODE_IOS_LIGHT = "ios_light"
     const val MODE_IOS_DARK = "ios_dark"
     const val MODE_LIQUID_GLASS = "liquid_glass"
+
+    fun getUiLang(context: Context): UiLang {
+        val raw = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .getString("ui_lang", UiLang.AUTO.code) ?: UiLang.AUTO.code
+        return UiLang.entries.firstOrNull { it.code == raw } ?: UiLang.AUTO
+    }
+
+    fun setUiLang(context: Context, lang: UiLang) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
+            .putString("ui_lang", lang.code).apply()
+    }
 
     fun getHeightScale(context: Context): Int =
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getInt(KEY_HEIGHT_SCALE, 118).coerceIn(80, 140)
