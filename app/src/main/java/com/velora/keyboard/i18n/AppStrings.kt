@@ -118,6 +118,17 @@ object AppStrings {
             "voice_storage_badge" -> if (my) "သိုလှောင်ခွင့်လိုအပ်သည်" else "STORAGE NEEDED"
             "voice_ready_badge" -> if (my) "အသင့် ✓" else "READY ✓"
             "voice_mic_badge" -> if (my) "မိုက်ခွင့်လိုအပ်သည်" else "MIC NEEDED"
+            "voice_accuracy_open" -> if (my) "Nara SAR စာသားတိကျမှု စမ်းသပ်ရန်" else "Test Nara SAR transcription accuracy"
+            "voice_accuracy_title" -> if (my) "အသံစာသား တိကျမှုစမ်းသပ်ချက်" else "Voice transcription accuracy test"
+            "voice_accuracy_help" -> if (my) "မူရင်းအသံကို စာသားအဖြစ် အတိအကျရေးထားပြီး Nara SAR ထွက်လာသောစာသားကို ထည့်ပါ။ စာလုံးပေါင်းနှင့် ပုဒ်ဖြတ်ပုဒ်ရပ်ကို မပြင်ပါနှင့်။" else "Paste the exact reference transcript and the text returned by Nara SAR. Do not edit spelling or punctuation before comparing."
+            "voice_accuracy_reference_label" -> if (my) "မူရင်းစာသား (Reference)" else "Reference transcript"
+            "voice_accuracy_output_label" -> if (my) "Nara SAR ထွက်လာသောစာသား" else "Nara SAR output"
+            "voice_accuracy_reference" -> if (my) "မှန်ကန်သော မူရင်းစာသားကို ဒီမှာထည့်ပါ..." else "Paste the correct reference text here..."
+            "voice_accuracy_output" -> if (my) "Nara SAR ပြောင်းပေးထားသောစာသားကို ဒီမှာထည့်ပါ..." else "Paste the Nara SAR transcript here..."
+            "voice_accuracy_result_hint" -> if (my) "တွက်ချက်ရန် နှိပ်ပါ။" else "Tap Calculate to compare."
+            "voice_accuracy_calculate" -> if (my) "တိကျမှုတွက်ချက်ရန်" else "CALCULATE"
+            "voice_accuracy_missing" -> if (my) "စာသားနှစ်ခုလုံး ထည့်ပေးပါ။" else "Enter both transcripts first."
+            "voice_accuracy_result" -> if (my) "CER: %CER%%  ·  WER: %WER%%\nစာလုံးအမှား: %CERR% / %CHARS%\nစကားလုံးအမှား: %WERR% / %WORDS%\nရာခိုင်နှုန်းနည်းလေ ပိုတိကျလေ ဖြစ်သည်။" else "CER: %CER%%  ·  WER: %WER%%\nCharacter edits: %CERR% / %CHARS%\nWord edits: %WERR% / %WORDS%\nLower error rates mean better accuracy."
             else -> key
         }
     }
