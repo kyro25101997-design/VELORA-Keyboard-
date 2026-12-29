@@ -18,6 +18,7 @@ import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.velora.keyboard.diagnostic.ErrorDiagnosticLogger
 import com.velora.keyboard.theme.KeyboardTheme
 import com.velora.keyboard.theme.ThemeablePanel
 import com.velora.keyboard.theme.PanelThemeHelper
@@ -211,6 +212,7 @@ class IosVoicePanelView @JvmOverloads constructor(
                     }
                 }
             } catch (error: Exception) {
+                ErrorDiagnosticLogger.logSilent("Voice AudioRecord capture error", error)
                 if (listening) mainHandler.post { setStatusMessage(error.message ?: "Microphone ဖတ်မရပါ") }
             }
         }
@@ -230,6 +232,7 @@ class IosVoicePanelView @JvmOverloads constructor(
                     }
                 }
             } catch (error: Exception) {
+                ErrorDiagnosticLogger.logSilent("Voice ONNX inference error", error)
                 mainHandler.post { setStatusMessage(error.message ?: "အသံကို စာသားပြောင်းမရပါ") }
             }
             synchronized(pcmLock) {
@@ -258,8 +261,14 @@ class IosVoicePanelView @JvmOverloads constructor(
         audioRecord = null
         try {
             if (recorder?.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop()
-        } catch (_: Exception) { }
-        try { recorder?.release() } catch (_: Exception) { }
+        } catch (error: Exception) {
+            ErrorDiagnosticLogger.logSilent("Voice AudioRecord stop error", error)
+        }
+        try {
+            recorder?.release()
+        } catch (error: Exception) {
+            ErrorDiagnosticLogger.logSilent("Voice AudioRecord release error", error)
+        }
         try { recordingThread?.join(400L) } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
         }
