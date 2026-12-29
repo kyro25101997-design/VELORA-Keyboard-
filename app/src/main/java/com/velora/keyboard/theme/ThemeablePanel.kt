@@ -35,7 +35,7 @@ object PanelThemeHelper {
                 } else {
                     intArrayOf(theme.keyNormalColor, theme.keyNormalBottomColor)
                 }
-                setStroke((1f * density).toInt().coerceAtLeast(1), theme.glassBorderTopColor)
+                setStroke(1, theme.glassBorderMidColor)
             } else {
                 setColor(if (isSpecial) theme.keySpecialColor else theme.keyNormalColor)
             }
