@@ -56,15 +56,15 @@ object KeyIconRenderer {
 
         when (code) {
             -1 -> drawShiftIcon(canvas, cx, cy, s, isShifted)
-            -5 -> drawBackspaceIcon(canvas, rect, density)
-            10 -> drawReturnIcon(canvas, cx, cy, s)
+            -5 -> drawBackspaceIcon(canvas, rect, color, density)
+            10 -> drawReturnIcon(canvas, rect, color, density)
             -100 -> drawThemeIcon(canvas, cx, cy, s)
             -101 -> drawGlobeIcon(canvas, cx, cy, s)
             -102 -> drawHandwritingIcon(canvas, cx, cy, s)
             -103 -> drawEmojiIcon(canvas, cx, cy, s)
             -104 -> drawClipboardIcon(canvas, cx, cy, s)
             -105 -> drawMicIcon(canvas, cx, cy, s)
-            -106 -> drawKeyboardIcon(canvas, cx, cy, s, density)
+            -106 -> drawKeyboardIcon(canvas, rect, color, density)
             -107 -> drawAppsGridIcon(canvas, cx, cy, s)
         }
     }
@@ -82,60 +82,70 @@ object KeyIconRenderer {
         if (filled) canvas.drawPath(path, fillPaint) else canvas.drawPath(path, strokePaint)
     }
 
-    private fun drawBackspaceIcon(canvas: Canvas, bounds: RectF, density: Float) {
-        val w = bounds.width()
-        val h = bounds.height()
+    private fun drawBackspaceIcon(canvas: Canvas, bounds: RectF, color: Int, density: Float) {
+        val w = bounds.width() * 0.68f
+        val h = bounds.height() * 0.48f
         val cx = bounds.centerX()
         val cy = bounds.centerY()
-        val iconW = w * 0.64f
-        val iconH = h * 0.46f
-        val left = cx - iconW / 2f
-        val right = cx + iconW / 2f
-        val top = cy - iconH / 2f
-        val bottom = cy + iconH / 2f
-        val tipWidth = iconH * 0.55f
-        val cornerR = 2.5f * density
+        val left = cx - w / 2f
+        val right = cx + w / 2f
+        val top = cy - h / 2f
+        val bottom = cy + h / 2f
+        val tipW = h * 0.52f
+        val r = 3.2f * density
+
+        strokePaint.color = color
+        strokePaint.style = Paint.Style.STROKE
+        strokePaint.strokeWidth = 1.8f * density
+        strokePaint.strokeCap = Paint.Cap.ROUND
+        strokePaint.strokeJoin = Paint.Join.ROUND
 
         path.reset()
-        path.moveTo(left + tipWidth, top)
-        path.lineTo(right - cornerR, top)
-        path.quadTo(right, top, right, top + cornerR)
-        path.lineTo(right, bottom - cornerR)
-        path.quadTo(right, bottom, right - cornerR, bottom)
-        path.lineTo(left + tipWidth, bottom)
-        path.lineTo(left, cy)
+        path.moveTo(left + tipW, top)
+        path.lineTo(right - r, top)
+        path.quadTo(right, top, right, top + r)
+        path.lineTo(right, bottom - r)
+        path.quadTo(right, bottom, right - r, bottom)
+        path.lineTo(left + tipW, bottom)
+        path.lineTo(left + (1.2f * density), cy + (1.2f * density))
+        path.quadTo(left, cy, left + (1.2f * density), cy - (1.2f * density))
         path.close()
         canvas.drawPath(path, strokePaint)
 
-        val crossCenterX = left + tipWidth + ((right - (left + tipWidth)) * 0.48f)
-        val crossRadius = iconH * 0.22f
-        canvas.drawLine(
-            crossCenterX - crossRadius, cy - crossRadius,
-            crossCenterX + crossRadius, cy + crossRadius,
-            strokePaint
-        )
-        canvas.drawLine(
-            crossCenterX + crossRadius, cy - crossRadius,
-            crossCenterX - crossRadius, cy + crossRadius,
-            strokePaint
-        )
+        val bodyCenterX = left + tipW + (right - (left + tipW)) * 0.48f
+        val crossR = h * 0.21f
+        canvas.drawLine(bodyCenterX - crossR, cy - crossR, bodyCenterX + crossR, cy + crossR, strokePaint)
+        canvas.drawLine(bodyCenterX + crossR, cy - crossR, bodyCenterX - crossR, cy + crossR, strokePaint)
     }
 
-    private fun drawReturnIcon(canvas: Canvas, cx: Float, cy: Float, s: Float) {
-        val leftX = cx - s * 0.85f
-        val rightX = cx + s * 0.85f
-        val topY = cy - s * 0.45f
-        val botY = cy + s * 0.25f
+    private fun drawReturnIcon(canvas: Canvas, bounds: RectF, color: Int, density: Float) {
+        val w = bounds.width() * 0.58f
+        val h = bounds.height() * 0.44f
+        val left = bounds.centerX() - w / 2f
+        val right = bounds.centerX() + w / 2f
+        val top = bounds.centerY() - h / 2f
+        val bottom = bounds.centerY() + h / 2f
+        val elbowY = bottom - h * 0.22f
+        val cornerR = 3.5f * density
+
+        strokePaint.color = color
+        strokePaint.style = Paint.Style.STROKE
+        strokePaint.strokeWidth = 1.85f * density
+        strokePaint.strokeCap = Paint.Cap.ROUND
+        strokePaint.strokeJoin = Paint.Join.ROUND
+
         path.reset()
-        path.moveTo(rightX, topY)
-        path.lineTo(rightX, botY)
-        path.lineTo(leftX, botY)
+        path.moveTo(right, top)
+        path.lineTo(right, elbowY - cornerR)
+        path.quadTo(right, elbowY, right - cornerR, elbowY)
+        path.lineTo(left, elbowY)
         canvas.drawPath(path, strokePaint)
-        val arrowSize = s * 0.36f
+
+        val arrowSize = h * 0.34f
         path.reset()
-        path.moveTo(leftX + arrowSize, botY - arrowSize)
-        path.lineTo(leftX, botY)
-        path.lineTo(leftX + arrowSize, botY + arrowSize)
+        path.moveTo(left + arrowSize, elbowY - arrowSize)
+        path.lineTo(left, elbowY)
+        path.lineTo(left + arrowSize, elbowY + arrowSize)
         canvas.drawPath(path, strokePaint)
     }
 
@@ -202,24 +212,48 @@ object KeyIconRenderer {
         canvas.drawLine(cx - s * 0.38f, cy + s * 0.9f, cx + s * 0.38f, cy + s * 0.9f, strokePaint)
     }
 
-    private fun drawKeyboardIcon(canvas: Canvas, cx: Float, cy: Float, s: Float, density: Float) {
-        val bounds = RectF(cx - s * 1.15f, cy - s * 0.78f, cx + s * 1.15f, cy + s * 0.78f)
+    private fun drawKeyboardIcon(canvas: Canvas, bounds: RectF, color: Int, density: Float) {
         val w = bounds.width() * 0.78f
         val h = bounds.height() * 0.56f
-        val left = bounds.centerX() - (w / 2f)
-        val top = bounds.centerY() - (h / 2f)
-        val rect = RectF(left, top, left + w, top + h)
-        canvas.drawRoundRect(rect, 3f * density, 3f * density, strokePaint)
+        val left = bounds.centerX() - w / 2f
+        val top = bounds.centerY() - h / 2f
+        val frameRect = RectF(left, top, left + w, top + h)
 
-        val dotY1 = top + h * 0.34f
-        val dotY2 = top + h * 0.68f
-        val stepX = w / 5f
-        for (i in 1..4) {
-            val dx = left + i * stepX
-            canvas.drawPoint(dx, dotY1, strokePaint)
+        strokePaint.color = color
+        strokePaint.style = Paint.Style.STROKE
+        strokePaint.strokeWidth = 1.75f * density
+        canvas.drawRoundRect(frameRect, 3.5f * density, 3.5f * density, strokePaint)
+
+        val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            style = Paint.Style.FILL
         }
-        canvas.drawLine(left + w * 0.28f, dotY2, left + w * 0.72f, dotY2, strokePaint)
+        val keyH = 1.7f * density
+        val keyR = keyH / 2f
+
+        val row1Y = top + h * 0.25f
+        val r1W = w * 0.13f
+        val r1Gap = (w - (r1W * 4f)) / 5f
+        for (i in 0 until 4) {
+            val kl = left + r1Gap + i * (r1W + r1Gap)
+            canvas.drawRoundRect(RectF(kl, row1Y, kl + r1W, row1Y + keyH), keyR, keyR, pillPaint)
+        }
+
+        val row2Y = top + h * 0.48f
+        val r2W = w * 0.15f
+        val r2Gap = (w - (r2W * 3f)) / 4f
+        for (i in 0 until 3) {
+            val kl = left + r2Gap + i * (r2W + r2Gap)
+            canvas.drawRoundRect(RectF(kl, row2Y, kl + r2W, row2Y + keyH), keyR, keyR, pillPaint)
+        }
+
+        val row3Y = top + h * 0.71f
+        canvas.drawRoundRect(
+            RectF(left + w * 0.24f, row3Y, left + w * 0.76f, row3Y + keyH),
+            keyR, keyR, pillPaint
+        )
     }
+
     // Toolbar / Apps 4-Square Rounded Grid Icon (⊞)
     private fun drawAppsGridIcon(canvas: Canvas, cx: Float, cy: Float, s: Float) {
         val gap = s * 0.16f
