@@ -229,7 +229,18 @@ class IosHandwritingView @JvmOverloads constructor(
             }
 
             if (btn.iconCode != 0) {
-                KeyIconRenderer.drawKeyIcon(canvas, btn.iconCode, face, theme.textColor, density)
+                KeyIconRenderer.drawKeyIcon(
+                    canvas,
+                    btn.iconCode,
+                    RectF(
+                        face.centerX() - 12f * density,
+                        face.centerY() - 12f * density,
+                        face.centerX() + 12f * density,
+                        face.centerY() + 12f * density
+                    ),
+                    theme.textColor,
+                    density
+                )
             } else {
                 val textY = face.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
                 canvas.drawText(btn.label, face.centerX(), textY, textPaint)
