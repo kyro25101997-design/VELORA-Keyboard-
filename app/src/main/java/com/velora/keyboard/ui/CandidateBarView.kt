@@ -266,7 +266,7 @@ class CandidateBarView @JvmOverloads constructor(
         }
         canvas.drawRoundRect(backButtonBounds, radius, radius, buttonPaint)
         buttonPaint.shader = null
-        buttonBorderPaint.color = currentTheme.keyBorderColor
+        buttonBorderPaint.color = currentTheme.keyBorderColor ?: Color.TRANSPARENT
         if (currentTheme.keyBorderColor != null) {
             canvas.drawRoundRect(backButtonBounds, radius, radius, buttonBorderPaint)
         }
