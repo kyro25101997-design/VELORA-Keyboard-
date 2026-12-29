@@ -2,6 +2,10 @@ package com.velora.keyboard
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.os.Build
+import android.view.WindowInsetsController
+import android.view.WindowManager
 import android.inputmethodservice.InputMethodService
 import android.view.KeyEvent
 import android.view.View
@@ -17,6 +21,8 @@ import com.velora.keyboard.model.LayoutJsonLoader
 import com.velora.keyboard.otp.OtpRepository
 import com.velora.keyboard.prediction.SmartSuggestionEngine
 import com.velora.keyboard.prefs.KeyboardPrefs
+import com.velora.keyboard.theme.KeyboardTheme
+import com.velora.keyboard.theme.ThemeablePanel
 import com.velora.keyboard.ui.ClipboardPanelView
 import com.velora.keyboard.ui.IosEmojiPanelView
 import com.velora.keyboard.ui.IosHandwritingView
@@ -51,6 +57,7 @@ class VeloraImeService : InputMethodService() {
 
     private enum class ActivePanel { KEYBOARD, HANDWRITING, EMOJI, CLIPBOARD, VOICE }
     private var currentPanel = ActivePanel.KEYBOARD
+    private var lastKeyboardHeight = 0
 
     private val otpCallback: (String?) -> Unit = {
         if (::keyboardView.isInitialized) {
@@ -378,42 +385,61 @@ class VeloraImeService : InputMethodService() {
     private fun switchPanel(target: ActivePanel) {
         ErrorDiagnostic.recordEvent(this, "PANEL_LAYOUT target=$target")
         runDiagnostic("PANEL_LAYOUT target=$target") {
-        if (target != ActivePanel.VOICE && isVoiceRecording) {
-            naraSarEngine.cancelRecording()
-            isVoiceRecording = false
-        }
-
-        currentPanel = target
-        keyboardView.visibility = if (target == ActivePanel.KEYBOARD) View.VISIBLE else View.GONE
-        handwritingView.visibility = if (target == ActivePanel.HANDWRITING) View.VISIBLE else View.GONE
-        emojiPanelView.visibility = if (target == ActivePanel.EMOJI) View.VISIBLE else View.GONE
-        clipboardPanelView.visibility = if (target == ActivePanel.CLIPBOARD) View.VISIBLE else View.GONE
-        voicePanelView.visibility = if (target == ActivePanel.VOICE) View.VISIBLE else View.GONE
-
-        when (target) {
-            ActivePanel.KEYBOARD -> {
-                applyActiveLayout("PANEL_KEYBOARD_LAYOUT")
-                updateSuggestions()
+            if (target != ActivePanel.VOICE && isVoiceRecording) {
+                naraSarEngine.cancelRecording()
+                isVoiceRecording = false
             }
-            ActivePanel.HANDWRITING -> {
-                handwritingView.isMyanmarMode = isMyanmarActive
-                handwritingManager.setLanguage(isMyanmarActive) { status ->
-                    handwritingView.post { handwritingView.statusHint = status }
+
+            val measuredKeyboardHeight = if (::keyboardView.isInitialized) {
+                keyboardView.height.takeIf { it > 0 }
+                    ?: keyboardView.measuredHeight.takeIf { it > 0 }
+                    ?: lastKeyboardHeight
+            } else 0
+            if (measuredKeyboardHeight > 0) lastKeyboardHeight = measuredKeyboardHeight
+
+            currentPanel = target
+            keyboardView.visibility = if (target == ActivePanel.KEYBOARD) View.VISIBLE else View.GONE
+            handwritingView.visibility = if (target == ActivePanel.HANDWRITING) View.VISIBLE else View.GONE
+            emojiPanelView.visibility = if (target == ActivePanel.EMOJI) View.VISIBLE else View.GONE
+            clipboardPanelView.visibility = if (target == ActivePanel.CLIPBOARD) View.VISIBLE else View.GONE
+            voicePanelView.visibility = if (target == ActivePanel.VOICE) View.VISIBLE else View.GONE
+
+            val activePanelView: View? = when (target) {
+                ActivePanel.HANDWRITING -> handwritingView
+                ActivePanel.EMOJI -> emojiPanelView
+                ActivePanel.CLIPBOARD -> clipboardPanelView
+                ActivePanel.VOICE -> voicePanelView
+                ActivePanel.KEYBOARD -> null
+            }
+            if (target != ActivePanel.KEYBOARD && lastKeyboardHeight > 0) {
+                activePanelView?.layoutParams = activePanelView?.layoutParams?.apply {
+                    height = lastKeyboardHeight
                 }
             }
-            ActivePanel.EMOJI -> Unit
-            ActivePanel.CLIPBOARD -> {
-                clipboardManager.captureCurrentClip()
-                clipboardPanelView.setClips(clipboardManager.getItems())
-            }
-            ActivePanel.VOICE -> {
-                voicePanelView.setListeningState(
+
+            when (target) {
+                ActivePanel.KEYBOARD -> {
+                    applyActiveLayout("PANEL_KEYBOARD_LAYOUT")
+                    updateSuggestions()
+                }
+                ActivePanel.HANDWRITING -> {
+                    handwritingView.isMyanmarMode = isMyanmarActive
+                    handwritingManager.setLanguage(isMyanmarActive) { status ->
+                        handwritingView.post { handwritingView.statusHint = status }
+                    }
+                }
+                ActivePanel.EMOJI -> Unit
+                ActivePanel.CLIPBOARD -> {
+                    clipboardManager.captureCurrentClip()
+                    clipboardPanelView.setClips(clipboardManager.getItems())
+                }
+                ActivePanel.VOICE -> voicePanelView.setListeningState(
                     isVoiceRecording,
                     if (isVoiceRecording) "နားထောင်နေပါသည်... ပြီးလျှင် ⏹️ ကို နှိပ်ပါ"
                     else "မိုက်ခရိုဖုန်းကို နှိပ်ပြီး စကားပြောပါ"
                 )
             }
-        }
+            applyCurrentTheme()
         }
     }
 
@@ -422,12 +448,7 @@ class VeloraImeService : InputMethodService() {
         if (::keyboardView.isInitialized) {
             val action = (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
             keyboardView.setImeActionType(action, isMyanmarActive && !isSymbolsActive)
-            val savedTheme = KeyboardPrefs.resolveActiveTheme(this)
-            keyboardView.theme = savedTheme
-            handwritingView.theme = savedTheme
-            emojiPanelView.applyTheme(savedTheme)
-            clipboardPanelView.applyTheme(savedTheme)
-            voicePanelView.applyTheme(savedTheme)
+            applyCurrentTheme()
             keyboardView.heightScale = KeyboardPrefs.getHeightScale(this) / 100f
             keyboardView.showKeyHints = KeyboardPrefs.isShowHintsEnabled(this)
             clipboardManager.captureCurrentClip()
@@ -441,24 +462,70 @@ class VeloraImeService : InputMethodService() {
         if (::keyboardView.isInitialized) {
             // Settings may have changed while the IME window was hidden.
             keyboardView.showKeyHints = KeyboardPrefs.isShowHintsEnabled(this)
-            val activeTheme = KeyboardPrefs.resolveActiveTheme(this)
-            keyboardView.theme = activeTheme
+            applyCurrentTheme()
             ErrorDiagnostic.recordEvent(
                 this,
-                "IME_WINDOW_SHOWN hints=${keyboardView.showKeyHints} theme=${activeTheme.id}"
+                "IME_WINDOW_SHOWN hints=${keyboardView.showKeyHints}"
             )
         }
     }
 
-    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+    override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (::keyboardView.isInitialized) {
-            val activeTheme = KeyboardPrefs.resolveActiveTheme(this)
-            keyboardView.theme = activeTheme
-            if (::handwritingView.isInitialized) handwritingView.theme = activeTheme
-            if (::emojiPanelView.isInitialized) emojiPanelView.applyTheme(activeTheme)
-            if (::clipboardPanelView.isInitialized) clipboardPanelView.applyTheme(activeTheme)
-            if (::voicePanelView.isInitialized) voicePanelView.applyTheme(activeTheme)
+        if (::keyboardView.isInitialized) applyCurrentTheme()
+    }
+
+    private fun applyCurrentTheme() {
+        if (!::keyboardView.isInitialized) return
+        val isSystemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        val resolved = KeyboardTheme.resolve(KeyboardPrefs.getThemeMode(this), isSystemDark)
+
+        keyboardView.applyTheme(resolved)
+        listOfNotNull<ThemeablePanel>(
+            if (::emojiPanelView.isInitialized) emojiPanelView else null,
+            if (::handwritingView.isInitialized) handwritingView else null,
+            if (::clipboardPanelView.isInitialized) clipboardPanelView else null,
+            if (::voicePanelView.isInitialized) voicePanelView else null
+        ).forEach { it.applyTheme(resolved) }
+
+        syncSystemNavigationBarWithTheme(resolved)
+    }
+
+    private fun syncSystemNavigationBarWithTheme(theme: KeyboardTheme) {
+        val imeWindow = window?.window ?: return
+        imeWindow.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            imeWindow.isNavigationBarContrastEnforced = false
+        }
+        @Suppress("DEPRECATION")
+        imeWindow.navigationBarColor = theme.bgGradientEndColor
+
+        val decorView = imeWindow.decorView
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val controller = decorView.windowInsetsController
+            if (theme.isDark) {
+                controller?.setSystemBarsAppearance(
+                    0,
+                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                )
+            } else {
+                controller?.setSystemBarsAppearance(
+                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                )
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            @Suppress("DEPRECATION")
+            var flags = decorView.systemUiVisibility
+            @Suppress("DEPRECATION")
+            flags = if (theme.isDark) {
+                flags and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
+            } else {
+                flags or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            }
+            @Suppress("DEPRECATION")
+            decorView.systemUiVisibility = flags
         }
     }
 
