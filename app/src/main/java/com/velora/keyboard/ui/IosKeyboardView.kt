@@ -19,6 +19,7 @@ import com.velora.keyboard.diagnostic.ErrorDiagnosticLogger
 import com.velora.keyboard.model.KeySpec
 import com.velora.keyboard.model.KeyboardLayoutSpec
 import com.velora.keyboard.prefs.KeyboardPrefs
+import com.velora.keyboard.i18n.AppStrings
 import com.velora.keyboard.theme.KeyboardTheme
 import kotlin.math.abs
 
@@ -276,10 +277,10 @@ class IosKeyboardView @JvmOverloads constructor(
 
     private fun getReturnKeyLabel(): String {
         return when (imeActionType) {
-            android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH -> if (isMyanmarLayout) "ရှာရန်" else "search"
-            android.view.inputmethod.EditorInfo.IME_ACTION_GO -> if (isMyanmarLayout) "သွားရန်" else "go"
-            android.view.inputmethod.EditorInfo.IME_ACTION_SEND -> if (isMyanmarLayout) "ပို့ရန်" else "send"
-            android.view.inputmethod.EditorInfo.IME_ACTION_DONE -> if (isMyanmarLayout) "ပြီးပြီ" else "done"
+            android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH -> if (AppStrings.isMyanmarUi(context)) "ရှာရန်" else "Search"
+            android.view.inputmethod.EditorInfo.IME_ACTION_GO -> if (AppStrings.isMyanmarUi(context)) "သွားရန်" else "Go"
+            android.view.inputmethod.EditorInfo.IME_ACTION_SEND -> if (AppStrings.isMyanmarUi(context)) "ပို့ရန်" else "Send"
+            android.view.inputmethod.EditorInfo.IME_ACTION_DONE -> if (AppStrings.isMyanmarUi(context)) "ပြီးပါပြီ" else "Done"
             else -> ""
         }
     }
@@ -340,7 +341,7 @@ class IosKeyboardView @JvmOverloads constructor(
                     32 -> {
                         val spaceText = when {
                             isTrackpadMode -> "◀ trackpad ▶"
-                            isMyanmarLayout -> "မြန်မာ"
+                            AppStrings.isMyanmarUi(context) -> "မြန်မာ"
                             else -> "English"
                         }
                         textPaint.color = theme.textColor
