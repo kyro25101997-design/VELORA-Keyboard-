@@ -294,24 +294,18 @@ class VeloraImeService : InputMethodService() {
 
         voicePanelView = IosVoicePanelView(
             context = this,
-            onPartialText = { partial ->
-                currentInputConnection?.setComposingText(partial, 1)
-            },
             onFinalText = { finalText ->
-                val ic = currentInputConnection
-                if (ic != null) {
-                    if (finalText.isNotBlank()) {
-                        ic.commitText(finalText, 1)
-                        ic.finishComposingText()
-                        MyanmarPredictionEngine.learnFromSpaceCommit(this, ic)
-                        FeedbackManager.performKeyFeedback(this, voicePanelView, 0)
-                    } else {
-                        ic.finishComposingText()
-                    }
+                val ic = currentInputConnection ?: return@IosVoicePanelView
+                if (finalText.isNotBlank()) {
+                    ic.commitText(finalText, 1)
+                    MyanmarPredictionEngine.learnFromSpaceCommit(this, ic)
+                    FeedbackManager.performKeyFeedback(this, voicePanelView, 0)
+                    updateSuggestions()
                 }
-                updateSuggestions()
             },
-            onKeyAction = { code -> handleKeyAction(code, null) }
+            onKeyAction = { code ->
+                handleKeyAction(code, null)
+            }
         ).apply {
             applyTheme(savedTheme)
             visibility = View.GONE
@@ -449,8 +443,10 @@ class VeloraImeService : InputMethodService() {
                     clipboardPanelView.setClips(clipboardManager.getItems())
                 }
                 ActivePanel.VOICE -> {
-                    voicePanelView.setListeningState(false, "Nara SAR ကို စတင်ပြင်ဆင်နေပါသည်...")
-                    handleVoiceMicToggle()
+                    voicePanelView.setListeningState(
+                        false,
+                        "စကားပြောရန် မိုက်ခလုတ်ကို နှိပ်ပါ"
+                    )
                 }
             }
             applyCurrentTheme()
