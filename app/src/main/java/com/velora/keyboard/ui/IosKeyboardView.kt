@@ -811,8 +811,18 @@ class IosKeyboardView @JvmOverloads constructor(
                                 val (_, resolvedTheme) = KeyboardPrefs.cycleNextThemeMode(context)
                                 theme = resolvedTheme
                             }
-                            -1 -> if (onShiftTapped != null) onShiftTapped?.invoke() else isShifted = !isShifted
-                            -5 -> if (!didBackspaceRepeat) onKeyTriggered?.invoke(key, isShifted)
+                            -1 -> {
+                                if (onShiftTapped != null) {
+                                    onShiftTapped?.invoke()
+                                } else {
+                                    isShifted = !isShifted
+                                }
+                            }
+                            -5 -> {
+                                if (!didBackspaceRepeat) {
+                                    onKeyTriggered?.invoke(key, isShifted)
+                                }
+                            }
                             else -> {
                                 onKeyTriggered?.invoke(key, isShifted)
                                 if (isShifted && !isCapsLock && !key.isSpecial) {
