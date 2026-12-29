@@ -162,6 +162,26 @@ class IosEmojiPanelView @JvmOverloads constructor(
         loadEmojis(categories.values.elementAt(selectedCategoryIndex))
     }
 
+    private fun updateCategoryHighlights() {
+        categories.keys.forEachIndexed { index, _ ->
+            val categoryButton = bottomBar.getChildAt(index + 1) as? TextView ?: return@forEachIndexed
+            val isSelected = index == selectedCategoryIndex
+            categoryButton.background = if (isSelected) {
+                GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 6f * density
+                    setColor(currentTheme.shiftActiveBgColor)
+                }
+            } else {
+                null
+            }
+            categoryButton.setTextColor(
+                if (isSelected) currentTheme.shiftActiveIconColor else currentTheme.textColor
+            )
+            categoryButton.isSelected = isSelected
+        }
+    }
+
     private fun loadEmojis(emojis: List<String>) {
         gridLayout.removeAllViews()
         val cellWidth = (resources.displayMetrics.widthPixels - (12f * density).toInt()) / 8
