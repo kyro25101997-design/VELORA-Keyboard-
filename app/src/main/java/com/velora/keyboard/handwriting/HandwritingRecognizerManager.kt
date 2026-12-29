@@ -48,7 +48,7 @@ class HandwritingRecognizerManager {
             onStatusChanged("ERROR:handwriting_model_missing", false)
             return
         }
-        val model = DigitalInkRecognitionModel.builder(identifier).build()
+        val model = DigitalInkRecognitionModel.from(identifier)
         val manager = RemoteModelManager.getInstance()
         manager.isModelDownloaded(model)
             .addOnSuccessListener { downloaded ->
@@ -88,7 +88,7 @@ class HandwritingRecognizerManager {
             onStatusChanged("ERROR:handwriting_model_missing", false)
             return
         }
-        val model = DigitalInkRecognitionModel.builder(identifier).build()
+        val model = DigitalInkRecognitionModel.from(identifier)
         val manager = RemoteModelManager.getInstance()
         onStatusChanged("DOWNLOADING:$normalizedTag", false)
         manager.download(model, DownloadConditions.Builder().build())
