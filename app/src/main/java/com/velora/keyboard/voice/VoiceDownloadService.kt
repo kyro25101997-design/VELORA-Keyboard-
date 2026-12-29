@@ -232,9 +232,11 @@ class VoiceDownloadService : Service() {
 
     private fun updateStatus(status: String, done: Boolean) {
         latestStatus = status
+        val percent = Regex("(\\d{1,3})%").find(status)?.groupValues?.get(1)?.toIntOrNull()
+            ?.coerceIn(0, 100) ?: -1
         notificationManager.notify(
             NOTIFICATION_ID,
-            buildNotification(status, !done && isDownloading)
+            buildNotification(status, !done && isDownloading, percent)
         )
         broadcastStatus(done)
     }
@@ -261,7 +263,11 @@ class VoiceDownloadService : Service() {
         }
     }
 
-    private fun buildNotification(status: String, ongoing: Boolean): Notification {
+    private fun buildNotification(
+        status: String,
+        ongoing: Boolean,
+        percent: Int = -1
+    ): Notification {
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL_ID)
         } else {
@@ -274,6 +280,14 @@ class VoiceDownloadService : Service() {
             .setContentText(status)
             .setOnlyAlertOnce(true)
             .setOngoing(ongoing)
+            .apply {
+                if (ongoing) {
+                    if (percent >= 0) setProgress(100, percent, false)
+                    else setProgress(0, 0, true)
+                } else {
+                    setProgress(0, 0, false)
+                }
+            }
             .build()
     }
 
