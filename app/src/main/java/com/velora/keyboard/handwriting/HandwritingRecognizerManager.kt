@@ -8,6 +8,7 @@ import com.google.mlkit.vision.digitalink.DigitalInkRecognitionModelIdentifier
 import com.google.mlkit.vision.digitalink.DigitalInkRecognizer
 import com.google.mlkit.vision.digitalink.DigitalInkRecognizerOptions
 import com.google.mlkit.vision.digitalink.Ink
+import com.velora.keyboard.diagnostic.ErrorDiagnosticLogger
 
 class HandwritingRecognizerManager {
 
@@ -84,7 +85,8 @@ class HandwritingRecognizerManager {
             .addOnSuccessListener { result ->
                 onResults(result.candidates.map { it.text }.take(3))
             }
-            .addOnFailureListener {
+            .addOnFailureListener { error ->
+                ErrorDiagnosticLogger.logSilent("ML Kit Handwriting recognition error", error)
                 onResults(emptyList())
             }
     }
