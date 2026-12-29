@@ -29,6 +29,7 @@ class HandwritingRecognizerManager {
     }
 
     fun checkAndPrepareModel(languageTag: String, onStatusChanged: (String, Boolean) -> Unit) {
+        isModelReady = false
         val request = ++requestId
         val normalizedTag = when (languageTag.lowercase()) {
             "my", "my-mm" -> "my"
@@ -69,6 +70,7 @@ class HandwritingRecognizerManager {
     }
 
     fun downloadModel(languageTag: String, onStatusChanged: (String, Boolean) -> Unit) {
+        isModelReady = false
         val normalizedTag = when (languageTag.lowercase()) {
             "my", "my-mm" -> "my"
             "en", "en-us" -> "en-US"
