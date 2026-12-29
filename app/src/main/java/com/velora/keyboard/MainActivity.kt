@@ -32,7 +32,7 @@ import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 import androidx.core.content.ContextCompat
-import com.velora.keyboard.diagnostic.ErrorDiagnostic
+import com.velora.keyboard.diagnostic.ErrorDiagnosticLogger
 import com.velora.keyboard.otp.VeloraNotificationListener
 import com.velora.keyboard.prefs.KeyboardPrefs
 import com.velora.keyboard.voice.NaraSarEngine
@@ -58,6 +58,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ErrorDiagnosticLogger.init(this)
         voiceEngine = NaraSarEngine(this)
 
         val scrollView = ScrollView(this).apply {
@@ -281,7 +282,7 @@ class MainActivity : Activity() {
 
         val diagnosticButton = Button(this).apply {
             text = "Error & UI Health Diagnostic — နောက်ဆုံး 25 ခု ကြည့်ရန်"
-            setOnClickListener { showErrorDiagnostic() }
+            setOnClickListener { showErrorDiagnosticDialog() }
         }
         layout.addView(createDivider())
         layout.addView(diagnosticButton)
@@ -290,47 +291,41 @@ class MainActivity : Activity() {
         setContentView(scrollView)
     }
 
-    private fun showErrorDiagnostic() {
-        val report = ErrorDiagnostic.readHistory(this)
-        val count = ErrorDiagnostic.errorCount(this)
-        val reportView = TextView(this).apply {
-            text = report
-            textSize = 12f
-            setTextColor(Color.parseColor("#E2E8F0"))
-            setPadding(dp(12), dp(12), dp(12), dp(12))
+    private fun showErrorDiagnosticDialog() {
+        val errors = ErrorDiagnosticLogger.getAllErrors(this)
+        val density = resources.displayMetrics.density
+
+        val headerInfo = if (errors.isEmpty()) {
+            "Error မတွေ့ရသေးပါ။ (Crash, Silent, UI, Layout, Candidate, Touch အားလုံး စောင့်ကြည့်နေပါသည်)"
+        } else {
+            errors.joinToString("\n\n────────────────────\n\n")
+        }
+
+        val scrollView = android.widget.ScrollView(this).apply {
+            setPadding((16 * density).toInt(), (12 * density).toInt(), (16 * density).toInt(), (8 * density).toInt())
+        }
+
+        val logTextView = android.widget.TextView(this).apply {
+            text = headerInfo
+            setTextColor(0xFF1C1C1E.toInt())
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            typeface = android.graphics.Typeface.MONOSPACE
             setTextIsSelectable(true)
         }
-        val scroll = ScrollView(this).apply {
-            addView(reportView)
-            isFillViewport = true
-        }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("VELORA Error History ($count/25)")
-            .setView(scroll)
-            .setNeutralButton("Copy All") { _, _ ->
-                val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("VELORA Error History", report))
+        scrollView.addView(logTextView)
+
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
+            .setTitle("VELORA Error History (${errors.size}/25)")
+            .setView(scrollView)
+            .setPositiveButton("COPY ALL") { _, _ ->
+                val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("VELORA Errors", headerInfo))
             }
-            .setNegativeButton("Clear") { _, _ ->
-                AlertDialog.Builder(this)
-                    .setTitle("Error History ဖျက်မလား?")
-                    .setMessage("သိမ်းထားတဲ့ Error မှတ်တမ်း $count ခုလုံး ဖျက်ပစ်မယ်။")
-                    .setNegativeButton("မဖျက်ပါ", null)
-                    .setPositiveButton("ဖျက်မယ်") { _, _ ->
-                        ErrorDiagnostic.clear(this)
-                    }
-                    .show()
+            .setNeutralButton("CLEAR") { _, _ ->
+                ErrorDiagnosticLogger.clearAll(this)
             }
-            .setPositiveButton("Share") { _, _ ->
-                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_SUBJECT, "VELORA Keyboard Error History")
-                    putExtra(Intent.EXTRA_TEXT, report)
-                }
-                startActivity(Intent.createChooser(shareIntent, "Error History ပို့ရန်"))
-            }
-            .create()
-        dialog.show()
+            .setNegativeButton("CLOSE", null)
+            .show()
     }
 
     override fun onResume() {
