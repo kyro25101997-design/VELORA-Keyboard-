@@ -2,44 +2,72 @@ package com.velora.keyboard.prediction
 
 import android.content.Context
 import android.view.inputmethod.InputConnection
+import java.util.Locale
 import com.velora.keyboard.composition.MyanmarComposer
 
 object MyanmarPredictionEngine {
-    private const val PREFS_NAME = "velora_user_words"
-    private var isInitialized = false
-    private val userWordFreq = LinkedHashMap<String, Int>()
+    private const val PREFS_MY = "velora_user_words_my"
+    private const val PREFS_EN = "velora_user_words_en"
+    @Volatile private var isInitialized = false
+    private val userWordsMy = LinkedHashMap<String, Int>()
+    private val userWordsEn = LinkedHashMap<String, Int>()
 
-    private val baseDictionary = listOf(
+    private val baseMyanmarDict = listOf(
         "မင်္ဂလာပါ", "မင်္ဂလာနံနက်ခင်းပါ", "မင်္ဂလာညချမ်းပါ", "မင်း", "မင်းတို့", "မင်းနဲ့",
         "ကျေးဇူးတင်ပါတယ်", "ကျေးဇူးအများကြီးတင်ပါတယ်", "ကျွန်တော်", "ကျွန်မ", "ကျွန်ုပ်",
         "ဟုတ်ကဲ့", "ဟုတ်ပါတယ်", "ဟုတ်လား", "မဟုတ်ပါဘူး", "မဟုတ်ဘူး",
         "နေကောင်းလား", "နေကောင်းပါတယ်", "ဘာလုပ်နေလဲ", "ဘယ်သွားမလို့လဲ", "ဘယ်မှာလဲ", "ဘယ်အချိန်လဲ",
         "အဆင်ပြေလား", "အဆင်ပြေပါတယ်", "အရမ်းကောင်းတယ်", "အရမ်းလှတယ်", "အရမ်းချစ်တယ်",
         "ခဏလေး", "ခဏစောင့်ပါ", "အခုပဲ", "အခုလာပြီ", "လာနေပြီ", "ရောက်ပြီ", "ပြန်ရောက်ပြီ",
-        "စားပြီးပြီလား", "စားပြီးပါပြီ", "ထမင်းစားပြီးပြီလား", "အိပ်တော့မယ်", "အိပ်မက်လှလှမက်ပါစေ",
-        "ချစ်တယ်", "သတိရတယ်", "လွမ်းတယ်", "ဂရုစိုက်နော်", "ကျန်းမာရေးဂရုစိုက်ပါ",
+        "စားပြီးပြီလား", "စားပြီးပါပြီ", "အိပ်တော့မယ်", "ချစ်တယ်", "သတိရတယ်", "ဂရုစိုက်နော်",
         "ပြည်ထောင်စု", "မြန်မာ", "မြန်မာနိုင်ငံ", "ရန်ကုန်", "မန္တလေး", "ပြင်ဦးလွင်", "နေပြည်တော်",
-        "ဖုန်းဆက်လိုက်မယ်", "စာပို့လိုက်မယ်", "ငွေလွှဲလိုက်ပြီ", "ရရှိပါပြီ", "အတည်ပြုပါတယ်",
-        "ပေါ်နေခြင်း", "ဆောင်ရွက်နေပါသည်", "ခေတ္တစောင့်ဆိုင်းပေးပါ", "အောင်မြင်ပါသည်"
+        "မလှသေးဘူး", "ပေါ်နေခြင်း", "အတည်ပြုပါတယ်", "ဆောင်ရွက်နေပါသည်"
     )
-    private val nextWordMap = mapOf(
+
+    private val nextWordMapMy = mapOf(
         "မင်္ဂလာပါ" to listOf("နေကောင်းလား", "ခင်ဗျာ", "ရှင့်"),
         "ဟုတ်ကဲ့" to listOf("ကျေးဇူးတင်ပါတယ်", "ရပါတယ်", "အဆင်ပြေပါတယ်"),
         "ကျေးဇူးတင်ပါတယ်" to listOf("ခင်ဗျာ", "ရှင့်", "နော်"),
-        "နေကောင်းလား" to listOf("နေကောင်းပါတယ်", "ဘာလုပ်နေလဲ", "အဆင်ပြေလား"),
-        "ဘယ်သွားမလို့လဲ" to listOf("အပြင်သွားမလို့", "အလုပ်သွားမလို့", "အိမ်ပြန်မလို့"),
-        "စားပြီးပြီလား" to listOf("စားပြီးပါပြီ", "မစားရသေးဘူး", "အခုစားမလို့"),
-        "ကျွန်တော်" to listOf("အခု", "သွားတော့မယ်", "မသိဘူး"),
-        "ကျွန်မ" to listOf("အခု", "သွားတော့မယ်", "မသိဘူး")
+        "နေကောင်းလား" to listOf("နေကောင်းပါတယ်", "ဘာလုပ်နေလဲ", "အဆင်ပြေလား")
     )
-    private val defaultStartWords = listOf("မင်္ဂလာပါ", "ကျေးဇူးတင်ပါတယ်", "ဟုတ်ကဲ့")
+
+    private val baseEnglishDict = listOf(
+        "the", "this", "thank", "that", "there", "their", "they", "thanks", "think", "thing", "time", "today", "tomorrow",
+        "hello", "hi", "how", "have", "here", "help", "home", "hope", "happy", "good", "great", "going", "get", "give",
+        "what", "when", "where", "which", "who", "why", "will", "with", "would", "want", "work", "well", "wait", "way",
+        "you", "your", "yes", "yeah", "yesterday", "year", "are", "about", "after", "again", "all", "also", "always",
+        "can", "could", "come", "call", "check", "confirm", "code", "please", "people", "phone", "place", "problem",
+        "for", "from", "find", "fine", "first", "friend", "family", "love", "like", "look", "let", "later", "life",
+        "make", "more", "most", "much", "morning", "message", "meeting", "money", "need", "now", "new", "nice", "night",
+        "okay", "ok", "only", "open", "order", "other", "our", "out", "over", "send", "see", "some", "sorry", "sure",
+        "just", "know", "keep", "kind", "back", "been", "before", "best", "better", "busy", "buy", "very", "video"
+    )
+
+    private val nextWordMapEn = mapOf(
+        "hello" to listOf("how", "there", "everyone"),
+        "hi" to listOf("how", "there", "friend"),
+        "how" to listOf("are", "is", "much"),
+        "are" to listOf("you", "we", "they"),
+        "thank" to listOf("you", "god", "heavens"),
+        "thanks" to listOf("for", "a", "so"),
+        "i" to listOf("am", "will", "have"),
+        "good" to listOf("morning", "night", "luck"),
+        "see" to listOf("you", "it", "what"),
+        "let" to listOf("me", "us", "it")
+    )
+
+    private val defaultStartMy = listOf("မင်္ဂလာပါ", "ကျေးဇူးတင်ပါတယ်", "ဟုတ်ကဲ့")
+    private val defaultStartEn = listOf("I", "The", "Hello")
 
     @Synchronized
     fun init(context: Context) {
         if (isInitialized) return
-        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.all.forEach { (word, count) ->
-            if (count is Int && word.isNotBlank()) userWordFreq[word] = count
+        val appCtx = context.applicationContext
+        appCtx.getSharedPreferences(PREFS_MY, Context.MODE_PRIVATE).all.forEach { (word, count) ->
+            if (count is Int && word.isNotBlank()) userWordsMy[word] = count
+        }
+        appCtx.getSharedPreferences(PREFS_EN, Context.MODE_PRIVATE).all.forEach { (word, count) ->
+            if (count is Int && word.isNotBlank()) userWordsEn[word] = count
         }
         isInitialized = true
     }
@@ -47,62 +75,107 @@ object MyanmarPredictionEngine {
     @Synchronized
     fun getSuggestions(context: Context, ic: InputConnection?, isMyanmar: Boolean): List<String> {
         init(context)
-        if (!isMyanmar) return listOf("I", "The", "Hello")
-        if (ic == null) return defaultStartWords
-        val before = ic.getTextBeforeCursor(32, 0)?.toString().orEmpty()
-        if (before.isBlank()) return defaultStartWords
-        if (before.endsWith(" ")) {
-            val previous = before.trim().split(Regex("\\s+")).lastOrNull().orEmpty()
-            return nextWordMap[previous] ?: defaultStartWords
-        }
-        val prefix = before.takeLastWhile { !it.isWhitespace() && it != '။' && it != '၊' && it != '.' }
-        if (prefix.isEmpty()) return defaultStartWords
-        val learned = userWordFreq.entries.asSequence()
-            .filter { it.key.startsWith(prefix) && it.key != prefix }
-            .sortedByDescending { it.value }.map { it.key }.toList()
-        val dictionary = baseDictionary.filter { it.startsWith(prefix) && it != prefix }
-        return (learned + dictionary).distinct().take(3).ifEmpty { defaultStartWords }
+        if (ic == null) return if (isMyanmar) defaultStartMy else defaultStartEn
+        val before = ic.getTextBeforeCursor(48, 0)?.toString().orEmpty()
+        if (before.isBlank()) return if (isMyanmar) defaultStartMy else defaultStartEn
+        return if (isMyanmar) getMyanmarSuggestions(before) else getEnglishSuggestions(before)
     }
 
-    fun commitSelectedSuggestion(context: Context, ic: InputConnection?, selectedWord: String) {
-        if (ic == null) return
-        // Clear the active composing buffer before replacing its visible prefix.
-        MyanmarComposer.resetState()
-
-        val before = ic.getTextBeforeCursor(32, 0)?.toString() ?: ""
-        val currentPrefix = before.takeLastWhile {
-            !it.isWhitespace() && it != '။' && it != '၊' && it != '.'
+    private fun getMyanmarSuggestions(before: String): List<String> {
+        if (before.endsWith(" ")) {
+            val previous = before.dropLast(1).trim().split(Regex("\\s+")).lastOrNull().orEmpty()
+            return nextWordMapMy[previous] ?: defaultStartMy
         }
+        val prefix = before.takeLastWhile { !it.isWhitespace() && it != '။' && it != '၊' && it != '.' }
+        if (prefix.isEmpty()) return defaultStartMy
+        val userMatches = userWordsMy.entries.asSequence()
+            .filter { it.key.startsWith(prefix) && it.key != prefix }
+            .sortedByDescending { it.value }.map { it.key }.toList()
+        val dictionaryMatches = baseMyanmarDict.filter { it.startsWith(prefix) && it != prefix }
+        return (userMatches + dictionaryMatches).distinct().take(3).ifEmpty { defaultStartMy }
+    }
 
+    private fun getEnglishSuggestions(before: String): List<String> {
+        if (before.endsWith(" ")) {
+            val previous = before.dropLast(1).trim().split(Regex("\\s+")).lastOrNull()
+                ?.lowercase(Locale.ROOT).orEmpty()
+            val next = nextWordMapEn[previous] ?: listOf("the", "to", "and")
+            val wasSentenceStart = before.dropLast(1).isBlank() ||
+                before.dropLast(1).lastOrNull() in listOf('.', '!', '?', '\\n')
+            return if (wasSentenceStart) next.map { it.replaceFirstChar { ch -> ch.titlecase(Locale.ROOT) } } else next
+        }
+        val rawPrefix = before.takeLastWhile { it.isLetter() || it == '\\'' }
+        if (rawPrefix.isEmpty()) return defaultStartEn
+        val lowerPrefix = rawPrefix.lowercase(Locale.ROOT)
+        val allCaps = rawPrefix.length >= 2 && rawPrefix.all { it.isUpperCase() }
+        val capitalized = rawPrefix.first().isUpperCase()
+        val userMatches = userWordsEn.entries.asSequence()
+            .filter { it.key.startsWith(lowerPrefix) && it.key != lowerPrefix }
+            .sortedByDescending { it.value }.map { it.key }.toList()
+        val dictionaryMatches = baseEnglishDict.filter { it.startsWith(lowerPrefix) && it != lowerPrefix }
+        val combined = (userMatches + dictionaryMatches).distinct().take(3)
+        val candidates = combined.ifEmpty { listOf(lowerPrefix) }
+        return candidates.map { word ->
+            when {
+                allCaps -> word.uppercase(Locale.ROOT)
+                capitalized -> word.replaceFirstChar { it.titlecase(Locale.ROOT) }
+                else -> word
+            }
+        }
+    }
+
+    fun commitSelectedSuggestion(
+        context: Context,
+        ic: InputConnection?,
+        selectedWord: String,
+        isMyanmar: Boolean = true
+    ) {
+        if (ic == null) return
+        if (isMyanmar) MyanmarComposer.resetState()
+        val before = ic.getTextBeforeCursor(48, 0)?.toString().orEmpty()
+        val prefix = if (isMyanmar) {
+            before.takeLastWhile { !it.isWhitespace() && it != '။' && it != '၊' && it != '.' }
+        } else {
+            before.takeLastWhile { it.isLetter() || it == '\\'' }
+        }
         ic.beginBatchEdit()
         try {
-            if (currentPrefix.isNotEmpty() && selectedWord.startsWith(currentPrefix)) {
-                ic.deleteSurroundingText(currentPrefix.length, 0)
+            if (prefix.isNotEmpty() && selectedWord.startsWith(prefix, ignoreCase = !isMyanmar)) {
+                ic.deleteSurroundingText(prefix.length, 0)
             }
             ic.commitText("$selectedWord ", 1)
             ic.finishComposingText()
         } finally {
             ic.endBatchEdit()
         }
-
-        learnWord(context, selectedWord)
+        learnWord(context, selectedWord, isMyanmar)
     }
 
-    fun learnFromSpaceCommit(context: Context, ic: InputConnection?) {
+    fun learnFromSpaceCommit(context: Context, ic: InputConnection?, isMyanmar: Boolean) {
         if (ic == null) return
-        val before = ic.getTextBeforeCursor(32, 0)?.toString()?.trim().orEmpty()
-        val word = before.split(Regex("\\s+")).lastOrNull().orEmpty()
-        if (word.length >= 2 && word.any { it in '\u1000'..'\u1021' }) learnWord(context, word)
+        val before = ic.getTextBeforeCursor(48, 0)?.toString()?.trim().orEmpty()
+        val lastWord = before.split(Regex("\\s+")).lastOrNull().orEmpty()
+        if (isMyanmar && lastWord.length >= 2 && lastWord.any { it in '\\u1000'..'\\u1021' }) {
+            learnWord(context, lastWord, true)
+        } else if (!isMyanmar && lastWord.length >= 2 && lastWord.all { it.isLetter() || it == '\\'' }) {
+            learnWord(context, lastWord, false)
+        }
     }
 
     @Synchronized
-    private fun learnWord(context: Context, word: String) {
+    private fun learnWord(context: Context, word: String, isMyanmar: Boolean) {
         init(context)
-        val clean = word.trim().trimEnd('။', '၊', '.')
+        val clean = if (isMyanmar) {
+            word.trim().trimEnd('။', '၊', '.')
+        } else {
+            word.trim().trimEnd('.', ',', '!', '?', ';', ':').lowercase(Locale.ROOT)
+        }
         if (clean.length < 2) return
-        val count = (userWordFreq[clean] ?: 0) + 1
-        userWordFreq[clean] = count
-        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val map = if (isMyanmar) userWordsMy else userWordsEn
+        val prefsName = if (isMyanmar) PREFS_MY else PREFS_EN
+        val count = (map[clean] ?: 0) + 1
+        map[clean] = count
+        context.applicationContext.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
             .edit().putInt(clean, count).apply()
     }
 }
