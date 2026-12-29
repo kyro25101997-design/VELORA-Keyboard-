@@ -203,17 +203,22 @@ object KeyIconRenderer {
     }
 
     private fun drawKeyboardIcon(canvas: Canvas, cx: Float, cy: Float, s: Float) {
-        val w = s * 1.15f
-        val h = s * 0.78f
-        val frame = RectF(cx - w, cy - h, cx + w, cy + h)
-        canvas.drawRoundRect(frame, s * 0.22f, s * 0.22f, strokePaint)
-        val dotR = s * 0.08f
-        val cols = floatArrayOf(-0.68f, -0.34f, 0f, 0.34f, 0.68f)
-        for (col in cols) {
-            canvas.drawCircle(cx + w * col, cy - h * 0.36f, dotR, fillPaint)
-            canvas.drawCircle(cx + w * col, cy + h * 0.02f, dotR, fillPaint)
+        val bounds = RectF(cx - s * 1.15f, cy - s * 0.78f, cx + s * 1.15f, cy + s * 0.78f)
+        val w = bounds.width() * 0.78f
+        val h = bounds.height() * 0.56f
+        val left = bounds.centerX() - (w / 2f)
+        val top = bounds.centerY() - (h / 2f)
+        val rect = RectF(left, top, left + w, top + h)
+        canvas.drawRoundRect(rect, 3f * (s / 9.5f), 3f * (s / 9.5f), strokePaint)
+
+        val dotY1 = top + h * 0.34f
+        val dotY2 = top + h * 0.68f
+        val stepX = w / 5f
+        for (i in 1..4) {
+            val dx = left + i * stepX
+            canvas.drawPoint(dx, dotY1, strokePaint)
         }
-        canvas.drawLine(cx - w * 0.45f, cy + h * 0.44f, cx + w * 0.45f, cy + h * 0.44f, strokePaint)
+        canvas.drawLine(left + w * 0.28f, dotY2, left + w * 0.72f, dotY2, strokePaint)
     }
     // Toolbar / Apps 4-Square Rounded Grid Icon (⊞)
     private fun drawAppsGridIcon(canvas: Canvas, cx: Float, cy: Float, s: Float) {
