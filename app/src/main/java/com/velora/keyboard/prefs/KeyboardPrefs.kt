@@ -3,6 +3,7 @@ package com.velora.keyboard.prefs
 import android.content.Context
 import android.content.res.Configuration
 import com.velora.keyboard.theme.KeyboardTheme
+import com.velora.keyboard.theme.ThemeMode
 
 object KeyboardPrefs {
     private const val PREF_NAME = "velora_keyboard_prefs"
@@ -65,10 +66,11 @@ object KeyboardPrefs {
     fun getTheme(context: Context): KeyboardTheme = resolveActiveTheme(context)
 
     fun setTheme(context: Context, theme: KeyboardTheme) {
-        setThemeMode(context, when (theme) {
-            KeyboardTheme.IOS_LIGHT -> MODE_IOS_LIGHT
-            KeyboardTheme.IOS_DARK -> MODE_IOS_DARK
-            KeyboardTheme.LIQUID_GLASS -> MODE_LIQUID_GLASS
+        setThemeMode(context, when (theme.mode) {
+            ThemeMode.AUTO -> MODE_AUTO
+            ThemeMode.IOS_LIGHT -> MODE_IOS_LIGHT
+            ThemeMode.IOS_DARK -> MODE_IOS_DARK
+            ThemeMode.LIQUID_GLASS -> MODE_LIQUID_GLASS
         })
     }
 
