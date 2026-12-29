@@ -763,6 +763,12 @@ class VeloraImeService : InputMethodService() {
     }
 
     private fun handleKeyAction(code: Int, label: String?) {
+        if (code != -106) {
+            val ic = currentInputConnection ?: run {
+                ErrorDiagnosticLogger.logTouch("InputConnection is null on key code=$code")
+                return
+            }
+        }
         FeedbackManager.performKeyFeedback(this, if (::handwritingView.isInitialized) handwritingView else null, code)
         if (code != 32) lastSpaceTapTime = 0L
         when (code) {
@@ -843,7 +849,10 @@ class VeloraImeService : InputMethodService() {
     }
 
     private fun commitCandidateWord(word: String) {
-        val connection = currentInputConnection ?: return
+        val connection = currentInputConnection ?: run {
+            ErrorDiagnosticLogger.logTouch("InputConnection is null while committing candidate")
+            return
+        }
         val before = connection.getTextBeforeCursor(32, 0)?.toString().orEmpty()
         val currentPrefix = suggestionEngine.extractCurrentWord(before)
         if (currentPrefix.isNotEmpty()) {
