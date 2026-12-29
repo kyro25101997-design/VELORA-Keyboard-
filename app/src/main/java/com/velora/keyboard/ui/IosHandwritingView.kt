@@ -305,9 +305,9 @@ class IosHandwritingView @JvmOverloads constructor(
             textPaint.color = Color.WHITE
             textPaint.textSize = 13f * density
             val actionLabel = when (currentState) {
-                HandwritingState.NEEDS_DOWNLOAD -> "DOWNLOAD MODEL"
-                HandwritingState.DOWNLOADING -> "DOWNLOADING…"
-                HandwritingState.CHECKING -> "CHECKING MODEL…"
+                HandwritingState.NEEDS_DOWNLOAD -> "မော်ဒယ် ဒေါင်းလုဒ်လုပ်မယ်"
+                HandwritingState.DOWNLOADING -> "ဒေါင်းလုဒ်လုပ်နေသည်…"
+                HandwritingState.CHECKING -> "မော်ဒယ် စစ်ဆေးနေသည်…"
                 HandwritingState.ERROR -> "TRY AGAIN"
                 HandwritingState.READY -> ""
             }
@@ -315,7 +315,7 @@ class IosHandwritingView @JvmOverloads constructor(
             if (currentState == HandwritingState.NEEDS_DOWNLOAD) {
                 textPaint.color = Color.rgb(143, 165, 192)
                 textPaint.textSize = 10f * density
-                canvas.drawText("တစ်ကြိမ် Download လုပ်ပြီး Offline သုံးနိုင်သည်", card.centerX(), gateButtonRect.top - 10f * density, textPaint)
+                canvas.drawText("Download ပြီးလျှင် Offline သုံးနိုင်သည်", card.centerX(), gateButtonRect.top - 10f * density, textPaint)
             }
         }
     }
@@ -339,9 +339,9 @@ class IosHandwritingView @JvmOverloads constructor(
         modelGateMessage = when (state) {
             HandwritingState.CHECKING -> AppStrings.text(context, "handwriting_checking")
             HandwritingState.NEEDS_DOWNLOAD -> if (isMyanmarMode) {
-                "မြန်မာ Offline Model မရှိသေးပါ။\nတစ်ကြိမ် Download လုပ်ပြီး Internet မလိုဘဲ သုံးနိုင်ပါသည်။"
+                "မြန်မာ Model မရှိသေးပါ။ တစ်ကြိမ် Download လုပ်ပါ။\nInternet ကို Model Download အတွက်သာ သုံးပါတယ်။\nလက်ရေးဖတ်ခြင်းကို ဖုန်းထဲမှာပဲ လုပ်ဆောင်ပါတယ်။"
             } else {
-                "English Offline Model မရှိသေးပါ။\nတစ်ကြိမ် Download လုပ်ပြီး Internet မလိုဘဲ သုံးနိုင်ပါသည်။"
+                "English Model မရှိသေးပါ။ တစ်ကြိမ် Download လုပ်ပါ။\nInternet ကို Model Download အတွက်သာ သုံးပါတယ်။\nလက်ရေးဖတ်ခြင်းကို ဖုန်းထဲမှာပဲ လုပ်ဆောင်ပါတယ်။"
             }
             HandwritingState.DOWNLOADING -> "လက်ရေးမော်ဒယ် ဒေါင်းလုဒ်ဆွဲနေသည်...\nပြီးဆုံးသည်အထိ ခဏစောင့်ပါ။"
             HandwritingState.ERROR -> errorMessage ?: AppStrings.text(context, "handwriting_error")
