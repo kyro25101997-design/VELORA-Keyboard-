@@ -33,6 +33,8 @@ import android.widget.Switch
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.velora.keyboard.diagnostic.ErrorDiagnosticLogger
+import com.velora.keyboard.i18n.AppStrings
+import com.velora.keyboard.i18n.UiLang
 import com.velora.keyboard.otp.VeloraNotificationListener
 import com.velora.keyboard.prefs.KeyboardPrefs
 import com.velora.keyboard.voice.NaraSarEngine
@@ -102,7 +104,7 @@ class MainActivity : Activity() {
             setTextColor(primaryTextColor)
         }
         val headerSub = TextView(this).apply {
-            text = "iOS-style Myanmar & English Keyboard"
+            text = AppStrings.appSubtitle(this@MainActivity)
             textSize = 13.5f
             setTextColor(secondaryTextColor)
             setPadding(0, dp(2), 0, 0)
@@ -113,14 +115,14 @@ class MainActivity : Activity() {
         headerRow.addView(headerTextCol)
 
         val btnEnable = Button(this).apply {
-            text = "1. Enable VELORA Keyboard"
+            text = AppStrings.btnEnableIme(this@MainActivity)
             setOnClickListener {
                 startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
             }
         }
 
         val btnSelect = Button(this).apply {
-            text = "2. Select Input Method"
+            text = AppStrings.btnSelectIme(this@MainActivity)
             setOnClickListener {
                 val manager = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
                 manager.showInputMethodPicker()
@@ -154,9 +156,18 @@ class MainActivity : Activity() {
         }
         refreshAllStatuses()
 
+        val langRow = Button(this).apply {
+            text = "${AppStrings.lblUiLanguage(this@MainActivity)}: ${KeyboardPrefs.getUiLang(this@MainActivity).label}"
+            setOnClickListener {
+                val nextLang = KeyboardPrefs.getUiLang(this@MainActivity).next()
+                KeyboardPrefs.setUiLang(this@MainActivity, nextLang)
+                recreate()
+            }
+        }
+
         val currentScale = KeyboardPrefs.getHeightScale(this)
         val heightLabel = TextView(this).apply {
-            text = "Key Height (ခလုတ်အမြင့်): $currentScale%"
+            text = "${AppStrings.lblKeyHeight(this@MainActivity)}: $currentScale%"
             textSize = 16f
             setTextColor(Color.parseColor("#E2E8F0"))
             setPadding(0, 40, 0, 12)
@@ -182,7 +193,7 @@ class MainActivity : Activity() {
         }
 
         val switchHaptic = Switch(this).apply {
-            text = "Haptic Vibration (ခလုတ်နှိပ်ချိန် တုန်ခါမှု)"
+            text = AppStrings.lblHaptic(this@MainActivity)
             textSize = 16f
             setTextColor(Color.parseColor("#E2E8F0"))
             isChecked = KeyboardPrefs.isHapticEnabled(this@MainActivity)
@@ -193,7 +204,7 @@ class MainActivity : Activity() {
         }
 
         val switchSound = Switch(this).apply {
-            text = "iOS Touch Sound (ခလုတ်နှိပ်သံ)"
+            text = AppStrings.lblSound(this@MainActivity)
             textSize = 16f
             setTextColor(Color.parseColor("#E2E8F0"))
             isChecked = KeyboardPrefs.isSoundEnabled(this@MainActivity)
@@ -213,7 +224,7 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         val keyHintsTitle = TextView(this).apply {
-            text = "Show Key Hints"
+            text = AppStrings.lblHints(this@MainActivity)
             textSize = 16f
             setTextColor(Color.parseColor("#E2E8F0"))
         }
@@ -241,7 +252,7 @@ class MainActivity : Activity() {
         }
 
         val testInput = EditText(this).apply {
-            hint = "ဒီနေရာကို နှိပ်ပြီး စမ်းရိုက်ကြည့်ပါ..."
+            hint = AppStrings.hintTestBox(this@MainActivity)
             setHintTextColor(Color.parseColor("#94A3B8"))
             setTextColor(Color.WHITE)
             textSize = 16f
@@ -252,6 +263,7 @@ class MainActivity : Activity() {
         }
 
         layout.addView(headerRow)
+        layout.addView(langRow)
         layout.addView(btnEnable)
         layout.addView(btnSelect)
         layout.addView(btnAppInfo)
