@@ -361,7 +361,7 @@ class IosKeyboardView @JvmOverloads constructor(
                                 canvas = canvas,
                                 code = 10,
                                 rect = faceRect,
-                                color = theme.textColor,
+                                color = if (isActiveShift) theme.shiftActiveIconColor else theme.textColor,
                                 density = density,
                                 isShifted = isShifted
                             )
@@ -537,8 +537,10 @@ class IosKeyboardView @JvmOverloads constructor(
 
         // coerceAtLeast ကို ဖယ်ရှားလိုက်သောကြောင့် အပေါ်ဆုံးအတန်း ခလုတ်များလည်း အပေါ်သို့ လွတ်လပ်စွာ ဖောင်းတက်နိုင်သည်
         val bottom = key.rect.top - (3f * density)
-        val top = bottom - previewH
-        previewRect.set(left, top, left + previewW, bottom)
+        var top = bottom - previewH
+        if (top < 2f * density) top = 2f * density
+        val safeBottom = top + previewH
+        previewRect.set(left, top, left + previewW, safeBottom)
 
         val shadowShift = RectF(
             previewRect.left,
