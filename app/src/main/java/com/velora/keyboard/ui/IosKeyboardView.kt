@@ -50,9 +50,12 @@ class IosKeyboardView @JvmOverloads constructor(
             invalidate()
         }
 
+    private var currentLoadedLayoutId: String = "my_mm_ios"
+
     var layoutSpec: KeyboardLayoutSpec? = null
         set(value) {
             field = value
+            currentLoadedLayoutId = value?.id ?: currentLoadedLayoutId
             pressedKey = null
             activePopupKey = null
             isShifted = false
@@ -268,6 +271,8 @@ class IosKeyboardView @JvmOverloads constructor(
 
     private fun getDisplayLabel(key: KeySpec): String {
         return when {
+            key.code == -1 && currentLoadedLayoutId == "symbols_ios" && isShifted ->
+                if (isMyanmarLayout) "၁၂၃" else "123"
             key.isSpecial || key.code == 32 -> key.label
             isShifted && !key.shift.isNullOrEmpty() -> key.shift
             isShifted && key.commit != null -> key.commit.uppercase()
