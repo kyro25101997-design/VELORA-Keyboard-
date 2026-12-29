@@ -1,6 +1,7 @@
 package com.velora.keyboard
 
 import android.Manifest
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
@@ -49,6 +50,10 @@ class VeloraImeService : InputMethodService() {
     private lateinit var clipboardManager: ClipboardHistoryManager
     private lateinit var naraSarEngine: NaraSarEngine
 
+    private val uiLanguageListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "ui_lang") refreshUiLanguageViews()
+    }
+
     private lateinit var myanmarLayout: KeyboardLayoutSpec
     private lateinit var englishLayout: KeyboardLayoutSpec
     private lateinit var symbolsLayout: KeyboardLayoutSpec
@@ -84,6 +89,8 @@ class VeloraImeService : InputMethodService() {
 
     override fun onCreate() {
         super.onCreate()
+        getSharedPreferences("velora_keyboard_prefs", MODE_PRIVATE)
+            .registerOnSharedPreferenceChangeListener(uiLanguageListener)
         ErrorDiagnosticLogger.init(this)
         OtpRepository.onOtpChanged = otpCallback
         suggestionEngine = SmartSuggestionEngine(this)
@@ -99,6 +106,13 @@ class VeloraImeService : InputMethodService() {
         myanmarLayout = loadLayoutFromAssets("my_mm_ios")
         englishLayout = loadLayoutFromAssets("en_us_ios")
         symbolsLayout = loadLayoutFromAssets("symbols_ios")
+    }
+
+    private fun refreshUiLanguageViews() {
+        if (::keyboardView.isInitialized) keyboardView.post { keyboardView.invalidate() }
+        if (::handwritingView.isInitialized) handwritingView.post { handwritingView.refreshUiLanguage() }
+        if (::clipboardPanelView.isInitialized) clipboardPanelView.post { clipboardPanelView.refreshUiLanguage() }
+        if (::voicePanelView.isInitialized) voicePanelView.post { voicePanelView.refreshUiLanguage() }
     }
 
     private fun loadLayoutFromAssets(layoutId: String): KeyboardLayoutSpec {
@@ -1058,6 +1072,8 @@ class VeloraImeService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        getSharedPreferences("velora_keyboard_prefs", MODE_PRIVATE)
+            .unregisterOnSharedPreferenceChangeListener(uiLanguageListener)
         if (OtpRepository.onOtpChanged === otpCallback) {
             OtpRepository.onOtpChanged = null
         }
