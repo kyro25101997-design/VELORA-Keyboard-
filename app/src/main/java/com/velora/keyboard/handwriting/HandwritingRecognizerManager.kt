@@ -34,7 +34,11 @@ class HandwritingRecognizerManager {
         val normalizedTag = when (languageTag.lowercase()) {
             "my", "my-mm" -> "my"
             "en", "en-us" -> "en-US"
-            else -> languageTag
+            else -> {
+                isModelReady = false
+                onStatusChanged("ERROR:handwriting_model_missing", false)
+                return
+            }
         }
         onStatusChanged("HW_CHECKING", false)
         val identifier = try {
@@ -74,7 +78,11 @@ class HandwritingRecognizerManager {
         val normalizedTag = when (languageTag.lowercase()) {
             "my", "my-mm" -> "my"
             "en", "en-us" -> "en-US"
-            else -> languageTag
+            else -> {
+                isModelReady = false
+                onStatusChanged("ERROR:handwriting_model_missing", false)
+                return
+            }
         }
         val request = ++requestId
         val identifier = try {

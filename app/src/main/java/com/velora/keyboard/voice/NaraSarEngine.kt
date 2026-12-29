@@ -78,15 +78,30 @@ class NaraSarEngine(private val context: Context) {
      * Keep these thresholds aligned with the public VELORA voice-model contract.
      */
     fun isVoiceModelReady(): Boolean {
-        return onnxFile.isFile && onnxFile.length() > 1_000_000L &&
+        val ready = onnxFile.isFile && onnxFile.length() > 1_000_000L &&
             configFile.isFile && configFile.length() > 100L
+        if (!ready) invalidateLoadedState()
+        return ready
+    }
+
+    @Synchronized
+    fun invalidateLoadedState() {
+        try { ortSession?.close() } catch (error: Exception) {
+            ErrorDiagnosticLogger.logSilent("Nara SAR stale ONNX session close error", error)
+        }
+        ortSession = null
+        ortEnv = null
+        inputName = null
+        isPreparing = false
     }
 
     fun isModelCachedOnDevice(): Boolean {
-        return isVoiceModelReady() &&
+        val cached = isVoiceModelReady() &&
             lmFile.isFile && lmFile.length() > 80_000_000L &&
             File(sharedModelDir, "LICENSE").isFile &&
             File(sharedModelDir, "NOTICE").isFile
+        if (!cached) invalidateLoadedState()
+        return cached
     }
 
     /** Checks the model files and the initialized ONNX session before voice capture starts. */

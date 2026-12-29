@@ -56,7 +56,6 @@ class MainActivity : Activity() {
     private val primaryTextColor = Color.parseColor("#F8FAFC")
     private val secondaryTextColor = Color.parseColor("#94A3B8")
     private val isDarkTheme = true
-    private var pendingVoiceSetupAfterStorage = false
     private lateinit var homeStatusBanner: TextView
     private lateinit var enabledBadge: TextView
     private lateinit var activeBadge: TextView
@@ -182,7 +181,7 @@ class MainActivity : Activity() {
         val section = TextView(this).apply {
             text = AppStrings.text(this@MainActivity, "quick_control")
             textSize = 11f
-            letterSpacing = 1.4f
+
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.parseColor("#64748B"))
             setPadding(dp(2), dp(5), 0, dp(10))
@@ -250,7 +249,7 @@ class MainActivity : Activity() {
         val testTitle = TextView(this).apply {
             text = AppStrings.text(this@MainActivity, "live_test")
             textSize = 11f
-            letterSpacing = 1.3f
+
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.parseColor("#64748B"))
             setPadding(dp(2), dp(10), 0, dp(8))
@@ -403,7 +402,7 @@ class MainActivity : Activity() {
         val title = TextView(this).apply {
             text = AppStrings.text(context, "card_$label")
             textSize = 10.5f
-            letterSpacing = 0.35f
+
             gravity = Gravity.CENTER
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.parseColor("#E2E8F0"))
@@ -630,10 +629,6 @@ class MainActivity : Activity() {
         }
         if (::btnOtpAccess.isInitialized) refreshOtpAccessButtonStatus()
         if (::homeStatusBanner.isInitialized) refreshHomeStatus()
-        if (pendingVoiceSetupAfterStorage && hasStorageAccess()) {
-            pendingVoiceSetupAfterStorage = false
-            handleVoiceSetupClick()
-        }
     }
 
     override fun onPause() {
@@ -683,7 +678,6 @@ class MainActivity : Activity() {
     }
 
     private fun requestStorageAccess() {
-        pendingVoiceSetupAfterStorage = true
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             try {
                 val intent = Intent(
@@ -815,34 +809,9 @@ class MainActivity : Activity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         when (requestCode) {
-            REQUEST_STORAGE_PERMISSION -> {
-                pendingVoiceSetupAfterStorage = false
-                if (grantResults.isNotEmpty() &&
-                    grantResults.all { it == PackageManager.PERMISSION_GRANTED }
-                ) {
-                    handleVoiceSetupClick()
-                } else {
-                    refreshVoiceButtonStatus()
-                }
-            }
-            REQUEST_MIC_PERMISSION -> {
-                if (grantResults.isNotEmpty() &&
-                    grantResults.all { it == PackageManager.PERMISSION_GRANTED }
-                ) {
-                    handleVoiceSetupClick()
-                } else {
-                    refreshAllStatuses()
-                }
-            }
-            REQUEST_NOTIFICATION_PERMISSION -> {
-                if (grantResults.isNotEmpty() &&
-                    grantResults.all { it == PackageManager.PERMISSION_GRANTED }
-                ) {
-                    handleVoiceSetupClick()
-                } else {
-                    refreshAllStatuses()
-                }
-            }
+            REQUEST_STORAGE_PERMISSION -> refreshVoiceButtonStatus()
+            REQUEST_MIC_PERMISSION -> refreshAllStatuses()
+            REQUEST_NOTIFICATION_PERMISSION -> refreshAllStatuses()
         }
     }
 

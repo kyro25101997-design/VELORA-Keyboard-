@@ -22,6 +22,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -47,6 +48,11 @@ class IosVoicePanelView @JvmOverloads constructor(
     var onPauseToggleClicked: (() -> Unit)? = null
     var onCancelClicked: (() -> Unit)? = null
     var onFinishClicked: (() -> Unit)? = null
+    var onDownloadModelClicked: (() -> Unit)? = null
+    private lateinit var downloadGate: LinearLayout
+    private lateinit var downloadGateStatus: TextView
+    private lateinit var downloadGateProgress: ProgressBar
+    private lateinit var downloadGateButton: TextView
 
     private companion object {
         const val SAMPLE_RATE = 16000
@@ -261,6 +267,89 @@ class IosVoicePanelView @JvmOverloads constructor(
         addView(headerContainer)
         addView(centerMicContainer, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         addView(bottomRow, LayoutParams(LayoutParams.MATCH_PARENT, (50f * density).toInt()))
+
+        downloadGate = LinearLayout(context).apply {
+            orientation = VERTICAL
+            gravity = Gravity.CENTER
+            setPadding((24f * density).toInt(), (20f * density).toInt(),
+                (24f * density).toInt(), (20f * density).toInt())
+            setBackgroundColor(0xFF101B2B.toInt())
+        }
+        val gateTitle = TextView(context).apply {
+            text = AppStrings.text(context, "voice_model_required")
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+        }
+        val gateDescription = TextView(context).apply {
+            text = AppStrings.text(context, "voice_model_download_size")
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(0xFFB8C7DA.toInt())
+            setPadding(0, (10f * density).toInt(), 0, (14f * density).toInt())
+        }
+        downloadGateStatus = TextView(context).apply {
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(0xFFE8EEF8.toInt())
+        }
+        downloadGateProgress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            isIndeterminate = true
+            progressTintList = android.content.res.ColorStateList.valueOf(0xFF60A5FA.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x33475566)
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (6f * density).toInt()).apply {
+                topMargin = (12f * density).toInt()
+                bottomMargin = (12f * density).toInt()
+            }
+        }
+        downloadGateButton = TextView(context).apply {
+            text = AppStrings.text(context, "voice_download")
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding((22f * density).toInt(), (12f * density).toInt(),
+                (22f * density).toInt(), (12f * density).toInt())
+            background = GradientDrawable().apply {
+                cornerRadius = 14f * density
+                setColor(0xFF2563EB.toInt())
+            }
+            setOnClickListener { if (downloadGateButton.isEnabled) onDownloadModelClicked?.invoke() }
+        }
+        downloadGate.addView(gateTitle)
+        downloadGate.addView(gateDescription)
+        downloadGate.addView(downloadGateStatus)
+        downloadGate.addView(downloadGateProgress)
+        downloadGate.addView(downloadGateButton)
+        addView(downloadGate, 0, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        downloadGate.visibility = View.GONE
+    }
+
+    fun showDownloadGate(isDownloading: Boolean, status: String, progress: Int?) {
+        for (index in 0 until childCount) {
+            val child = getChildAt(index)
+            if (child !== downloadGate) child.visibility = View.GONE
+        }
+        downloadGate.visibility = View.VISIBLE
+        downloadGateStatus.text = status.ifBlank {
+            AppStrings.text(context, if (isDownloading) "voice_model_downloading" else "voice_model_required")
+        }
+        downloadGateProgress.visibility = if (isDownloading || progress != null) View.VISIBLE else View.GONE
+        downloadGateProgress.isIndeterminate = progress == null
+        if (progress != null) downloadGateProgress.progress = progress.coerceIn(0, 100)
+        downloadGateButton.isEnabled = !isDownloading
+        downloadGateButton.alpha = if (isDownloading) 0.55f else 1f
+        downloadGateButton.text = AppStrings.text(context,
+            if (isDownloading) "voice_model_downloading" else "voice_download")
+    }
+
+    fun showVoiceReadyUi() {
+        if (!::downloadGate.isInitialized) return
+        downloadGate.visibility = View.GONE
+        for (index in 0 until childCount) {
+            val child = getChildAt(index)
+            if (child !== downloadGate) child.visibility = View.VISIBLE
+        }
     }
 
     @SuppressLint("MissingPermission")

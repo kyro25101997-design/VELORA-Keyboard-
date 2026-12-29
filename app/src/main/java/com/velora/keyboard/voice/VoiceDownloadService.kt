@@ -79,10 +79,10 @@ class VoiceDownloadService : Service() {
             try {
                 modelDirectory.mkdirs()
                 downloadIfNeeded(MODEL_URL, "acoustic.onnx", MODEL_SHA, com.velora.keyboard.i18n.AppStrings.text(this, "voice_file_acoustic"))
-                downloadIfNeeded(LM_URL, "language.lm", LM_SHA, com.velora.keyboard.i18n.AppStrings.text(this, "voice_file_language"))
+                downloadIfNeeded(LM_URL, "language.lm", LM_SHA, com.velora.keyboard.i18n.AppStrings.text(this, "voice_file_language"), reportStatus = false)
                 downloadIfNeeded(CONFIG_URL, "sar.json", CONFIG_SHA, com.velora.keyboard.i18n.AppStrings.text(this, "voice_file_config"))
-                downloadIfNeeded(LICENSE_URL, "LICENSE", LICENSE_SHA, com.velora.keyboard.i18n.AppStrings.text(this, "voice_file_license"))
-                downloadIfNeeded(NOTICE_URL, "NOTICE", NOTICE_SHA, com.velora.keyboard.i18n.AppStrings.text(this, "voice_file_notice"))
+                downloadIfNeeded(LICENSE_URL, "LICENSE", LICENSE_SHA, com.velora.keyboard.i18n.AppStrings.text(this, "voice_file_license"), reportStatus = false)
+                downloadIfNeeded(NOTICE_URL, "NOTICE", NOTICE_SHA, com.velora.keyboard.i18n.AppStrings.text(this, "voice_file_notice"), reportStatus = false)
                 check(isModelComplete()) { com.velora.keyboard.i18n.AppStrings.text(this, "voice_service_incomplete") }
                 success = true
                 updateStatus(com.velora.keyboard.i18n.AppStrings.text(this, "voice_service_complete"), true)
@@ -104,21 +104,25 @@ class VoiceDownloadService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun downloadIfNeeded(url: String, fileName: String, sha256: String, label: String) {
+    private fun downloadIfNeeded(
+        url: String, fileName: String, sha256: String, label: String,
+        reportStatus: Boolean = true
+    ) {
         val destination = File(modelDirectory, fileName)
         if (destination.exists() && sha256(destination).equals(sha256, true)) {
-            updateStatus("$label: ${com.velora.keyboard.i18n.AppStrings.text(this, "voice_service_existing")}", false)
+            if (reportStatus) updateStatus("$label: ${com.velora.keyboard.i18n.AppStrings.text(this, "voice_service_existing")}", false)
             return
         }
         if (destination.exists()) destination.delete()
-        downloadResumable(url, destination, sha256, label)
+        downloadResumable(url, destination, sha256, label, reportStatus)
     }
 
     private fun downloadResumable(
         url: String,
         destination: File,
         expectedSha256: String,
-        label: String
+        label: String,
+        reportStatus: Boolean = true
     ) {
         val part = File(destination.parentFile, destination.name + ".part")
         if (part.exists() && sha256(part).equals(expectedSha256, true)) {
@@ -127,7 +131,7 @@ class VoiceDownloadService : Service() {
                 part.copyTo(destination, overwrite = true)
                 part.delete()
             }
-            updateStatus("$label: 100% ✓", false)
+            if (reportStatus) updateStatus("$label: 100% ✓", false)
             return
         }
         var connection: HttpURLConnection? = null
@@ -174,7 +178,7 @@ class VoiceDownloadService : Service() {
                         } else -1
                         val status = if (percent >= 0) "$label: $percent%" else
                             "$label: ${downloaded / (1024 * 1024)} MB ${com.velora.keyboard.i18n.AppStrings.text(this, "voice_service_downloading_mb")}"
-                        if (percent != lastPercent || percent < 0) {
+                        if (reportStatus && (percent != lastPercent || percent < 0)) {
                             lastPercent = percent
                             updateStatus(status, false)
                         }
@@ -194,7 +198,7 @@ class VoiceDownloadService : Service() {
                 part.copyTo(destination, overwrite = true)
                 part.delete()
             }
-            updateStatus("$label: 100% ✓", false)
+            if (reportStatus) updateStatus("$label: 100% ✓", false)
         } finally {
             connection?.disconnect()
         }
