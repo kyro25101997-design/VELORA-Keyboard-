@@ -220,13 +220,7 @@ class VeloraImeService : InputMethodService() {
             onInkRecognized = { ink ->
                 handwritingManager.recognize(ink) { candidates ->
                     if (candidates.isNotEmpty()) {
-                        val best = candidates.first()
-                        currentInputConnection?.let { connection ->
-                            if (isMyanmarActive) MyanmarComposer.commitMyanmarText(connection, best)
-                            else connection.commitText(best, 1)
-                            lastHandwritingCommit = best
-                        }
-                        keyboardView.showSuggestions(candidates, hasActiveTyping = true, forceSuggestions = true)
+                        handwritingView.post { handwritingView.showCandidates(candidates) }
                     }
                 }
             }
