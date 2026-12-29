@@ -62,6 +62,7 @@ class VeloraImeService : InputMethodService() {
     private var lastHandwritingCommit = ""
     private var currentLayoutId = "my_mm_ios"
     private var preferredLayoutId = "my_mm_ios"
+    private var lastLanguageLayoutId: String = "my_mm_ios"
     private var expectedComposerSelection: Pair<Int, Int>? = null
     private var isCommittingMyanmarText = false
     private var lastSpaceTapTime: Long = 0L
@@ -493,9 +494,23 @@ class VeloraImeService : InputMethodService() {
         }
         if (targetLayout != currentLayoutId) {
             when (targetLayout) {
-                "symbols_ios" -> { isSymbolsActive = true; isMyanmarActive = false }
-                "en_us_ios" -> { isSymbolsActive = false; isMyanmarActive = false }
-                "my_mm_ios" -> { isSymbolsActive = false; isMyanmarActive = true }
+                "symbols_ios" -> {
+                    if (!isSymbolsActive) {
+                        lastLanguageLayoutId = if (isMyanmarActive) "my_mm_ios" else "en_us_ios"
+                    }
+                    isSymbolsActive = true
+                    isMyanmarActive = lastLanguageLayoutId == "my_mm_ios"
+                }
+                "en_us_ios" -> {
+                    isSymbolsActive = false
+                    isMyanmarActive = false
+                    lastLanguageLayoutId = "en_us_ios"
+                }
+                "my_mm_ios" -> {
+                    isSymbolsActive = false
+                    isMyanmarActive = true
+                    lastLanguageLayoutId = "my_mm_ios"
+                }
             }
             if (::keyboardView.isInitialized) applyActiveLayout("INPUT_TYPE_AUTO_LAYOUT")
         }
@@ -667,22 +682,328 @@ class VeloraImeService : InputMethodService() {
             isMyanmarActive -> "my_mm_ios"
             else -> "en_us_ios"
         }
-        if (source != "INPUT_TYPE_AUTO_LAYOUT" && source != "PANEL_KEYBOARD_LAYOUT") {
+        if (currentLayoutId != "symbols_ios" &&
+            source != "INPUT_TYPE_AUTO_LAYOUT" && source != "PANEL_KEYBOARD_LAYOUT"
+        ) {
             preferredLayoutId = currentLayoutId
+            lastLanguageLayoutId = currentLayoutId
         }
         ErrorDiagnostic.recordEvent(this, source)
         runDiagnostic(source) {
             keyboardView.layoutSpec = activeLayout()
             val action = (currentInputEditorInfo?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
-            keyboardView.setImeActionType(action, isMyanmarActive && !isSymbolsActive)
+            keyboardView.setImeActionType(action, isMyanmarActive)
             keyboardView.requestLayout()
             keyboardView.invalidate()
         }
     }
 
     private fun activeLayout(): KeyboardLayoutSpec {
-        if (isSymbolsActive) return symbolsLayout
-        return if (isMyanmarActive) myanmarLayout else englishLayout
+        if (!isSymbolsActive) return if (isMyanmarActive) myanmarLayout else englishLayout
+
+        val isMyanmarContext = lastLanguageLayoutId == "my_mm_ios"
+        val sourceRows = symbolsLayout.rows
+        if (sourceRows.size < 4) return symbolsLayout
+
+        val mmDigits = listOf("၁", "၂", "၃", "၄", "၅", "၆", "၇", "၈", "၉", "၀")
+        val enDigits = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
+        val targetDigits = if (isMyanmarContext) mmDigits else enDigits
+        val row1 = sourceRows[0].mapIndexed { index, key ->
+            targetDigits.getOrNull(index)?.let { digit ->
+                key.copy(label = digit, commit = digit, code = digit.codePointAt(0))
+            } ?: key
+        }
+
+        val row2 = sourceRows[1].mapIndexed { index, key ->
+            if (index == 6) {
+                if (isMyanmarContext) key.copy(label = "ကျပ်", commit = "ကျပ်", code = -202)
+                else key.copy(label = "$", commit = "$", code = '
+
+    private fun handleKey(key: KeySpec, shifted: Boolean) {
+        FeedbackManager.performKeyFeedback(this, if (::keyboardView.isInitialized) keyboardView else null, key.code)
+        if (key.code != 32) lastSpaceTapTime = 0L
+        val connection = currentInputConnection
+        when (key.code) {
+            -105 -> switchPanel(ActivePanel.VOICE)
+            -102 -> {
+                lastHandwritingCommit = ""
+                handwritingView.isMyanmarMode = isMyanmarActive
+                handwritingView.clearCanvas()
+                switchPanel(ActivePanel.HANDWRITING)
+            }
+            -103 -> switchPanel(ActivePanel.EMOJI)
+            -104 -> switchPanel(ActivePanel.CLIPBOARD)
+            -2 -> {
+                MyanmarComposer.commitActiveSyllable(connection)
+                if (isSymbolsActive) {
+                    isSymbolsActive = false
+                    isMyanmarActive = lastLanguageLayoutId == "my_mm_ios"
+                    applyActiveLayout("SYMBOL_LAYOUT_RETURN")
+                } else {
+                    lastLanguageLayoutId = if (isMyanmarActive) "my_mm_ios" else "en_us_ios"
+                    isSymbolsActive = true
+                    applyActiveLayout("SYMBOL_LAYOUT_TOGGLE")
+                }
+            }
+            -101 -> {
+                MyanmarComposer.commitActiveSyllable(connection)
+                val nextLayout = if (lastLanguageLayoutId == "my_mm_ios") "en_us_ios" else "my_mm_ios"
+                lastLanguageLayoutId = nextLayout
+                isSymbolsActive = false
+                isMyanmarActive = nextLayout == "my_mm_ios"
+                applyActiveLayout("LANGUAGE_LAYOUT_TOGGLE")
+                handwritingView.isMyanmarMode = isMyanmarActive
+                updateSuggestions()
+            }
+            -202 -> {
+                MyanmarComposer.commitActiveSyllable(connection)
+                connection?.commitText("ကျပ်", 1)
+                onKeyTypedUpdateBar()
+            }
+            -5 -> {
+                handleBackspace()
+                lastHandwritingCommit = ""
+            }
+            10 -> {
+                MyanmarComposer.commitActiveSyllable(connection)
+                learnCurrentWordBeforeCursor()
+                connection?.sendKeyEvent(
+                    KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)
+                )
+                lastHandwritingCommit = ""
+            }
+            32 -> handleSpacebarDoubleTap()
+            else -> {
+                val textToCommit = when {
+                    shifted && !key.shift.isNullOrEmpty() -> key.shift
+                    shifted && key.commit != null -> key.commit.uppercase()
+                    else -> key.commit
+                }
+                if (textToCommit != null && connection != null) {
+                    handleCommitCharacter(textToCommit)
+                }
+            }
+        }
+    }
+
+    private fun learnCurrentWordBeforeCursor() {
+        val connection = currentInputConnection ?: return
+        val before = connection.getTextBeforeCursor(32, 0)?.toString().orEmpty()
+        val finishedWord = suggestionEngine.extractCurrentWord(before)
+        if (finishedWord.isNotEmpty()) suggestionEngine.learnWord(finishedWord)
+        MyanmarPredictionEngine.learnFromSpaceCommit(this, connection)
+    }
+
+    private fun handleSpacebarDoubleTap() {
+        val ic = currentInputConnection ?: return
+        MyanmarComposer.commitActiveSyllable(ic)
+        val now = System.currentTimeMillis()
+        val before = ic.getTextBeforeCursor(3, 0)?.toString().orEmpty()
+        val previousIsWord = before.length >= 2 &&
+            before.endsWith(" ") &&
+            !before[before.length - 2].isWhitespace() &&
+            before[before.length - 2] != '။' &&
+            before[before.length - 2] != '.'
+        if (now - lastSpaceTapTime <= doubleSpaceWindowMs && previousIsWord) {
+            val period = if (currentLayoutId == "my_mm_ios") "။ " else ". "
+            ic.beginBatchEdit()
+            try {
+                ic.deleteSurroundingText(1, 0)
+                ic.commitText(period, 1)
+            } finally {
+                ic.endBatchEdit()
+            }
+            lastSpaceTapTime = 0L
+        } else {
+            learnCurrentWordBeforeCursor()
+            ic.commitText(" ", 1)
+            lastSpaceTapTime = now
+        }
+        lastHandwritingCommit = ""
+        onKeyTypedUpdateBar()
+    }
+
+    private fun handleKeyAction(code: Int, label: String?) {
+        if (code != -106) {
+            val ic = currentInputConnection ?: run {
+                ErrorDiagnosticLogger.logTouch("InputConnection is null on key code=$code")
+                return
+            }
+        }
+        FeedbackManager.performKeyFeedback(this, if (::handwritingView.isInitialized) handwritingView else null, code)
+        if (code != 32) lastSpaceTapTime = 0L
+        when (code) {
+            -106 -> switchPanel(ActivePanel.KEYBOARD)
+            -2 -> {
+                val ic = currentInputConnection
+                MyanmarComposer.commitActiveSyllable(ic)
+                if (isSymbolsActive) {
+                    isSymbolsActive = false
+                    isMyanmarActive = lastLanguageLayoutId == "my_mm_ios"
+                    applyActiveLayout("SYMBOL_LAYOUT_RETURN")
+                } else {
+                    lastLanguageLayoutId = if (isMyanmarActive) "my_mm_ios" else "en_us_ios"
+                    isSymbolsActive = true
+                    applyActiveLayout("SYMBOL_LAYOUT_TOGGLE")
+                }
+            }
+            -101 -> {
+                val ic = currentInputConnection
+                MyanmarComposer.commitActiveSyllable(ic)
+                val nextLayout = if (lastLanguageLayoutId == "my_mm_ios") "en_us_ios" else "my_mm_ios"
+                lastLanguageLayoutId = nextLayout
+                isSymbolsActive = false
+                isMyanmarActive = nextLayout == "my_mm_ios"
+                applyActiveLayout("LANGUAGE_LAYOUT_TOGGLE")
+                updateSuggestions()
+            }
+            -202 -> {
+                val ic = currentInputConnection
+                MyanmarComposer.commitActiveSyllable(ic)
+                ic?.commitText("ကျပ်", 1)
+                onKeyTypedUpdateBar()
+            }
+            -5 -> {
+                if (currentPanel == ActivePanel.VOICE || currentPanel == ActivePanel.HANDWRITING) {
+                    currentInputConnection?.finishComposingText()
+                }
+                handleBackspace()
+                lastHandwritingCommit = ""
+                refreshTopBarChips(forceSuggestions = true)
+            }
+            32 -> handleSpacebarDoubleTap()
+            10 -> {
+                MyanmarComposer.commitActiveSyllable(currentInputConnection)
+                learnCurrentWordBeforeCursor()
+                currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+                lastHandwritingCommit = ""
+                updateSuggestions()
+            }
+            else -> if (!label.isNullOrEmpty()) handleCommitCharacter(label)
+        }
+    }
+
+    private fun updateSuggestions(forceSuggestions: Boolean = false) {
+        refreshTopBarChips(forceSuggestions)
+    }
+
+    private fun onKeyTypedUpdateBar() {
+        clipboardManager.dismissQuickPaste()
+        refreshTopBarChips(forceSuggestions = true)
+    }
+
+    private fun refreshTopBarChips(forceSuggestions: Boolean = false) {
+        try {
+        if (currentPanel != ActivePanel.KEYBOARD || !::keyboardView.isInitialized) return
+        if (isPasswordInput) {
+            keyboardView.showSuggestions(emptyList(), hasActiveTyping = false, forceSuggestions = true)
+            return
+        }
+
+        val validOtp = OtpRepository.getValidOtp()
+        val validClip = clipboardManager.getValidQuickPaste()
+        val before = currentInputConnection?.getTextBeforeCursor(32, 0)?.toString().orEmpty()
+        val currentPrefix = suggestionEngine.extractCurrentWord(before)
+        val barItems = mutableListOf<String>()
+
+        when {
+            validOtp != null -> barItems.add("🔑 $validOtp")
+            validClip != null -> {
+                val preview = if (validClip.length > 14) validClip.take(14) + "…" else validClip
+                barItems.add("📋 $preview")
+            }
+        }
+
+        val remainingSlots = (3 - barItems.size).coerceAtLeast(0)
+        val dynamicSuggestions = if (isMyanmarActive && !isSymbolsActive) {
+            MyanmarPredictionEngine.getSuggestions(this, currentInputConnection, true)
+        } else {
+            suggestionEngine.getSuggestions(currentPrefix, false)
+        }
+        barItems.addAll(dynamicSuggestions.take(remainingSlots))
+
+        val hasActiveTyping = forceSuggestions || currentPrefix.isNotEmpty() ||
+            validOtp != null || validClip != null
+        ErrorDiagnostic.recordEvent(
+            this,
+            "TOP_BAR items=${barItems.size} otpAvailable=${validOtp != null} clipboardAvailable=${validClip != null} typing=$hasActiveTyping"
+        )
+        keyboardView.showSuggestions(
+            barItems.take(3),
+            hasActiveTyping = hasActiveTyping,
+            forceSuggestions = hasActiveTyping
+        )
+    
+        } catch (error: Exception) {
+            ErrorDiagnosticLogger.logCandidate("TopBar suggestion update failed", error)
+        }
+    }
+
+    private fun commitCandidateWord(word: String) {
+        val connection = currentInputConnection ?: run {
+            ErrorDiagnosticLogger.logTouch("InputConnection is null while committing candidate")
+            return
+        }
+        val before = connection.getTextBeforeCursor(32, 0)?.toString().orEmpty()
+        val currentPrefix = suggestionEngine.extractCurrentWord(before)
+        if (currentPrefix.isNotEmpty()) {
+            connection.deleteSurroundingText(currentPrefix.length, 0)
+        }
+        suggestionEngine.learnWord(word)
+        connection.commitText("$word ", 1)
+        updateSuggestions()
+    }
+
+    override fun onDestroy() {
+        if (OtpRepository.onOtpChanged === otpCallback) {
+            OtpRepository.onOtpChanged = null
+        }
+        if (::handwritingManager.isInitialized) handwritingManager.close()
+        if (::clipboardManager.isInitialized) clipboardManager.release()
+        if (::naraSarEngine.isInitialized) {
+            NaraSarRuntime.detach(naraSarEngine)
+            naraSarEngine.release()
+        }
+        super.onDestroy()
+    }
+
+    private companion object {
+        const val OTP_CANDIDATE_PREFIX = "🔑 "
+    }
+}
+.code)
+            } else key
+        }
+
+        val row3 = if (isMyanmarContext) {
+            val shifts = listOf("၎", "၏", "ဤ", "ဥ", "ဦ", "ဧ", "ဪ")
+            sourceRows[2].mapIndexed { index, key ->
+                if (index in 1..7) key.copy(shift = shifts[index - 1]) else key
+            }
+        } else {
+            val punctuation = listOf(".", ",", "?", "!", "'")
+            listOf(sourceRows[2].first()) +
+                punctuation.map { symbol ->
+                    KeySpec(
+                        label = symbol,
+                        commit = symbol,
+                        shift = symbol,
+                        popup = emptyList(),
+                        code = symbol.codePointAt(0),
+                        weight = 1.4f,
+                        isSpecial = false
+                    )
+                } + sourceRows[2].last()
+        }
+
+        val row4 = sourceRows[3].map { key ->
+            when (key.code) {
+                -2 -> key.copy(label = if (isMyanmarContext) "ကခဂ" else "ABC")
+                32 -> key.copy(label = if (isMyanmarContext) "မြန်မာ" else "space")
+                else -> key
+            }
+        }
+        return symbolsLayout.copy(rows = listOf(row1, row2, row3, row4))
     }
 
     private fun handleKey(key: KeySpec, shifted: Boolean) {
