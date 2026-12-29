@@ -418,7 +418,7 @@ class VeloraImeService : InputMethodService() {
                         this@VeloraImeService,
                         Intent(this@VeloraImeService, VoiceDownloadService::class.java)
                     )
-                    voicePanelView.showDownloadGate(true, "Starting download...", null)
+                    voicePanelView.showDownloadGate(true, com.velora.keyboard.i18n.AppStrings.text(this, "voice_download_starting"), null)
                 }
             }
             onPauseToggleClicked = {
@@ -482,7 +482,7 @@ class VeloraImeService : InputMethodService() {
         }
         if (!naraSarEngine.isVoiceModelReady()) {
             isVoiceModelLoaded = false
-            voicePanelView.showDownloadGate(false, "Offline Voice Model required", null)
+            voicePanelView.showDownloadGate(false, com.velora.keyboard.i18n.AppStrings.text(this, "voice_model_required"), null)
             return
         }
         voicePanelView.showVoiceReadyUi()
@@ -513,7 +513,7 @@ class VeloraImeService : InputMethodService() {
         }
         if (!naraSarEngine.isVoiceModelReady()) {
             isVoiceModelLoaded = false
-            voicePanelView.showDownloadGate(false, "Offline Voice Model required", null)
+            voicePanelView.showDownloadGate(false, com.velora.keyboard.i18n.AppStrings.text(this, "voice_model_required"), null)
             return
         }
         voicePanelView.showVoiceReadyUi()
