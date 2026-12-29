@@ -314,8 +314,16 @@ class IosKeyboardView @JvmOverloads constructor(
                         canvas.drawText(spaceText, faceRect.centerX(), textY, textPaint)
                     }
                     -1 -> {
-                        val iconColor = if (isShifted) theme.shiftActiveIconColor else theme.iconColor
-                        KeyIconRenderer.drawKeyIcon(canvas, -1, faceRect, iconColor, density, isShifted)
+                        if (currentLoadedLayoutId == "symbols_ios" && isShifted) {
+                            val label = if (isMyanmarLayout) "၁၂၃" else "123"
+                            textPaint.color = theme.textColor
+                            textPaint.textSize = 15f * density
+                            val textY = faceRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+                            canvas.drawText(label, faceRect.centerX(), textY, textPaint)
+                        } else {
+                            val iconColor = if (isShifted) theme.shiftActiveIconColor else theme.iconColor
+                            KeyIconRenderer.drawKeyIcon(canvas, -1, faceRect, iconColor, density, isShifted)
+                        }
                     }
                     10 -> {
                         val iconColor = if (isActionReturnBlue()) theme.actionReturnTextColor else theme.iconColor
