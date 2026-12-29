@@ -260,49 +260,43 @@ class IosHandwritingView @JvmOverloads constructor(
         }
 
         if (!isModelReady) {
-            modelGatePaint.color = Color.rgb(10, 17, 29)
+            modelGatePaint.color = theme.bgColor
+            modelGatePaint.alpha = 242
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), modelGatePaint)
+            modelGatePaint.alpha = 255
 
-            val card = RectF(14f * density, 12f * density, width - 14f * density, height - 12f * density)
-            modelGatePaint.color = Color.rgb(23, 36, 54)
-            canvas.drawRoundRect(card, 20f * density, 20f * density, modelGatePaint)
-            borderPaint.color = Color.argb(150, 112, 164, 220)
+            val card = RectF(14f * density, 54f * density, width - 14f * density, height - 54f * density)
+            modelGatePaint.color = theme.panelSurfaceColor
+            canvas.drawRoundRect(card, 16f * density, 16f * density, modelGatePaint)
+            borderPaint.color = theme.isGlassStyle
+                .let { if (it) (theme.keyBorderColor ?: theme.dividerColor) else theme.dividerColor }
             borderPaint.strokeWidth = 1f * density
-            canvas.drawRoundRect(card, 20f * density, 20f * density, borderPaint)
+            canvas.drawRoundRect(card, 16f * density, 16f * density, borderPaint)
 
-            modelGatePaint.color = Color.rgb(43, 91, 145)
-            canvas.drawCircle(card.centerX(), card.top + 42f * density, 23f * density, modelGatePaint)
-            textPaint.color = Color.WHITE
-            textPaint.textSize = 24f * density
-            canvas.drawText("✍", card.centerX(), card.top + 50f * density, textPaint)
-
-            textPaint.color = Color.rgb(239, 246, 255)
-            textPaint.textSize = 16f * density
-            canvas.drawText("VELORA HANDWRITING", card.centerX(), card.top + 82f * density, textPaint)
-
-            textPaint.color = Color.rgb(177, 196, 220)
-            textPaint.textSize = 12f * density
-            val lines = modelGateMessage.split('\n')
-            val lineHeight = 18f * density
-            val messageTop = card.top + 105f * density
-            lines.take(3).forEachIndexed { index, line ->
-                canvas.drawText(line, card.centerX(), messageTop + index * lineHeight, textPaint)
+            textPaint.color = theme.textColor
+            textPaint.textSize = 13f * density
+            val stateLine = when (currentState) {
+                HandwritingState.NEEDS_DOWNLOAD -> AppStrings.text(context, if (isMyanmarMode) "handwriting_need_short_my" else "handwriting_need_short_en")
+                HandwritingState.DOWNLOADING -> AppStrings.text(context, "handwriting_downloading_short")
+                HandwritingState.CHECKING -> AppStrings.text(context, "handwriting_checking_short")
+                HandwritingState.ERROR -> AppStrings.text(context, "handwriting_error_short")
+                HandwritingState.READY -> ""
             }
+            canvas.drawText(stateLine, card.centerX(), card.top + 42f * density, textPaint)
 
-            val buttonTop = (card.bottom - 56f * density).coerceAtLeast(messageTop + 38f * density)
             val buttonWidth = (width - 64f * density).coerceAtLeast(120f * density)
             gateButtonRect.set(
                 card.centerX() - buttonWidth / 2f,
-                buttonTop,
+                card.top + 58f * density,
                 card.centerX() + buttonWidth / 2f,
-                buttonTop + 40f * density
+                card.top + 98f * density
             )
             modelGatePaint.color = when (currentState) {
-                HandwritingState.DOWNLOADING, HandwritingState.CHECKING -> Color.rgb(53, 75, 101)
-                else -> Color.rgb(48, 112, 190)
+                HandwritingState.DOWNLOADING, HandwritingState.CHECKING -> theme.keySpecialColor
+                else -> theme.actionReturnBgColor
             }
-            canvas.drawRoundRect(gateButtonRect, 13f * density, 13f * density, modelGatePaint)
-            textPaint.color = Color.WHITE
+            canvas.drawRoundRect(gateButtonRect, 12f * density, 12f * density, modelGatePaint)
+            textPaint.color = if (currentState == HandwritingState.DOWNLOADING || currentState == HandwritingState.CHECKING) theme.textColor else theme.actionReturnTextColor
             textPaint.textSize = 13f * density
             val actionLabel = when (currentState) {
                 HandwritingState.NEEDS_DOWNLOAD -> AppStrings.text(context, "handwriting_download_button")
@@ -312,11 +306,6 @@ class IosHandwritingView @JvmOverloads constructor(
                 HandwritingState.READY -> ""
             }
             canvas.drawText(actionLabel, gateButtonRect.centerX(), gateButtonRect.centerY() - (textPaint.ascent() + textPaint.descent()) / 2f, textPaint)
-            if (currentState == HandwritingState.NEEDS_DOWNLOAD) {
-                textPaint.color = Color.rgb(143, 165, 192)
-                textPaint.textSize = 10f * density
-                canvas.drawText(AppStrings.text(context, "handwriting_offline_note"), card.centerX(), gateButtonRect.top - 10f * density, textPaint)
-            }
         }
     }
 
