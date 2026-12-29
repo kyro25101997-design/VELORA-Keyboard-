@@ -6,92 +6,71 @@
       {
         "label": "၁",
         "commit": "၁",
-        "shift": "1",
-        "popup": [
-          "1"
-        ],
+        "code": 4161,
+        "shift": "[",
         "weight": 1
       },
       {
         "label": "၂",
         "commit": "၂",
-        "shift": "2",
-        "popup": [
-          "2"
-        ],
+        "code": 4162,
+        "shift": "]",
         "weight": 1
       },
       {
         "label": "၃",
         "commit": "၃",
-        "shift": "3",
-        "popup": [
-          "3"
-        ],
+        "code": 4163,
+        "shift": "{",
         "weight": 1
       },
       {
         "label": "၄",
         "commit": "၄",
-        "shift": "4",
-        "popup": [
-          "4",
-          "၎"
-        ],
+        "code": 4164,
+        "shift": "}",
         "weight": 1
       },
       {
         "label": "၅",
         "commit": "၅",
-        "shift": "5",
-        "popup": [
-          "5"
-        ],
+        "code": 4165,
+        "shift": "#",
         "weight": 1
       },
       {
         "label": "၆",
         "commit": "၆",
-        "shift": "6",
-        "popup": [
-          "6"
-        ],
+        "code": 4166,
+        "shift": "%",
         "weight": 1
       },
       {
         "label": "၇",
         "commit": "၇",
-        "shift": "7",
-        "popup": [
-          "7"
-        ],
+        "code": 4167,
+        "shift": "^",
         "weight": 1
       },
       {
         "label": "၈",
         "commit": "၈",
-        "shift": "8",
-        "popup": [
-          "8"
-        ],
+        "code": 4168,
+        "shift": "*",
         "weight": 1
       },
       {
         "label": "၉",
         "commit": "၉",
-        "shift": "9",
-        "popup": [
-          "9"
-        ],
+        "code": 4169,
+        "shift": "+",
         "weight": 1
       },
       {
         "label": "၀",
         "commit": "၀",
-        "shift": "0",
-        "popup": [
-          "0"
-        ],
+        "code": 4160,
+        "shift": "=",
         "weight": 1
       }
     ],
@@ -99,100 +78,71 @@
       {
         "label": "-",
         "commit": "-",
-        "shift": "[",
-        "popup": [
-          "_",
-          "—",
-          "•"
-        ],
+        "code": 45,
+        "shift": "_",
         "weight": 1
       },
       {
         "label": "/",
         "commit": "/",
-        "shift": "]",
-        "popup": [
-          "\\"
-        ],
+        "code": 47,
+        "shift": "\\",
         "weight": 1
       },
       {
         "label": ":",
         "commit": ":",
-        "shift": "{",
-        "popup": [
-          ";"
-        ],
+        "code": 58,
+        "shift": "|",
+        "weight": 1
+      },
+      {
+        "label": ";",
+        "commit": ";",
+        "code": 59,
+        "shift": "~",
         "weight": 1
       },
       {
         "label": "(",
         "commit": "(",
-        "shift": "}",
-        "popup": [
-          "[",
-          "{"
-        ],
+        "code": 40,
+        "shift": "<",
         "weight": 1
       },
       {
         "label": ")",
         "commit": ")",
-        "shift": "#",
-        "popup": [
-          "]",
-          "}"
-        ],
+        "code": 41,
+        "shift": ">",
         "weight": 1
       },
       {
-        "label": "Ks",
-        "commit": "Ks",
-        "shift": "$",
-        "popup": [
-          "$",
-          "€",
-          "¥"
-        ],
+        "label": "ကျပ်",
+        "commit": "ကျပ်",
+        "code": -202,
+        "shift": "€",
         "weight": 1
       },
       {
         "label": "&",
         "commit": "&",
-        "shift": "^",
-        "popup": [
-          "§"
-        ],
+        "code": 38,
+        "shift": "£",
         "weight": 1
       },
       {
         "label": "@",
         "commit": "@",
-        "shift": "~",
-        "popup": [
-          "@"
-        ],
+        "code": 64,
+        "shift": "¥",
         "weight": 1
       },
       {
         "label": "\"",
         "commit": "\"",
-        "shift": "_",
-        "popup": [
-          "“",
-          "”",
-          "«",
-          "»"
-        ],
-        "weight": 1
-      },
-      {
-        "label": "။",
-        "commit": "။",
-        "shift": "\\",
-        "popup": [
-          "၊"
-        ],
+        "code": 34,
+        "shift": "•",
         "weight": 1
       }
     ],
@@ -200,113 +150,95 @@
       {
         "label": "#+=",
         "code": -1,
-        "weight": 1.3,
+        "weight": 1.35,
         "isSpecial": true
+      },
+      {
+        "label": "။",
+        "commit": "။",
+        "code": 4171,
+        "shift": "၎",
+        "weight": 1
       },
       {
         "label": "၊",
         "commit": "၊",
-        "shift": "|",
+        "code": 4170,
+        "shift": "၏",
         "weight": 1
       },
       {
         "label": "?",
         "commit": "?",
-        "shift": "<",
-        "popup": [
-          "¿"
-        ],
+        "code": 63,
+        "shift": "ဤ",
         "weight": 1
       },
       {
         "label": "!",
         "commit": "!",
-        "shift": ">",
-        "popup": [
-          "¡"
-        ],
+        "code": 33,
+        "shift": "ဥ",
         "weight": 1
       },
       {
         "label": "'",
         "commit": "'",
-        "shift": "=",
-        "popup": [
-          "‘",
-          "’"
-        ],
+        "code": 39,
+        "shift": "ဦ",
         "weight": 1
       },
       {
-        "label": "%",
-        "commit": "%",
-        "shift": "×",
-        "popup": [
-          "‰"
-        ],
+        "label": "၌",
+        "commit": "၌",
+        "code": 4172,
+        "shift": "ဧ",
         "weight": 1
       },
       {
-        "label": "+",
-        "commit": "+",
-        "shift": "÷",
-        "popup": [
-          "="
-        ],
+        "label": "၍",
+        "commit": "၍",
+        "code": 4173,
+        "shift": "ဪ",
         "weight": 1
       },
       {
-        "label": "*",
-        "commit": "*",
-        "shift": "•",
-        "popup": [
-          "#"
-        ],
-        "weight": 1
-      },
-      {
-        "label": "⌫",
+        "label": "BACKSPACE",
         "code": -5,
-        "weight": 1.4,
+        "weight": 1.35,
         "isSpecial": true
       }
     ],
     [
       {
-        "label": "ABC",
+        "label": "ကခဂ",
         "code": -2,
         "weight": 1.25,
         "isSpecial": true
       },
       {
-        "label": "😀",
-        "code": -103,
-        "weight": 1.15,
-        "isSpecial": true
-      },
-      {
-        "label": "🌐",
+        "label": "GLOBE",
         "code": -101,
         "weight": 1.15,
         "isSpecial": true
       },
       {
-        "label": "space",
-        "commit": " ",
-        "code": 32,
-        "weight": 4.2,
-        "isSpecial": false
-      },
-      {
-        "label": "🎙️",
-        "code": -105,
+        "label": "EMOJI",
+        "code": -103,
         "weight": 1.15,
         "isSpecial": true
       },
       {
-        "label": "return",
+        "label": "မြန်မာ",
+        "commit": " ",
+        "code": 32,
+        "weight": 4.45,
+        "isSpecial": false
+      },
+      {
+        "label": "RETURN",
         "code": 10,
-        "weight": 1.6,
+        "weight": 2,
         "isSpecial": true
       }
     ]
