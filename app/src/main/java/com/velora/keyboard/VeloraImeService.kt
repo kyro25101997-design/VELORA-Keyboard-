@@ -134,6 +134,7 @@ class VeloraImeService : InputMethodService() {
             }
             onCursorMove = { steps ->
                 runDiagnostic("CURSOR_MOVE steps=$steps") {
+                    MyanmarComposer.commitActiveSyllable(currentInputConnection)
                     val direction = if (steps > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
                     repeat(kotlin.math.abs(steps).coerceAtMost(40)) {
                         currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, direction))
@@ -171,6 +172,7 @@ class VeloraImeService : InputMethodService() {
                 }
             }
             onCandidateSelected = { selectedWord ->
+                MyanmarComposer.commitActiveSyllable(currentInputConnection)
                 if (selectedWord.startsWith("🔑 ")) {
                     val otpCode = selectedWord.removePrefix("🔑 ").trim()
                     currentInputConnection?.commitText(otpCode, 1)
@@ -393,6 +395,7 @@ class VeloraImeService : InputMethodService() {
     }
 
     private fun switchPanel(target: ActivePanel) {
+        MyanmarComposer.commitActiveSyllable(currentInputConnection)
         // Voice finalization replaces its active partial composition asynchronously.
         // Let its final callback commit/finish; other panels can be finalized immediately.
         if (currentPanel != ActivePanel.VOICE || target == ActivePanel.VOICE) {
@@ -588,6 +591,7 @@ class VeloraImeService : InputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         val wasVoicePanel = currentPanel == ActivePanel.VOICE
+        MyanmarComposer.commitActiveSyllable(currentInputConnection)
         if (::voicePanelView.isInitialized) voicePanelView.stopListening()
         isVoiceRecording = false
         super.onFinishInputView(finishingInput)
@@ -615,7 +619,9 @@ class VeloraImeService : InputMethodService() {
                 expectedComposerSelection = null
             } else {
                 expectedComposerSelection = null
-                MyanmarComposer.resetState()
+                if (candidatesStart == -1 && candidatesEnd == -1) {
+                    MyanmarComposer.resetState()
+                }
             }
         }
     }
@@ -652,7 +658,7 @@ class VeloraImeService : InputMethodService() {
     }
 
     private fun applyActiveLayout(source: String) {
-        MyanmarComposer.resetState()
+        MyanmarComposer.commitActiveSyllable(currentInputConnection)
         currentLayoutId = when {
             isSymbolsActive -> "symbols_ios"
             isMyanmarActive -> "my_mm_ios"
@@ -706,6 +712,7 @@ class VeloraImeService : InputMethodService() {
                 lastHandwritingCommit = ""
             }
             10 -> {
+                MyanmarComposer.commitActiveSyllable(connection)
                 learnCurrentWordBeforeCursor()
                 connection?.sendKeyEvent(
                     KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)
@@ -736,7 +743,7 @@ class VeloraImeService : InputMethodService() {
 
     private fun handleSpacebarDoubleTap() {
         val ic = currentInputConnection ?: return
-        MyanmarComposer.resetState()
+        MyanmarComposer.commitActiveSyllable(ic)
         val now = System.currentTimeMillis()
         val before = ic.getTextBeforeCursor(3, 0)?.toString().orEmpty()
         val previousIsWord = before.length >= 2 &&
@@ -784,6 +791,7 @@ class VeloraImeService : InputMethodService() {
             }
             32 -> handleSpacebarDoubleTap()
             10 -> {
+                MyanmarComposer.commitActiveSyllable(currentInputConnection)
                 learnCurrentWordBeforeCursor()
                 currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
                 lastHandwritingCommit = ""
