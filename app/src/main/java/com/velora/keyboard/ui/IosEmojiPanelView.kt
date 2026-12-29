@@ -12,11 +12,13 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.velora.keyboard.feedback.KeyFeedbackManager
 import com.velora.keyboard.theme.KeyboardTheme
+import com.velora.keyboard.theme.ThemeablePanel
+import com.velora.keyboard.theme.PanelThemeHelper
 
 class IosEmojiPanelView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
-) : LinearLayout(context, attrs) {
+) : LinearLayout(context, attrs), ThemeablePanel {
 
     var onEmojiSelected: ((String) -> Unit)? = null
     var onSwitchToKeyboard: (() -> Unit)? = null
@@ -26,6 +28,8 @@ class IosEmojiPanelView @JvmOverloads constructor(
     private val gridLayout: GridLayout
     private val btnKeyboardIcon: ImageView
     private val btnBackspaceIcon: ImageView
+    private lateinit var bottomBar: LinearLayout
+    private var currentTheme: KeyboardTheme = KeyboardTheme.IOS_LIGHT
 
     private val categories = linkedMapOf(
         "😀" to listOf(
@@ -73,7 +77,7 @@ class IosEmojiPanelView @JvmOverloads constructor(
         }
         scrollView.addView(gridLayout)
 
-        val bottomBar = LinearLayout(context).apply {
+        bottomBar = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (44f * density).toInt())
@@ -142,22 +146,17 @@ class IosEmojiPanelView @JvmOverloads constructor(
         }
     }
 
-    fun applyTheme(theme: KeyboardTheme) {
-        val bg = when (theme) {
-            KeyboardTheme.IOS_LIGHT -> Color.parseColor("#D1D3D9")
-            KeyboardTheme.IOS_DARK -> Color.parseColor("#1B1B1B")
-            KeyboardTheme.LIQUID_GLASS -> Color.parseColor("#E61E293B")
+    override fun applyTheme(theme: KeyboardTheme) {
+        currentTheme = theme
+        PanelThemeHelper.applyPanelBackground(this, theme)
+        bottomBar.setBackgroundColor(theme.topBarBgColor)
+        for (index in 0 until bottomBar.childCount) {
+            (bottomBar.getChildAt(index) as? TextView)?.setTextColor(theme.textColor)
         }
-        setBackgroundColor(bg)
-
-        val keyBg = GradientDrawable().apply {
-            setColor(theme.keySpecialColor)
-            cornerRadius = 5f * density
-        }
-        btnKeyboardIcon.background = keyBg
-        btnBackspaceIcon.background = keyBg.constantState?.newDrawable()?.mutate()
-
-        btnKeyboardIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -106, theme.textColor))
-        btnBackspaceIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -5, theme.textColor))
+        btnKeyboardIcon.background = PanelThemeHelper.createCardDrawable(theme, 5f * density, true, density)
+        btnBackspaceIcon.background = PanelThemeHelper.createCardDrawable(theme, 5f * density, true, density)
+        btnKeyboardIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -106, theme.iconColor, (22f * density).toInt()))
+        btnBackspaceIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -5, theme.iconColor, (22f * density).toInt()))
+        invalidate()
     }
 }
