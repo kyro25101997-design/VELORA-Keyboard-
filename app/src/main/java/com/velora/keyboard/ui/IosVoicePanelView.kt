@@ -15,6 +15,7 @@ import android.util.AttributeSet
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -23,6 +24,7 @@ import com.velora.keyboard.theme.KeyboardTheme
 import com.velora.keyboard.theme.ThemeablePanel
 import com.velora.keyboard.theme.PanelThemeHelper
 import kotlin.concurrent.thread
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 class IosVoicePanelView @JvmOverloads constructor(
@@ -66,10 +68,12 @@ class IosVoicePanelView @JvmOverloads constructor(
 
     private val statusText: TextView
     private val creditText: TextView
+    private val micContainer: FrameLayout
+    private val micCircleBg = GradientDrawable().apply { shape = GradientDrawable.OVAL }
     private val micButton: ImageView
     private val btnKeyboardIcon: ImageView
     private val btnBackspaceIcon: ImageView
-    private val waveView: WaveformBarView
+    private val waveView: AudioWaveformView
 
     init {
         orientation = VERTICAL
@@ -82,25 +86,30 @@ class IosVoicePanelView @JvmOverloads constructor(
             textSize = 14f
             gravity = Gravity.CENTER
         }
-        waveView = WaveformBarView(context).apply {
+        waveView = AudioWaveformView(context).apply {
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (44f * density).toInt()).apply {
                 topMargin = (8f * density).toInt()
                 bottomMargin = (8f * density).toInt()
             }
         }
-        micButton = ImageView(context).apply {
-            scaleType = ImageView.ScaleType.CENTER
+        micContainer = FrameLayout(context).apply {
+            layoutParams = LayoutParams((78f * density).toInt(), (78f * density).toInt())
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(KeyboardTheme.IOS_LIGHT.actionReturnBgColor)
+                setColor(0x333B82F6)
             }
+        }
+        micButton = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.CENTER
+            background = micCircleBg.apply { setColor(KeyboardTheme.IOS_LIGHT.actionReturnBgColor) }
             setImageDrawable(KeyIconRenderer.createIconDrawable(context, -105, Color.WHITE, 28f))
-            layoutParams = LayoutParams((66f * density).toInt(), (66f * density).toInt())
+            layoutParams = FrameLayout.LayoutParams((66f * density).toInt(), (66f * density).toInt(), Gravity.CENTER)
             setOnClickListener {
                 com.velora.keyboard.feedback.KeyFeedbackManager.performFeedback(this, 32)
                 onMicToggleClicked?.invoke()
             }
         }
+        micContainer.addView(micButton)
         creditText = TextView(context).apply {
             text = "Powered by Nara SAR (Offline ASR)"
             textSize = 11f
@@ -147,7 +156,7 @@ class IosVoicePanelView @JvmOverloads constructor(
         bottomRow.addView(btnBackspaceIcon)
         addView(statusText)
         addView(waveView)
-        addView(micButton)
+        addView(micContainer)
         addView(creditText)
         addView(bottomRow)
     }
@@ -293,14 +302,53 @@ class IosVoicePanelView @JvmOverloads constructor(
     fun setListeningState(listening: Boolean, message: String) {
         this.listening = listening
         statusText.text = message
-        (micButton.background as? GradientDrawable)?.setColor(
-            if (listening) Color.parseColor("#FF3B30") else Color.parseColor("#007AFF")
-        )
+        updateMicVisualState()
+        waveView.updateAmplitude(0.08f, listening)
         if (!listening) waveView.reset()
     }
 
-    fun setStatusMessage(message: String) { statusText.text = message }
-    fun updateAmplitude(rms: Float) { waveView.updateAmplitude(rms) }
+    private fun updateMicVisualState() {
+        val circleColor = when {
+            listening -> 0xFFFF3B30.toInt()
+            finalizing -> 0xFFFF9500.toInt()
+            else -> currentTheme.actionReturnBgColor
+        }
+        micCircleBg.setColor(circleColor)
+        micContainer.animate().cancel()
+        if (listening) {
+            startMicBreathingAnimation()
+        } else {
+            micContainer.scaleX = 1.0f
+            micContainer.scaleY = 1.0f
+        }
+        micContainer.invalidate()
+    }
+
+    private fun startMicBreathingAnimation() {
+        if (!listening) return
+        micContainer.animate()
+            .scaleX(1.09f)
+            .scaleY(1.09f)
+            .setDuration(650L)
+            .withEndAction {
+                if (!listening) return@withEndAction
+                micContainer.animate()
+                    .scaleX(1.0f)
+                    .scaleY(1.0f)
+                    .setDuration(650L)
+                    .withEndAction { startMicBreathingAnimation() }
+                    .start()
+            }
+            .start()
+    }
+
+    fun setStatusMessage(message: String) {
+        statusText.text = message
+        updateMicVisualState()
+    }
+    fun updateAmplitude(rms: Float) {
+        waveView.updateAmplitude((rms * 5f).coerceIn(0.08f, 1.0f), listening)
+    }
 
     override fun applyTheme(theme: KeyboardTheme) {
         currentTheme = theme
@@ -308,9 +356,7 @@ class IosVoicePanelView @JvmOverloads constructor(
         statusText.setTextColor(theme.textColor)
         creditText.setTextColor(theme.hintTextColor)
         creditText.alpha = 0.8f
-        (micButton.background as? GradientDrawable)?.setColor(
-            if (listening) Color.parseColor("#FF3B30") else Color.parseColor("#007AFF")
-        )
+        updateMicVisualState()
         micButton.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -105, theme.actionReturnTextColor, 28f))
         btnKeyboardIcon.background = PanelThemeHelper.createCardDrawable(theme, 8f * density, true, density)
         btnBackspaceIcon.background = PanelThemeHelper.createCardDrawable(theme, 8f * density, true, density)
@@ -321,34 +367,107 @@ class IosVoicePanelView @JvmOverloads constructor(
 
     override fun onDetachedFromWindow() {
         repeatDeleteHandler.removeCallbacks(repeatDeleteRunnable)
+        micContainer.animate().cancel()
         super.onDetachedFromWindow()
     }
 
-    private class WaveformBarView(context: Context) : View(context) {
-        private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#007AFF")
+    private class AudioWaveformView(context: Context) : View(context) {
+        private val density = resources.displayMetrics.density
+        private val wavePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
-            strokeWidth = 6f
         }
-        private val levels = FloatArray(15) { 0.1f }
-        fun updateAmplitude(rms: Float) {
-            for (i in 0 until levels.size - 1) levels[i] = levels[i + 1]
-            levels[levels.lastIndex] = (rms * 5f).coerceIn(0.08f, 1.0f)
+        private val wavePath = android.graphics.Path()
+        private var idleColor = 0x338E8E93
+        private var currentAmp = 0.08f
+        private var smoothAmp = 0.08f
+        private var isActive = false
+        private var phase = 0f
+        private val siriColors = intArrayOf(
+            0xFF38BDF8.toInt(),
+            0xFF0A84FF.toInt(),
+            0xFF818CF8.toInt(),
+            0xFFC084FC.toInt()
+        )
+        private val layers = listOf(
+            Triple(1.0f, 1.0f, 2.6f * density),
+            Triple(0.68f, 1.45f, 1.8f * density),
+            Triple(0.42f, 2.1f, 1.3f * density)
+        )
+        private val animator = object : Runnable {
+            override fun run() {
+                if (!isActive && smoothAmp <= 0.09f) return
+                phase += 0.16f
+                smoothAmp += (currentAmp - smoothAmp) * 0.25f
+                invalidate()
+                postDelayed(this, 16L)
+            }
+        }
+
+        fun setBarColor(active: Int, idle: Int) {
+            idleColor = idle
             invalidate()
         }
+
+        fun updateAmplitude(amp: Float, active: Boolean) {
+            val wasInactive = !isActive
+            currentAmp = if (active) amp.coerceIn(0.12f, 1.0f) else 0.08f
+            isActive = active
+            if (active && wasInactive) {
+                removeCallbacks(animator)
+                post(animator)
+            } else if (!active && wasInactive.not()) {
+                removeCallbacks(animator)
+                post(animator)
+            }
+            invalidate()
+        }
+
         fun reset() {
-            levels.fill(0.08f)
-            invalidate()
+            updateAmplitude(0.08f, false)
         }
+
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val step = width / (levels.size + 1).toFloat()
-            val cy = height / 2f
-            for (i in levels.indices) {
-                val x = step * (i + 1)
-                val halfH = (height * 0.45f) * levels[i]
-                canvas.drawLine(x, cy - halfH, x, cy + halfH, barPaint)
+            val w = width.toFloat()
+            val h = height.toFloat()
+            if (w <= 0f || h <= 0f) return
+            val centerY = h / 2f
+            if (!isActive) {
+                wavePaint.shader = null
+                wavePaint.color = idleColor
+                wavePaint.alpha = 255
+                wavePaint.strokeWidth = 2f * density
+                canvas.drawLine(w * 0.15f, centerY, w * 0.85f, centerY, wavePaint)
+                return
             }
+
+            wavePaint.shader = android.graphics.LinearGradient(
+                0f, 0f, w, 0f, siriColors, null, android.graphics.Shader.TileMode.CLAMP
+            )
+            for ((index, layer) in layers.withIndex()) {
+                val (ampScale, freqMult, strokeW) = layer
+                wavePaint.strokeWidth = strokeW
+                wavePaint.alpha = when (index) { 0 -> 255; 1 -> 170; else -> 105 }
+                wavePath.reset()
+                val maxAmplitude = (h * 0.44f) * smoothAmp * ampScale
+                val stepPx = 4f * density
+                var x = 0f
+                while (x <= w) {
+                    val normX = x / w
+                    val envelope = sin(Math.PI * normX).toFloat()
+                    val angle = (normX * Math.PI * 2.5 * freqMult).toFloat() + phase + (index * 1.1f)
+                    val y = centerY + sin(angle) * maxAmplitude * envelope * envelope
+                    if (x == 0f) wavePath.moveTo(x, y) else wavePath.lineTo(x, y)
+                    x += stepPx
+                }
+                canvas.drawPath(wavePath, wavePaint)
+            }
+        }
+
+        override fun onDetachedFromWindow() {
+            super.onDetachedFromWindow()
+            removeCallbacks(animator)
         }
     }
 }
