@@ -219,7 +219,8 @@ class IosHandwritingView @JvmOverloads constructor(
                 else -> theme.keySpecialColor
             }
             val face = RectF(btn.rect.left, btn.rect.top, btn.rect.right, btn.rect.bottom - 1f * density)
-            canvas.drawRoundRect(face, 5f * density, 5f * density, btnPaint)
+            val buttonRadius = if (btn.id == 1 || btn.id == 4) 6f * density else 5f * density
+            canvas.drawRoundRect(face, buttonRadius, buttonRadius, btnPaint)
             if (theme.isGlass) {
                 theme.keyBorderColor?.let { border ->
                     borderPaint.color = border
@@ -238,7 +239,7 @@ class IosHandwritingView @JvmOverloads constructor(
                         face.centerX() + 12f * density,
                         face.centerY() + 12f * density
                     ),
-                    theme.textColor,
+                    if (btn.id == 1 || btn.id == 4) theme.iconColor else theme.textColor,
                     density
                 )
             } else {
