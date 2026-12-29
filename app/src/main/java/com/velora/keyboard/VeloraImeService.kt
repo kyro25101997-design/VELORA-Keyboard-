@@ -717,7 +717,7 @@ class VeloraImeService : InputMethodService() {
         val before = ic.getTextBeforeCursor(8, 0)?.toString().orEmpty()
         val trimmed = before.trimEnd()
         val last = trimmed.lastOrNull()
-        val shouldCap = before.isEmpty() || before.endsWith("\\n") ||
+        val shouldCap = before.isEmpty() || before.endsWith("\n") ||
             (last == '.' || last == '!' || last == '?')
         if (isShifted != shouldCap) {
             isShifted = shouldCap
@@ -750,6 +750,12 @@ class VeloraImeService : InputMethodService() {
         ) {
             preferredLayoutId = currentLayoutId
             lastLanguageLayoutId = currentLayoutId
+        }
+        isCapsLock = false
+        isShifted = false
+        if (::keyboardView.isInitialized) {
+            keyboardView.isCapsLock = false
+            keyboardView.isShifted = false
         }
         ErrorDiagnostic.recordEvent(this, source)
         runDiagnostic(source) {
