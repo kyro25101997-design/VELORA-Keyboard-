@@ -61,7 +61,6 @@ class IosKeyboardView @JvmOverloads constructor(
             currentLoadedLayoutId = value?.id ?: currentLoadedLayoutId
             pressedKey = null
             activePopupKey = null
-            isShifted = false
             requestLayout()
             invalidate()
         }
@@ -75,8 +74,28 @@ class IosKeyboardView @JvmOverloads constructor(
     var isCapsLock: Boolean = false
         set(value) {
             field = value
+            if (value) isShifted = true
             invalidate()
         }
+
+    /**
+     * Shift ကို service ဘက်မှ synchronize လုပ်ရာတွင် Caps Lock ဖွင့်ထားပါက
+     * false ဖြင့် override မလုပ်နိုင်စေရန် ကာကွယ်သည်။
+     */
+    fun setShifted(shifted: Boolean) {
+        if (!shifted && isCapsLock) return
+        if (isShifted != shifted) {
+            isShifted = shifted
+            invalidate()
+        }
+    }
+
+    private fun resetShiftAfterKeyPress() {
+        if (isShifted && !isCapsLock) {
+            isShifted = false
+            invalidate()
+        }
+    }
 
     var showKeyHints: Boolean = false
         set(value) {
@@ -982,8 +1001,8 @@ class IosKeyboardView @JvmOverloads constructor(
                             }
                             else -> {
                                 onKeyTriggered?.invoke(key, isShifted)
-                                if (isShifted && !isCapsLock && !key.isSpecial) {
-                                    isShifted = false
+                                if (!key.isSpecial && key.code != 32) {
+                                    resetShiftAfterKeyPress()
                                 }
                                 Unit
                             }
