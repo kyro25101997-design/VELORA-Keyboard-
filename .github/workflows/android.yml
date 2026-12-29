@@ -29,17 +29,23 @@ jobs:
           gradle-version: '8.7'
 
       - name: Run Unit Tests
-        env:
-          ROBOLECTRIC_DEPENDENCY_REPO_URL: https://repo.maven.apache.org/maven2
         shell: bash
         run: |
+          # Robolectric downloads Android SDK artifacts at test runtime. Use Google's
+          # Maven Central mirror first, then fall back to the canonical Central host
+          # in case either endpoint is temporarily unavailable to the GitHub runner.
           for attempt in 1 2 3; do
-            echo "Unit test attempt $attempt/3"
-            if gradle testDebugUnitTest --no-daemon -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2; then
+            if [ "$attempt" -eq 2 ]; then
+              ROBOLECTRIC_REPO="https://repo.maven.apache.org/maven2"
+            else
+              ROBOLECTRIC_REPO="https://maven-central.storage-download.googleapis.com/maven2"
+            fi
+            echo "Unit test attempt $attempt/3 (Robolectric repository: $ROBOLECTRIC_REPO)"
+            if gradle testDebugUnitTest --no-daemon "-Drobolectric.dependency.repo.url=$ROBOLECTRIC_REPO"; then
               exit 0
             fi
             if [ "$attempt" -lt 3 ]; then
-              echo "Tests failed; retrying in 15 seconds in case Robolectric SDK download was transient."
+              echo "Unit tests failed; retrying with a repository fallback in 15 seconds."
               sleep 15
             fi
           done
