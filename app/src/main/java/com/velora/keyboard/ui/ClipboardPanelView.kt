@@ -10,6 +10,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.velora.keyboard.i18n.AppStrings
 import com.velora.keyboard.feedback.KeyFeedbackManager
 import com.velora.keyboard.theme.KeyboardTheme
 import com.velora.keyboard.theme.ThemeablePanel
@@ -44,13 +45,13 @@ class ClipboardPanelView @JvmOverloads constructor(
         }
 
         headerTitle = TextView(context).apply {
-            text = "Clipboard"
+            text = AppStrings.clipTitle(context)
             textSize = 14f
             layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         }
 
         btnClear = TextView(context).apply {
-            text = "Clear All"
+            text = AppStrings.clipClearAll(context)
             textSize = 13f
             gravity = Gravity.CENTER
             setPadding((12f * density).toInt(), 0, (12f * density).toInt(), 0)
@@ -95,7 +96,7 @@ class ClipboardPanelView @JvmOverloads constructor(
         listContainer.removeAllViews()
         if (items.isEmpty()) {
             val emptyTv = TextView(context).apply {
-                text = "Copy လုပ်ထားသော စာသားများ မရှိသေးပါ"
+                text = AppStrings.clipEmpty(context)
                 textSize = 14f
                 setTextColor(currentTheme.hintTextColor)
                 gravity = Gravity.CENTER
