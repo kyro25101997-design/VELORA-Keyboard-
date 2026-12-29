@@ -568,16 +568,16 @@ class VeloraImeService : InputMethodService() {
         }
         val description = TextView(this).apply {
             text = if (showPrompt) listOf(
-                com.velora.keyboard.i18n.AppStrings.text(this, "voice_model_required"),
-                com.velora.keyboard.i18n.AppStrings.text(this, "voice_model_download_size"),
-                com.velora.keyboard.i18n.AppStrings.text(this, "voice_model_keep")
-            ).joinToString("\n") else com.velora.keyboard.i18n.AppStrings.text(this, "voice_model_downloading")
+                com.velora.keyboard.i18n.AppStrings.text(this@VeloraImeService, "voice_model_required"),
+                com.velora.keyboard.i18n.AppStrings.text(this@VeloraImeService, "voice_model_download_size"),
+                com.velora.keyboard.i18n.AppStrings.text(this@VeloraImeService, "voice_model_keep")
+            ).joinToString("\n") else com.velora.keyboard.i18n.AppStrings.text(this@VeloraImeService, "voice_model_downloading")
             textSize = 13f
             setTextColor(0xFFB8C2D1.toInt())
             setPadding(0, dp(10), 0, dp(16))
         }
         val status = TextView(this).apply {
-            text = if (showPrompt) com.velora.keyboard.i18n.AppStrings.text(this, "voice_download_not_started") else VoiceDownloadService.latestStatus
+            text = if (showPrompt) com.velora.keyboard.i18n.AppStrings.text(this@VeloraImeService, "voice_download_not_started") else VoiceDownloadService.latestStatus
             textSize = 12f
             setTextColor(Color.WHITE)
         }
@@ -599,8 +599,8 @@ class VeloraImeService : InputMethodService() {
         panel.addView(progress)
         val dialog = AlertDialog.Builder(this)
             .setView(panel)
-            .setNegativeButton(if (showPrompt) com.velora.keyboard.i18n.AppStrings.text(this, "voice_later") else com.velora.keyboard.i18n.AppStrings.text(this, "voice_dismiss"), null)
-            .setPositiveButton(if (showPrompt) com.velora.keyboard.i18n.AppStrings.text(this, "voice_download") else com.velora.keyboard.i18n.AppStrings.text(this, "voice_continue_background"), null)
+            .setNegativeButton(if (showPrompt) com.velora.keyboard.i18n.AppStrings.text(this@VeloraImeService, "voice_later") else com.velora.keyboard.i18n.AppStrings.text(this@VeloraImeService, "voice_dismiss"), null)
+            .setPositiveButton(if (showPrompt) com.velora.keyboard.i18n.AppStrings.text(this@VeloraImeService, "voice_download") else com.velora.keyboard.i18n.AppStrings.text(this@VeloraImeService, "voice_continue_background"), null)
             .create()
         dialog.setOnShowListener {
             dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
@@ -609,11 +609,11 @@ class VeloraImeService : InputMethodService() {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 if (showPrompt && !VoiceDownloadService.isDownloading) {
                     ContextCompat.startForegroundService(this, Intent(this, VoiceDownloadService::class.java))
-                    description.text = com.velora.keyboard.i18n.AppStrings.text(this, "voice_download_background")
-                    status.text = com.velora.keyboard.i18n.AppStrings.text(this, "voice_download_starting")
+                    description.text = com.velora.keyboard.i18n.AppStrings.text(this@VeloraImeService, "voice_download_background")
+                    status.text = com.velora.keyboard.i18n.AppStrings.text(this@VeloraImeService, "voice_download_starting")
                     progress.visibility = View.VISIBLE
                     progress.isIndeterminate = true
-                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).text = com.velora.keyboard.i18n.AppStrings.text(this, "voice_continue_background")
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).text = com.velora.keyboard.i18n.AppStrings.text(this@VeloraImeService, "voice_continue_background")
                     dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { dialog.dismiss() }
                 } else dialog.dismiss()
             }
