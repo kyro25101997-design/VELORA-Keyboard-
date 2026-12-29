@@ -36,7 +36,7 @@ class HandwritingRecognizerManager {
             "en", "en-us" -> "en-US"
             else -> languageTag
         }
-        onStatusChanged("⏳ လက်ရေးမော်ဒယ် စစ်ဆေးနေသည်...", false)
+        onStatusChanged("HW_CHECKING", false)
         val identifier = try {
             DigitalInkRecognitionModelIdentifier.fromLanguageTag(normalizedTag)
         } catch (error: Exception) {
@@ -45,7 +45,7 @@ class HandwritingRecognizerManager {
         }
         if (identifier == null) {
             isModelReady = false
-            onStatusChanged("ဘာသာစကား မော်ဒယ် မတွေ့ပါ", false)
+            onStatusChanged("ERROR:handwriting_model_missing", false)
             return
         }
         val model = DigitalInkRecognitionModel.builder(identifier).build()
@@ -65,7 +65,7 @@ class HandwritingRecognizerManager {
                 if (request != requestId) return@addOnFailureListener
                 ErrorDiagnosticLogger.logSilent("Handwriting model check failed: $normalizedTag", error)
                 isModelReady = false
-                onStatusChanged("မော်ဒယ် စစ်ဆေး၍မရပါ၊ ထပ်မံကြိုးစားပါ", false)
+                onStatusChanged("ERROR:handwriting_check_failed", false)
             }
     }
 
@@ -85,7 +85,7 @@ class HandwritingRecognizerManager {
         }
         if (identifier == null) {
             isModelReady = false
-            onStatusChanged("ERROR:ဘာသာစကား မော်ဒယ် မတွေ့ပါ", false)
+            onStatusChanged("ERROR:handwriting_model_missing", false)
             return
         }
         val model = DigitalInkRecognitionModel.builder(identifier).build()
@@ -101,7 +101,7 @@ class HandwritingRecognizerManager {
                 if (request != requestId) return@addOnFailureListener
                 ErrorDiagnosticLogger.logSilent("Handwriting model download failed: $normalizedTag", error)
                 isModelReady = false
-                onStatusChanged("ERROR:ဒေါင်းလုဒ် မအောင်မြင်ပါ — အင်တာနက် စစ်ဆေးပြီး ထပ်စမ်းပါ", false)
+                onStatusChanged("ERROR:handwriting_download_failed", false)
             }
     }
 
@@ -119,7 +119,7 @@ class HandwritingRecognizerManager {
         if (model == null) {
             modelsReady = false
             isModelReady = false
-            onStatusChanged("လက်ရေးမော်ဒယ် မတွေ့ပါ၊ ပြန်စစ်ဆေးပါ", false)
+            onStatusChanged("ERROR:handwriting_model_not_found", false)
             return
         }
         try {
@@ -128,11 +128,11 @@ class HandwritingRecognizerManager {
                 DigitalInkRecognizerOptions.builder(model).build()
             )
             isModelReady = true
-            onStatusChanged(if (isMyanmar) "မြန်မာ လက်ရေးရေးနိုင်ပါပြီ" else "English လက်ရေးရေးနိုင်ပါပြီ", true)
+            onStatusChanged(if (isMyanmar) "HW_READY_MY" else "HW_READY_EN", true)
         } catch (error: Exception) {
             isModelReady = false
             ErrorDiagnosticLogger.logSilent("ML Kit dual client init error", error)
-            onStatusChanged("လက်ရေးစနစ် ဖွင့်၍မရပါ၊ ထပ်စမ်းပါ", false)
+            onStatusChanged("ERROR:handwriting_start_failed", false)
         }
     }
 
