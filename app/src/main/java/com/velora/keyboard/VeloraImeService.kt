@@ -139,12 +139,12 @@ class VeloraImeService : InputMethodService() {
         naraSarEngine = NaraSarEngine(this)
         NaraSarRuntime.attach(naraSarEngine)
         val filter = IntentFilter(VoiceDownloadService.ACTION_PROGRESS)
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(voiceDownloadReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("DEPRECATION")
-            registerReceiver(voiceDownloadReceiver, filter)
-        }
+        ContextCompat.registerReceiver(
+            this,
+            voiceDownloadReceiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         voiceDownloadReceiverRegistered = true
         myanmarLayout = loadLayoutFromAssets("my_mm_ios")
         englishLayout = loadLayoutFromAssets("en_us_ios")
