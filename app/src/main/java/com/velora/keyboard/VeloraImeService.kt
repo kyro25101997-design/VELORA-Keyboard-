@@ -204,20 +204,35 @@ class VeloraImeService : InputMethodService() {
 
         handwritingView = IosHandwritingView(this).apply {
             theme = savedTheme
-            onTextCommitted = { text ->
-                val sanitized = MyanmarTextSanitizer.sanitizeForPaste(text)
-                val ic = currentInputConnection
-                if (sanitized.any { it in '\u1000'..'\u109F' }) {
-                    MyanmarComposer.commitMyanmarText(ic, sanitized)
-                } else {
-                    ic?.commitText(sanitized, 1)
+            onPartialPreview = { previewText ->
+                currentInputConnection?.let { ic ->
+                    if (previewText.isEmpty()) {
+                        ic.setComposingText("", 1)
+                        ic.finishComposingText()
+                    } else {
+                        ic.setComposingText(previewText, 1)
+                    }
                 }
-                FeedbackManager.performKeyFeedback(this@VeloraImeService, handwritingView, 0)
-                lastHandwritingCommit = sanitized
-                lastSpaceTapTime = 0L
-                updateSuggestions()
             }
-            onKeyAction = { code -> handleKeyAction(code, null) }
+            onTextCommitted = { selectedWord ->
+                currentInputConnection?.let { ic ->
+                    // ML Kit and the dot detector already return Unicode; do not sanitize or reorder it.
+                    ic.commitText(selectedWord, 1)
+                    ic.finishComposingText()
+                    MyanmarComposer.resetState()
+                    FeedbackManager.performKeyFeedback(this@VeloraImeService, handwritingView, 0)
+                    lastHandwritingCommit = selectedWord
+                    lastSpaceTapTime = 0L
+                    updateSuggestions()
+                }
+            }
+            onKeyAction = { code ->
+                if (code == 32 || code == -106 || code == -5) {
+                    currentInputConnection?.finishComposingText()
+                    if (code == -5) handwritingView.markCurrentCandidateCommitted()
+                }
+                handleKeyAction(code, null)
+            }
             isMyanmarMode = isMyanmarActive
             visibility = View.GONE
 
@@ -372,6 +387,12 @@ class VeloraImeService : InputMethodService() {
     }
 
     private fun switchPanel(target: ActivePanel) {
+        currentInputConnection?.finishComposingText()
+        if (::handwritingView.isInitialized && currentPanel == ActivePanel.HANDWRITING &&
+            target != ActivePanel.HANDWRITING
+        ) {
+            handwritingView.markCurrentCandidateCommitted()
+        }
         ErrorDiagnostic.recordEvent(this, "PANEL_LAYOUT target=$target")
         runDiagnostic("PANEL_LAYOUT target=$target") {
             if (currentPanel == ActivePanel.VOICE && target != ActivePanel.VOICE) {
@@ -735,10 +756,12 @@ class VeloraImeService : InputMethodService() {
         when (code) {
             -106 -> switchPanel(ActivePanel.KEYBOARD)
             -5 -> {
-                if (currentPanel == ActivePanel.VOICE) currentInputConnection?.finishComposingText()
+                if (currentPanel == ActivePanel.VOICE || currentPanel == ActivePanel.HANDWRITING) {
+                    currentInputConnection?.finishComposingText()
+                }
                 handleBackspace()
                 lastHandwritingCommit = ""
-                updateSuggestions()
+                refreshTopBarChips(forceSuggestions = true)
             }
             32 -> handleSpacebarDoubleTap()
             10 -> {
