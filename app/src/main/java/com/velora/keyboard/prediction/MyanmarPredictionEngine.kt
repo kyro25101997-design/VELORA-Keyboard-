@@ -32,7 +32,7 @@ object MyanmarPredictionEngine {
     )
 
     private val baseEnglishDict = listOf(
-        "the", "this", "thank", "that", "there", "their", "they", "thanks", "think", "thing", "time", "today", "tomorrow",
+        "the", "thank", "this", "that", "there", "their", "they", "thanks", "think", "thing", "time", "today", "tomorrow",
         "hello", "hi", "how", "have", "here", "help", "home", "hope", "happy", "good", "great", "going", "get", "give",
         "what", "when", "where", "which", "who", "why", "will", "with", "would", "want", "work", "well", "wait", "way",
         "you", "your", "yes", "yeah", "yesterday", "year", "are", "about", "after", "again", "all", "also", "always",
