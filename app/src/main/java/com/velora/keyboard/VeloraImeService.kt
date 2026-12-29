@@ -56,6 +56,7 @@ class VeloraImeService : InputMethodService() {
     private var lastHandwritingCommit = ""
     private var currentLayoutId = "my_mm_ios"
     private var expectedComposerSelection: Pair<Int, Int>? = null
+    private var isCommittingMyanmarText = false
 
     private enum class ActivePanel { KEYBOARD, HANDWRITING, EMOJI, CLIPBOARD, VOICE }
     private var currentPanel = ActivePanel.KEYBOARD
@@ -551,6 +552,10 @@ class VeloraImeService : InputMethodService() {
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         if (oldSelStart != newSelStart || oldSelEnd != newSelEnd) {
+            if (isCommittingMyanmarText) {
+                expectedComposerSelection = newSelStart to newSelEnd
+                return
+            }
             val expected = expectedComposerSelection
             if (expected != null && expected.first == newSelStart && expected.second == newSelEnd) {
                 expectedComposerSelection = null
@@ -563,10 +568,15 @@ class VeloraImeService : InputMethodService() {
 
     private fun handleCommitCharacter(text: String) {
         val ic = currentInputConnection ?: return
-        if (currentLayoutId == "my_mm_ios") {
-            MyanmarComposer.commitMyanmarText(ic, text)
-        } else {
-            ic.commitText(text, 1)
+        isCommittingMyanmarText = currentLayoutId == "my_mm_ios"
+        try {
+            if (isCommittingMyanmarText) {
+                MyanmarComposer.commitMyanmarText(ic, text)
+            } else {
+                ic.commitText(text, 1)
+            }
+        } finally {
+            isCommittingMyanmarText = false
         }
         val extracted = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
         if (extracted != null && extracted.selectionStart >= 0) {
