@@ -20,6 +20,7 @@ import com.google.mlkit.vision.digitalink.Ink
 import com.velora.keyboard.audio.FeedbackManager
 import com.velora.keyboard.diagnostic.ErrorDiagnosticLogger
 import com.velora.keyboard.theme.KeyboardTheme
+import com.velora.keyboard.i18n.AppStrings
 import com.velora.keyboard.theme.ThemeablePanel
 import com.velora.keyboard.theme.PanelThemeHelper
 
@@ -125,8 +126,8 @@ class IosHandwritingView @JvmOverloads constructor(
     private val bottomButtons = listOf(
         PadButton("", 1, -106, 1.1f),
         PadButton("မြန်မာ", 6, 0, 1.3f),
-        PadButton("Clear", 2, 0, 1.2f),
-        PadButton("space", 3, 0, 2.6f),
+        PadButton(AppStrings.text(context, "handwriting_clear"), 2, 0, 1.2f),
+        PadButton(AppStrings.text(context, "space"), 3, 0, 2.6f),
         PadButton("", 4, -5, 1.1f),
         PadButton("", 5, 10, 1.5f)
     )
@@ -271,8 +272,15 @@ class IosHandwritingView @JvmOverloads constructor(
                 canvas.drawText(line, width / 2f, centerY + (index - (lines.size - 1) / 2f) * lineHeight, textPaint)
             }
             textPaint.textSize = 12f * density
-            canvas.drawText("ထပ်စစ်ရန် မျက်နှာပြင်ကို နှိပ်ပါ", width / 2f, centerY + (lines.size + 1) * lineHeight, textPaint)
+            canvas.drawText(AppStrings.text(context, "handwriting_retry"), width / 2f, centerY + (lines.size + 1) * lineHeight, textPaint)
         }
+    }
+
+    fun refreshUiLanguage() {
+        bottomButtons.firstOrNull { it.id == 2 }?.label = AppStrings.text(context, "handwriting_clear")
+        bottomButtons.firstOrNull { it.id == 3 }?.label = AppStrings.text(context, "space")
+        updateHandwritingState(currentState)
+        invalidate()
     }
 
     fun ensureHandwritingModelReady() {
@@ -285,10 +293,10 @@ class IosHandwritingView @JvmOverloads constructor(
         currentState = state
         isModelReady = state == HandwritingState.READY
         modelGateMessage = when (state) {
-            HandwritingState.CHECKING -> "⏳ လက်ရေးမော်ဒယ် စစ်ဆေးနေသည်..."
+            HandwritingState.CHECKING -> AppStrings.text(context, "handwriting_checking")
             HandwritingState.DOWNLOADING -> "⬇️ လက်ရေးမော်ဒယ် ဒေါင်းလုဒ်ဆွဲနေသည်...\nအင်တာနက် လိုအပ်ပါသည်"
-            HandwritingState.ERROR -> errorMessage ?: "⚠️ ဒေါင်းလုဒ် မအောင်မြင်ပါ — အင်တာနက် စစ်ဆေးပါ"
-            HandwritingState.READY -> if (isMyanmarMode) "မြန်မာ လက်ရေးရေးနိုင်ပါပြီ" else "Write English here"
+            HandwritingState.ERROR -> errorMessage ?: AppStrings.text(context, "handwriting_error")
+            HandwritingState.READY -> if (isMyanmarMode) AppStrings.text(context, "handwriting_ready_my") else AppStrings.text(context, "handwriting_ready_en")
         }
         if (state == HandwritingState.READY) statusHint = modelGateMessage
         invalidate()
