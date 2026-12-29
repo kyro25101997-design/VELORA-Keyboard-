@@ -330,8 +330,12 @@ class IosKeyboardView @JvmOverloads constructor(
     private fun formatMyanmarDisplayText(rawText: String): String {
         if (!isMyanmarStandaloneMark(rawText)) return rawText
         return when {
-            rawText.endsWith("\u1039") -> "${rawText}\u00A0"
-            else -> "\u00A0${rawText}"
+            // ္ တစ်လုံးတည်းဖြစ်ပါက အရှေ့ရော အနောက်ပါ NBSP ခံပေးမည်
+            rawText == "\u1039" -> "\u00A0\u1039\u00A0"
+            // ကင်းစီးကဲ့သို့ ဗျည်းပါပြီး ္ ဖြင့်ဆုံးသော စာလုံးများ
+            rawText.endsWith("\u1039") -> "$rawText\u00A0"
+            // ကျန်သရနှင့် ဗျည်းတွဲများ
+            else -> "\u00A0$rawText"
         }
     }
 
@@ -350,11 +354,23 @@ class IosKeyboardView @JvmOverloads constructor(
         val isMark = isMyanmarStandaloneMark(rawText)
         val displayText = formatMyanmarDisplayText(rawText)
         val prevAlign = paint.textAlign
+        val prevSize = paint.textSize
         paint.textAlign = Paint.Align.LEFT
 
         try {
             if (isMark) {
+                // သေးငယ်သော သရနှင့် ကင်းစီးများကို ပိုမိုထင်ရှားစေရန် 1.3x ချဲ့မည်
+                paint.textSize = prevSize * 1.3f
                 paint.getTextBounds(displayText, 0, displayText.length, inkBounds)
+
+                // Keycap ဧရိယာ၏ 72% ထက်ကျော်ပါက မူလအရွယ်အစားသို့ ပြန်လျှော့မည်
+                if (inkBounds.width() > targetRect.width() * 0.72f ||
+                    inkBounds.height() > targetRect.height() * 0.72f
+                ) {
+                    paint.textSize = prevSize
+                    paint.getTextBounds(displayText, 0, displayText.length, inkBounds)
+                }
+
                 if (!inkBounds.isEmpty) {
                     val drawX = targetRect.centerX() - inkBounds.exactCenterX()
                     val drawY = targetRect.centerY() - inkBounds.exactCenterY()
@@ -369,6 +385,7 @@ class IosKeyboardView @JvmOverloads constructor(
             val drawY = targetRect.centerY() - ((fm.ascent + fm.descent) / 2f)
             canvas.drawText(displayText, drawX, drawY, paint)
         } finally {
+            paint.textSize = prevSize
             paint.textAlign = prevAlign
         }
     }
@@ -398,10 +415,10 @@ class IosKeyboardView @JvmOverloads constructor(
         for (row in rows) {
             for (key in row) {
                 val isPressed = key === pressedKey
-                val isActiveShift = key.code == -1 && isShifted
+                val isActiveShift = key.code == -1 && (isShifted || isCapsLock)
 
                 faceRect.set(key.rect.left, key.rect.top, key.rect.right, key.rect.bottom - shadowOffset)
-                drawKeyCap(canvas, key, key.rect, isPressed, isShifted)
+                drawKeyCap(canvas, key, key.rect, isPressed, isShifted || isCapsLock)
 
                 when (key.code) {
                     32 -> {
@@ -423,8 +440,17 @@ class IosKeyboardView @JvmOverloads constructor(
                             val textY = faceRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
                             canvas.drawText(label, faceRect.centerX(), textY, textPaint)
                         } else {
-                            val iconColor = if (isShifted) theme.shiftActiveIconColor else theme.iconColor
-                            KeyIconRenderer.drawKeyIcon(canvas, -1, faceRect, iconColor, density, isShifted)
+                            val isShiftOrCapsActive = isShifted || isCapsLock
+                            val iconColor = if (isShiftOrCapsActive) Color.BLACK else theme.iconColor
+                            KeyIconRenderer.drawKeyIcon(
+                                canvas = canvas,
+                                code = -1,
+                                rect = faceRect,
+                                color = iconColor,
+                                density = density,
+                                isShifted = isShifted,
+                                isCapsLocked = isCapsLock
+                            )
                         }
                     }
                     10 -> {
@@ -519,8 +545,8 @@ class IosKeyboardView @JvmOverloads constructor(
         val colors = when {
             key.code == 10 && isActionReturnBlue() ->
                 theme.actionReturnBgColor to if (theme.isGlassStyle) theme.actionReturnBottomColor else theme.actionReturnBgColor
-            key.code == -1 && isShifted ->
-                theme.shiftActiveBgColor to if (theme.isGlassStyle) theme.shiftActiveBottomColor else theme.shiftActiveBgColor
+            key.code == -1 && (isShifted || isCapsLock) ->
+                Color.WHITE to Color.WHITE
             isPressed && key.isSpecial -> theme.keySpecialPressedColor to if (theme.isGlassStyle) theme.keyPressedBottomColor else theme.keySpecialPressedColor
             isPressed -> theme.keyPressedColor to if (theme.isGlassStyle) theme.keyPressedBottomColor else theme.keyPressedColor
             key.isSpecial -> theme.keySpecialColor to if (theme.isGlassStyle) theme.keySpecialBottomColor else theme.keySpecialColor
