@@ -16,7 +16,6 @@ import com.velora.keyboard.clipboard.ClipboardHistoryManager
 import com.velora.keyboard.diagnostic.ErrorDiagnostic
 import com.velora.keyboard.diagnostic.ErrorDiagnosticLogger
 import com.velora.keyboard.composition.MyanmarComposer
-import com.velora.keyboard.composition.MyanmarTextSanitizer
 import com.velora.keyboard.audio.FeedbackManager
 import com.velora.keyboard.handwriting.HandwritingRecognizerManager
 import com.velora.keyboard.model.KeySpec
@@ -186,8 +185,7 @@ class VeloraImeService : InputMethodService() {
                 } else if (selectedWord.startsWith("📋 ")) {
                     val clipToPaste = clipboardManager.consumeQuickPasteAndClearSystem()
                     if (!clipToPaste.isNullOrEmpty()) {
-                        val cleanText = MyanmarTextSanitizer.sanitizeForPaste(clipToPaste)
-                        currentInputConnection?.commitText(cleanText, 1)
+                        currentInputConnection?.commitText(clipToPaste, 1)
                     }
                     updateSuggestions()
                 } else if (selectedWord.startsWith("Theme:")) {
@@ -339,8 +337,7 @@ class VeloraImeService : InputMethodService() {
             applyTheme(savedTheme)
             visibility = View.GONE
             onClipSelected = { clipText ->
-                val cleanText = MyanmarTextSanitizer.sanitizeForPaste(clipText)
-                currentInputConnection?.commitText(cleanText, 1)
+                currentInputConnection?.commitText(clipText, 1)
                 switchPanel(ActivePanel.KEYBOARD)
             }
             onClearAllClicked = {
