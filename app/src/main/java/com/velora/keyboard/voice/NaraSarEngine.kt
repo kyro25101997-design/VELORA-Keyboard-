@@ -15,12 +15,7 @@ import android.os.Looper
 import android.util.Log
 import com.velora.keyboard.diagnostic.ErrorDiagnosticLogger
 import org.json.JSONObject
-import java.io.BufferedInputStream
-import java.io.BufferedOutputStream
 import java.io.File
-import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.nio.FloatBuffer
 import kotlin.concurrent.thread
 import kotlin.math.sqrt
@@ -39,16 +34,6 @@ class NaraSarEngine(private val context: Context) {
         private const val SAMPLE_RATE = 16_000
         private const val MAX_RECORDING_SECONDS = 30
         private const val MIN_MODEL_BYTES = 300_000_000L
-        private const val MODEL_URL = "https://huggingface.co/YeeNyunn/nara-sar/resolve/main/onnx/acoustic.onnx"
-        private const val LM_URL = "https://huggingface.co/YeeNyunn/nara-sar/resolve/main/language.lm"
-        private const val CONFIG_URL = "https://huggingface.co/YeeNyunn/nara-sar/resolve/main/sar.json"
-        private const val LICENSE_URL = "https://huggingface.co/YeeNyunn/nara-sar/resolve/main/LICENSE"
-        private const val NOTICE_URL = "https://huggingface.co/YeeNyunn/nara-sar/resolve/main/NOTICE"
-        private const val MODEL_SHA = "f16c6e4bc3274699004bef99af18bb4be08add6ec7d8b0a036fa48210cdab058"
-        private const val LM_SHA = "a3d35159009285b32973acbfea40ebc1dd03df71032b83119217f255d4ce3558"
-        private const val CONFIG_SHA = "2ccd3f72f3db378ec2a2749d99ed8e28e532a356d8ed0ab634c2962f75852571"
-        private const val LICENSE_SHA = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
-        private const val NOTICE_SHA = "5608e30fea7207e29fdf6f5b8c9d071f74593fe8410af85df19af67597a12fb6"
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -151,76 +136,6 @@ class NaraSarEngine(private val context: Context) {
             } finally {
                 isPreparing = false
             }
-        }
-    }
-
-    private fun downloadFile(
-        urlString: String,
-        destination: File,
-        expectedSha256: String? = null,
-        onPercent: (Int) -> Unit
-    ) {
-        val temporary = File(destination.parentFile, destination.name + ".part")
-        var connection: HttpURLConnection? = null
-        try {
-            connection = (URL(urlString).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 20_000
-                readTimeout = 90_000
-                instanceFollowRedirects = true
-                requestMethod = "GET"
-                setRequestProperty("User-Agent", "VELORA-Keyboard/1.0")
-            }
-            connection.connect()
-            val response = connection.responseCode
-            check(response in 200..299) { "Model server HTTP $response" }
-            val total = connection.contentLengthLong
-            BufferedInputStream(connection.inputStream).use { input ->
-                BufferedOutputStream(FileOutputStream(temporary)).use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    var downloaded = 0L
-                    var lastPercent = -1
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        output.write(buffer, 0, count)
-                        downloaded += count
-                        if (total > 0L) {
-                            val percent = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
-                            if (percent != lastPercent) {
-                                lastPercent = percent
-                                onPercent(percent)
-                            }
-                        }
-                    }
-                    output.flush()
-                }
-            }
-            check(temporary.exists() && temporary.length() > 100L) {
-                "Downloaded file is empty"
-            }
-            if (expectedSha256 != null) {
-                val digest = java.security.MessageDigest.getInstance("SHA-256")
-                temporary.inputStream().buffered().use { input ->
-                    val bytes = ByteArray(64 * 1024)
-                    while (true) {
-                        val count = input.read(bytes)
-                        if (count < 0) break
-                        digest.update(bytes, 0, count)
-                    }
-                }
-                val actual = digest.digest().joinToString("") { "%02x".format(it) }
-                check(actual.equals(expectedSha256, true)) {
-                    "SHA-256 verification failed for " + destination.name
-                }
-            }
-            if (destination.exists()) destination.delete()
-            if (!temporary.renameTo(destination)) {
-                temporary.copyTo(destination, overwrite = true)
-                temporary.delete()
-            }
-        } finally {
-            connection?.disconnect()
-            if (temporary.exists()) temporary.delete()
         }
     }
 
