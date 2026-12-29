@@ -73,6 +73,7 @@ object MyanmarPredictionEngine {
                 ic.deleteSurroundingText(prefix.length, 0)
             }
             ic.commitText("$selectedWord ", 1)
+            ic.finishComposingText()
         } finally {
             ic.endBatchEdit()
         }
