@@ -310,11 +310,11 @@ class IosHandwritingView @JvmOverloads constructor(
                 if (btn != null) {
                     if (event.actionMasked == MotionEvent.ACTION_UP && btn.rect.contains(x, y)) {
                         when (btn.id) {
-                            1 -> { commitCurrentCandidate(); onKeyAction?.invoke(-106) ?: onSwitchToKeyboard?.invoke() }
+                            1 -> { commitCurrentCandidate(); clearCanvas(); onKeyAction?.invoke(-106) ?: onSwitchToKeyboard?.invoke() }
                             2 -> { FeedbackManager.performKeyFeedback(context, this, 0); onClearButtonClicked() }
-                            3 -> { commitCurrentCandidate(); onKeyAction?.invoke(32) ?: onSpaceClicked?.invoke() }
-                            4 -> { markCurrentCandidateCommitted(); onKeyAction?.invoke(-5) ?: onBackspaceClicked?.invoke() }
-                            5 -> onKeyAction?.invoke(10) ?: onEnterClicked?.invoke()
+                            3 -> { commitCurrentCandidate(); clearCanvas(); onKeyAction?.invoke(32) ?: onSpaceClicked?.invoke() }
+                            4 -> { markCurrentCandidateCommitted(); clearCanvas(); onKeyAction?.invoke(-5) ?: onBackspaceClicked?.invoke() }
+                            5 -> { commitCurrentCandidate(); clearCanvas(); onKeyAction?.invoke(10) ?: onEnterClicked?.invoke() }
                             6 -> { FeedbackManager.performKeyFeedback(context, this, -101); onToggleLanguage?.invoke() }
                         }
                     }
