@@ -255,7 +255,7 @@ class IosHandwritingView @JvmOverloads constructor(
 
         if (!isModelReady) {
             modelGatePaint.color = theme.bgColor
-            modelGatePaint.alpha = 238
+            modelGatePaint.alpha = 255
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), modelGatePaint)
             textPaint.color = theme.textColor
             textPaint.alpha = 255
