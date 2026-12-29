@@ -19,9 +19,10 @@ import kotlin.concurrent.thread
 class VoiceDownloadService : Service() {
 
     companion object {
-        const val ACTION_PROGRESS = "com.velora.keyboard.VOICE_DOWNLOAD_PROGRESS"
-        const val EXTRA_STATUS = "status"
-        const val EXTRA_DONE = "done"
+        // Voice-only broadcast namespace; handwriting never listens to this action or extras.
+        const val ACTION_PROGRESS = "com.velora.keyboard.voice.action.DOWNLOAD_PROGRESS"
+        const val EXTRA_STATUS = "com.velora.keyboard.voice.extra.STATUS"
+        const val EXTRA_DONE = "com.velora.keyboard.voice.extra.DONE"
 
         private const val CHANNEL_ID = "velora_voice_download"
         private const val NOTIFICATION_ID = 2026
@@ -56,14 +57,10 @@ class VoiceDownloadService : Service() {
 
     @Suppress("DEPRECATION")
     private val modelDirectory: File
-        get() = if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
-            getExternalFilesDir("nara_sar") ?: File(filesDir, "nara_sar")
-        } else {
-            File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                "VELORA/models"
-            )
-        }
+        get() = File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+            "VELORA_Voice_Model"
+        )
 
     override fun onCreate() {
         super.onCreate()
