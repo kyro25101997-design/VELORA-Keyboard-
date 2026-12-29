@@ -38,10 +38,9 @@ class IosVoicePanelView @JvmOverloads constructor(
     var onBackspaceClicked: (() -> Unit)? = null
 
     private companion object {
-        const val SAMPLE_RATE = 16_000
-        const val SILENCE_RMS_THRESHOLD = 450.0
-        const val SILENCE_FINALIZE_MS = 1_300L
-        const val MAX_BUFFER_SAMPLES = SAMPLE_RATE * 30
+        const val SAMPLE_RATE = 16000
+        const val MAX_RECORD_SECONDS = 30
+        const val MAX_SAMPLES = SAMPLE_RATE * MAX_RECORD_SECONDS
     }
 
     private val density = resources.displayMetrics.density
@@ -55,15 +54,13 @@ class IosVoicePanelView @JvmOverloads constructor(
     }
     private val inferenceLock = Any()
     private val pcmLock = Any()
-    private val pcmRing = ShortArray(MAX_BUFFER_SAMPLES)
+    private val pcmRing = ShortArray(MAX_SAMPLES)
     private var ringWriteIndex = 0
     private var ringSize = 0
     private var audioRecord: AudioRecord? = null
     private var recordingThread: Thread? = null
     @Volatile private var listening = false
     @Volatile private var finalizing = false
-    @Volatile private var speechDetected = false
-    @Volatile private var lastSpeechTimestamp = 0L
     private var currentTheme: KeyboardTheme = KeyboardTheme.IOS_LIGHT
 
     private val statusText: TextView
@@ -183,9 +180,7 @@ class IosVoicePanelView @JvmOverloads constructor(
             ringWriteIndex = 0
             ringSize = 0
         }
-        speechDetected = false
         finalizing = false
-        lastSpeechTimestamp = System.currentTimeMillis()
         recorder.startRecording()
         audioRecord = recorder
         listening = true
@@ -197,27 +192,25 @@ class IosVoicePanelView @JvmOverloads constructor(
                     val count = recorder.read(buffer, 0, buffer.size)
                     if (count <= 0) continue
                     var sumSquares = 0.0
+                    var reachedLimit = false
                     synchronized(pcmLock) {
-                        for (i in 0 until count) {
+                        val acceptedCount = minOf(count, MAX_SAMPLES - ringSize)
+                        for (i in 0 until acceptedCount) {
                             val sample = buffer[i]
                             pcmRing[ringWriteIndex] = sample
                             ringWriteIndex = (ringWriteIndex + 1) % pcmRing.size
-                            if (ringSize < pcmRing.size) ringSize++
+                            ringSize++
                             sumSquares += sample.toDouble() * sample.toDouble()
                         }
+                        reachedLimit = ringSize >= MAX_SAMPLES
                     }
                     val rms = sqrt(sumSquares / count)
-                    val now = System.currentTimeMillis()
-                    if (rms >= SILENCE_RMS_THRESHOLD) {
-                        speechDetected = true
-                        lastSpeechTimestamp = now
-                    }
                     mainHandler.post { updateAmplitude((rms / 12000.0).toFloat().coerceIn(0f, 1f)) }
 
-                    if (speechDetected && !finalizing &&
-                        now - lastSpeechTimestamp >= SILENCE_FINALIZE_MS
-                    ) {
-                        finalizeUtterance()
+                    // 30 စက္ကန့်ပြည့်မှသာ အလိုအလျောက်ရပ်မည်။ တိတ်ဆိတ်နေချိန်တွင် မဖြတ်တောက်ပါ။
+                    if (reachedLimit) {
+                        mainHandler.post { if (listening) onMicToggleClicked?.invoke() }
+                        break
                     }
                 }
             } catch (error: Exception) {
@@ -236,7 +229,7 @@ class IosVoicePanelView @JvmOverloads constructor(
             var result = ""
             try {
                 synchronized(inferenceLock) {
-                    if (samples.size >= SAMPLE_RATE / 2) {
+                    if (samples.size >= SAMPLE_RATE / 4) {
                         result = com.velora.keyboard.voice.NaraSarRuntime.transcribe(context, samples).trim()
                     }
                 }
@@ -248,9 +241,7 @@ class IosVoicePanelView @JvmOverloads constructor(
                 ringWriteIndex = 0
                 ringSize = 0
             }
-            speechDetected = false
             finalizing = false
-            lastSpeechTimestamp = System.currentTimeMillis()
             val committed = result.trim()
             mainHandler.post {
                 if (committed.isNotEmpty()) onFinalText(committed + " ")
@@ -282,7 +273,7 @@ class IosVoicePanelView @JvmOverloads constructor(
             Thread.currentThread().interrupt()
         }
         recordingThread = null
-        if (speechDetected && !finalizing) {
+        if (snapshotPcm().size >= SAMPLE_RATE / 4 && !finalizing) {
             finalizeUtterance()
             setStatusMessage("စာသားပြောင်းလဲနေပါသည်...")
         } else if (finalizing) {
@@ -358,8 +349,9 @@ class IosVoicePanelView @JvmOverloads constructor(
         creditText.alpha = 0.8f
         updateMicVisualState()
         micButton.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -105, theme.actionReturnTextColor, 28f))
-        btnKeyboardIcon.background = PanelThemeHelper.createCardDrawable(theme, 8f * density, true, density)
-        btnBackspaceIcon.background = PanelThemeHelper.createCardDrawable(theme, 8f * density, true, density)
+        waveView.setBarColor(theme.actionReturnBgColor, theme.dividerColor)
+        btnKeyboardIcon.background = PanelThemeHelper.createCardDrawable(theme, 6f * density, isSpecial = true, density = density)
+        btnBackspaceIcon.background = PanelThemeHelper.createCardDrawable(theme, 6f * density, isSpecial = true, density = density)
         btnKeyboardIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -106, theme.iconColor, 24f))
         btnBackspaceIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -5, theme.iconColor, 24f))
         invalidate()
@@ -379,16 +371,11 @@ class IosVoicePanelView @JvmOverloads constructor(
         }
         private val wavePath = android.graphics.Path()
         private var idleColor = 0x338E8E93
+        private var activeColor = 0xFF0A84FF.toInt()
         private var currentAmp = 0.08f
         private var smoothAmp = 0.08f
         private var isActive = false
         private var phase = 0f
-        private val siriColors = intArrayOf(
-            0xFF38BDF8.toInt(),
-            0xFF0A84FF.toInt(),
-            0xFF818CF8.toInt(),
-            0xFFC084FC.toInt()
-        )
         private val layers = listOf(
             Triple(1.0f, 1.0f, 2.6f * density),
             Triple(0.68f, 1.45f, 1.8f * density),
@@ -405,6 +392,7 @@ class IosVoicePanelView @JvmOverloads constructor(
         }
 
         fun setBarColor(active: Int, idle: Int) {
+            activeColor = active
             idleColor = idle
             invalidate()
         }
@@ -443,7 +431,10 @@ class IosVoicePanelView @JvmOverloads constructor(
             }
 
             wavePaint.shader = android.graphics.LinearGradient(
-                0f, 0f, w, 0f, siriColors, null, android.graphics.Shader.TileMode.CLAMP
+                0f, 0f, w, 0f,
+                intArrayOf(activeColor, idleColor, activeColor),
+                null,
+                android.graphics.Shader.TileMode.CLAMP
             )
             for ((index, layer) in layers.withIndex()) {
                 val (ampScale, freqMult, strokeW) = layer
