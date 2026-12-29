@@ -93,7 +93,7 @@ class VeloraImeService : InputMethodService() {
     private var isShifted: Boolean = false
     private var isCapsLock: Boolean = false
     private var lastShiftTapTime: Long = 0L
-    private val capsLockWindowMs = 350L
+    private val capsLockWindowMs = 300L
     private val doubleSpaceWindowMs = 350L
 
     private enum class ActivePanel { KEYBOARD, HANDWRITING, EMOJI, CLIPBOARD, VOICE }
@@ -245,23 +245,22 @@ class VeloraImeService : InputMethodService() {
                 }
             }
             onShiftTapped = {
-                if (currentLayoutId == "en_us_ios" && !isPasswordInput) {
-                    val now = System.currentTimeMillis()
-                    if (isCapsLock) {
-                        isCapsLock = false
-                        isShifted = false
-                    } else if (lastShiftTapTime != 0L && now - lastShiftTapTime <= capsLockWindowMs) {
-                        isCapsLock = true
-                        isShifted = true
-                    } else {
-                        isShifted = !isShifted
-                    }
-                    lastShiftTapTime = now
-                } else {
+                val now = System.currentTimeMillis()
+                if (isCapsLock) {
+                    // Caps Lock ဖွင့်ထားလျှင် တစ်ချက်နှိပ်ရုံဖြင့် ပြန်ပိတ်မည်
                     isCapsLock = false
-                    isShifted = !keyboardView.isShifted
-                    lastShiftTapTime = 0L
+                    isShifted = false
+                } else if (isShifted && lastShiftTapTime != 0L &&
+                    now - lastShiftTapTime <= capsLockWindowMs
+                ) {
+                    // သတ်မှတ်ချိန်အတွင်း နှစ်ချက်နှိပ်ပါက Caps Lock ဖွင့်မည်
+                    isCapsLock = true
+                    isShifted = true
+                } else {
+                    isShifted = !isShifted
+                    isCapsLock = false
                 }
+                lastShiftTapTime = now
                 keyboardView.isCapsLock = isCapsLock
                 keyboardView.isShifted = isShifted
             }
