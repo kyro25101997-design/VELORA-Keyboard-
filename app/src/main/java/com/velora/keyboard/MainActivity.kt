@@ -121,6 +121,7 @@ class MainActivity : Activity() {
             setOnClickListener { showInputPicker() }
         }
         val languageButton = TextView(this).apply {
+            text = if (AppStrings.isMyanmarUi(this)) "မြန်မာ" else "EN"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
@@ -302,7 +303,7 @@ class MainActivity : Activity() {
             isClickable = true
             isFocusable = true
             setOnClickListener { action() }
-            contentDescription = label
+            contentDescription = AppStrings.text(this@MainActivity, "card_$label")
         }
         val icon = TextView(this).apply {
             text = glyph
@@ -422,7 +423,7 @@ class MainActivity : Activity() {
                 dialog.dismiss()
                 recreate()
             }
-            .setNegativeButton("CANCEL", null)
+            .setNegativeButton(AppStrings.text(this, "cancel"), null)
             .show()
     }
 
@@ -469,31 +470,6 @@ class MainActivity : Activity() {
 
     private fun showGuideDialog() {
         val guideText = AppStrings.guide(this)
-        /*
-            ၁။ ကီးဘုတ် စတင်ဖွင့်နည်း (Setup)
-            • Enable Keyboard ကို နှိပ်ပြီး VELORA Keyboard ကို ဖွင့်ပါ။
-            • Select Keyboard ကို နှိပ်ပြီး VELORA Keyboard ကို ရွေးချယ်ပါ။
-            • HyperOS / Android 13+ တွင် ခွင့်ပြုချက် ပိတ်နေပါက App Info > ညာဘက်အပေါ် အစက် ၃ စက် > Allow restricted settings ကို နှိပ်ပါ။
-
-            ၂။ မြန်မာစာ ရိုက်နည်း (33 Consonants)
-            • ဗျည်း ၃၃ လုံး အပြည့်အစုံ ပါဝင်ပြီး အသုံးများသော ဗျည်းများကို အလွယ်တကူ ရိုက်နိုင်ရန် စီစဉ်ထားပါသည်။
-            • သဝေထိုး (ေ) ကို ရှေ့မှ ရိုက်ရုံဖြင့် ကေ၊ ကျေ၊ ကြေ စသဖြင့် အလိုအလျောက် နေရာချပေးပါသည်။
-            • ပါဠိဆင့်စာလုံးများ ရိုက်ရန် Shift (⬆) ကို နှိပ်ပါ။
-
-            ၃။ Spacebar Trackpad & Smart Backspace
-            • Spacebar ကို ဖိပြီး ဘယ်/ညာ ဆွဲပါက Cursor (◀ trackpad ▶) ကို စာလုံးတစ်လုံးချင်း ရွှေ့နိုင်ပါသည်။
-            • ဖျက်သည့်ခလုတ် (⌫) ကို ဖိထားပါက စာလုံးအတွဲလိုက် မြန်ဆန်စွာ ဖျက်ပေးပါသည်။
-
-            ၄။ အပေါ်ဘား (Top Bar) လုပ်ဆောင်ချက်များ
-            • 📋 Clipboard: ကူးယူထားသော စာသားများကို တစ်ချက်နှိပ်ရုံဖြင့် ထည့်သွင်းနိုင်ပြီး ပြန်လည်ရှင်းလင်းပေးပါသည်။
-            • ✍️ Handwriting: လက်ရေးဖြင့် မြန်မာ/အင်္ဂလိပ် စာလုံးများ ရေးသားနိုင်ပါသည်။
-            • 🎙️ Voice (Nara SAR): အင်တာနက် မလိုဘဲ (Offline) မြန်မာ/အင်္ဂလိပ် အသံဖြင့် စာရိုက်နိုင်ပါသည်။
-            • 🎨 Theme: Auto (System) -> iOS Light -> iOS Dark -> Liquid Glass ဒီဇိုင်း ၄ မျိုး ပြောင်းနိုင်ပါသည်။
-
-            ၅။ အလိုအလျောက် OTP ဖမ်းယူခြင်း
-            • SMS သို့မဟုတ် Notification မှ ဝင်လာသော OTP ကုဒ်များကို ကီးဘုတ်အပေါ်ဘားတွင် 🔑 123456 ပုံစံဖြင့် အလိုအလျောက် ပြသပေးပါသည်။
-        """.trimIndent()
-        */
         val density = resources.displayMetrics.density
         val scrollView = ScrollView(this).apply { setBackgroundColor(Color.parseColor("#1C1C1E")) }
         val messageView = TextView(this).apply {
@@ -654,23 +630,23 @@ class MainActivity : Activity() {
             VoiceDownloadService.isDownloading -> {
                 setBadgeStyle(rowVoiceStatus, VoiceDownloadService.latestStatus, iosOrange)
                 btnVoiceSetup.text = if (AppStrings.isMyanmarUi(this)) "Nara SAR အသံမော်ဒယ် ဒေါင်းလုဒ်လုပ်နေသည်…" else "Downloading Nara SAR voice model…"
-            if (::voiceCardStatus.isInitialized) voiceCardStatus.text = "DOWNLOADING…"
+            if (::voiceCardStatus.isInitialized) voiceCardStatus.text = AppStrings.text(this, "voice_downloading_badge")
         if (::voiceCardStatus.isInitialized) voiceCardStatus.text = "DOWNLOADING…"
             }
             !hasStorage -> {
                 setBadgeStyle(rowVoiceStatus, if (AppStrings.isMyanmarUi(this)) "သိုလှောင်ခွင့်ပြုချက် လိုအပ်သည်" else "Storage permission required", iosOrange)
                 btnVoiceSetup.text = if (AppStrings.isMyanmarUi(this)) "၃။ အော့ဖ်လိုင်းအသံစနစ်အတွက် သိုလှောင်ခွင့်ပြုပါ" else "3. Setup Offline Voice (Allow All Files Access)"
-            if (::voiceCardStatus.isInitialized) voiceCardStatus.text = "STORAGE NEEDED"
+            if (::voiceCardStatus.isInitialized) voiceCardStatus.text = AppStrings.text(this, "voice_storage_badge")
             }
             hasModel && hasMic -> {
                 setBadgeStyle(rowVoiceStatus, if (AppStrings.isMyanmarUi(this)) "✓ အော့ဖ်လိုင်းအသံစနစ် အသင့်ဖြစ်ပါပြီ" else "✓ Offline Voice Ready", Color.parseColor("#4ADE80"))
                 btnVoiceSetup.text = if (AppStrings.isMyanmarUi(this)) "✓ Nara SAR အသံမော်ဒယ် အသင့်ဖြစ်ပါပြီ" else "✓ Nara SAR voice model is ready"
-            if (::voiceCardStatus.isInitialized) voiceCardStatus.text = "READY ✓"
+            if (::voiceCardStatus.isInitialized) voiceCardStatus.text = AppStrings.text(this, "voice_ready_badge")
             }
             hasModel -> {
                 setBadgeStyle(rowVoiceStatus, if (AppStrings.isMyanmarUi(this)) "မော်ဒယ်ရှိပြီး — မိုက်ခွင့်ပြုချက် လိုအပ်သည်" else "Model installed — microphone permission required", iosOrange)
                 btnVoiceSetup.text = if (AppStrings.isMyanmarUi(this)) "✓ မော်ဒယ်ရှိပါပြီ — မိုက်ခွင့်ပြုချက် ဖွင့်ပါ" else "✓ Model found — enable microphone permission"
-            if (::voiceCardStatus.isInitialized) voiceCardStatus.text = "MIC NEEDED"
+            if (::voiceCardStatus.isInitialized) voiceCardStatus.text = AppStrings.text(this, "voice_mic_badge")
             }
             else -> {
                 setBadgeStyle(rowVoiceStatus, VoiceDownloadService.latestStatus, Color.LTGRAY)
@@ -717,7 +693,7 @@ class MainActivity : Activity() {
         }
 
         if (voiceEngine.isModelCachedOnDevice()) {
-            setBadgeStyle(rowVoiceStatus, "✓ Ready", Color.parseColor("#4ADE80"))
+            setBadgeStyle(rowVoiceStatus, if (AppStrings.isMyanmarUi(this)) "✓ အသင့်ဖြစ်ပါပြီ" else "✓ Ready", Color.parseColor("#4ADE80"))
             refreshAllStatuses()
             return
         }
@@ -745,8 +721,8 @@ class MainActivity : Activity() {
         } else {
             startService(intent)
         }
-        setBadgeStyle(rowVoiceStatus, "Nara SAR Model ဒေါင်းလုဒ် စတင်နေသည်…", iosOrange)
-        btnVoiceSetup.text = "Nara SAR Model ဒေါင်းလုဒ်လုပ်နေသည်…"
+        setBadgeStyle(rowVoiceStatus, if (AppStrings.isMyanmarUi(this)) "Nara SAR အသံမော်ဒယ် ဒေါင်းလုဒ်စတင်နေသည်…" else "Starting Nara SAR model download…", iosOrange)
+        btnVoiceSetup.text = if (AppStrings.isMyanmarUi(this)) "Nara SAR အသံမော်ဒယ် ဒေါင်းလုဒ်လုပ်နေသည်…" else "Downloading Nara SAR voice model…"
     }
 
     @Deprecated("Deprecated in Android API 23; retained for compatibility with this setup flow")
