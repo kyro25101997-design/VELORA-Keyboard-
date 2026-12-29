@@ -12,11 +12,13 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.velora.keyboard.feedback.KeyFeedbackManager
 import com.velora.keyboard.theme.KeyboardTheme
+import com.velora.keyboard.theme.ThemeablePanel
+import com.velora.keyboard.theme.PanelThemeHelper
 
 class ClipboardPanelView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
-) : LinearLayout(context, attrs) {
+) : LinearLayout(context, attrs), ThemeablePanel {
 
     var onClipSelected: ((String) -> Unit)? = null
     var onClearAllClicked: (() -> Unit)? = null
@@ -28,6 +30,7 @@ class ClipboardPanelView @JvmOverloads constructor(
     private val btnClear: TextView
     private val btnBackIcon: ImageView
     private var currentTheme: KeyboardTheme = KeyboardTheme.IOS_LIGHT
+    private var currentItems: List<String> = emptyList()
 
     init {
         orientation = VERTICAL
@@ -88,6 +91,7 @@ class ClipboardPanelView @JvmOverloads constructor(
     }
 
     fun setClips(items: List<String>) {
+        currentItems = items.toList()
         listContainer.removeAllViews()
         if (items.isEmpty()) {
             val emptyTv = TextView(context).apply {
@@ -102,13 +106,7 @@ class ClipboardPanelView @JvmOverloads constructor(
         }
 
         for (clip in items) {
-            val cardBg = GradientDrawable().apply {
-                setColor(currentTheme.keyNormalColor)
-                cornerRadius = 8f * density
-                if (currentTheme.isGlass) {
-                    setStroke((1f * density).toInt(), currentTheme.keyBorderColor)
-                }
-            }
+            val cardBg = PanelThemeHelper.createCardDrawable(currentTheme, 8f * density, density = density)
 
             val itemTv = TextView(context).apply {
                 text = clip
@@ -130,23 +128,14 @@ class ClipboardPanelView @JvmOverloads constructor(
         }
     }
 
-    fun applyTheme(theme: KeyboardTheme) {
+    override fun applyTheme(theme: KeyboardTheme) {
         currentTheme = theme
-        val bg = when (theme) {
-            KeyboardTheme.IOS_LIGHT -> Color.parseColor("#D1D3D9")
-            KeyboardTheme.IOS_DARK -> Color.parseColor("#1B1B1B")
-            KeyboardTheme.LIQUID_GLASS -> Color.parseColor("#E61E293B")
-        }
-        setBackgroundColor(bg)
+        PanelThemeHelper.applyPanelBackground(this, theme)
         headerTitle.setTextColor(theme.textColor)
         btnClear.setTextColor(theme.textColor)
-
-        val keyBg = GradientDrawable().apply {
-            setColor(theme.keySpecialColor)
-            cornerRadius = 5f * density
-        }
-        btnClear.background = keyBg
-        btnBackIcon.background = keyBg.constantState?.newDrawable()?.mutate()
-        btnBackIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -106, theme.textColor))
+        btnClear.background = PanelThemeHelper.createCardDrawable(theme, 6f * density, isSpecial = true, density = density)
+        btnBackIcon.background = PanelThemeHelper.createCardDrawable(theme, 6f * density, isSpecial = true, density = density)
+        btnBackIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -106, theme.iconColor, (20f * density).toInt()))
+        setClips(currentItems)
     }
 }
