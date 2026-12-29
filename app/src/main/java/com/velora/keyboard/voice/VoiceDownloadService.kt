@@ -258,7 +258,12 @@ class VoiceDownloadService : Service() {
                     CHANNEL_ID,
                     com.velora.keyboard.i18n.AppStrings.text(this, "voice_notification_channel"),
                     NotificationManager.IMPORTANCE_LOW
-                ).apply { description = com.velora.keyboard.i18n.AppStrings.text(this, "voice_notification_channel_description") }
+                ).apply {
+                    description = com.velora.keyboard.i18n.AppStrings.text(
+                        this@VoiceDownloadService,
+                        "voice_notification_channel_description"
+                    )
+                }
             )
         }
     }
