@@ -56,7 +56,6 @@ class MainActivity : Activity() {
     private val primaryTextColor = Color.parseColor("#F8FAFC")
     private val secondaryTextColor = Color.parseColor("#94A3B8")
     private val isDarkTheme = true
-    private lateinit var homeStatusBanner: TextView
     private lateinit var enabledBadge: TextView
     private lateinit var activeBadge: TextView
     private lateinit var voiceCardStatus: TextView
@@ -119,39 +118,9 @@ class MainActivity : Activity() {
             contentDescription = AppStrings.text(this@MainActivity, "open_picker")
             setOnClickListener { showInputPicker() }
         }
-        val languageButton = TextView(this).apply {
-            text = AppStrings.text(this@MainActivity, "language_toggle")
-            textSize = 12f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = roundedBackground("#334155", 14)
-            setPadding(dp(12), 0, dp(12), 0)
-            layoutParams = LinearLayout.LayoutParams(-2, dp(40))
-            contentDescription = AppStrings.text(this@MainActivity, "switch_language")
-            setOnClickListener { toggleQuickLanguage() }
-        }
         topBar.addView(titleColumn)
         topBar.addView(pickerButton)
-        topBar.addView(languageButton)
         content.addView(topBar)
-
-        homeStatusBanner = TextView(this).apply {
-            textSize = 13f
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setTextColor(Color.WHITE)
-            setPadding(dp(15), dp(14), dp(15), dp(14))
-            background = roundedBackground("#16352D", 16)
-            isClickable = true
-            isFocusable = true
-            setOnClickListener {
-                if (isImeEnabled()) showInputPicker()
-                else startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
-            }
-        }
-        content.addView(homeStatusBanner, LinearLayout.LayoutParams(-1, -2).apply {
-            bottomMargin = dp(10)
-        })
 
         val otpShortcut = TextView(this).apply {
             textSize = 12f
@@ -227,14 +196,6 @@ class MainActivity : Activity() {
             content.addView(row)
         }
 
-        val voiceHint = TextView(this).apply {
-            text = AppStrings.text(this@MainActivity, "voice_hint")
-            textSize = 11f
-            setTextColor(Color.parseColor("#94A3B8"))
-            setPadding(dp(3), dp(1), 0, dp(8))
-        }
-        content.addView(voiceHint)
-
         val accuracyButton = Button(this).apply {
             text = AppStrings.text(this@MainActivity, "voice_accuracy_open")
             textSize = 12f
@@ -288,7 +249,7 @@ class MainActivity : Activity() {
         btnVoiceSetup = Button(this).apply { visibility = View.GONE }
         rowVoiceStatus = TextView(this).apply { visibility = View.GONE }
         refreshAllStatuses()
-        refreshHomeStatus()
+        refreshKeyboardStatusBadges()
     }
 
     private fun showVoiceAccuracyDialog() {
@@ -425,55 +386,51 @@ class MainActivity : Activity() {
         return card
     }
 
-    private fun isImeEnabled(): Boolean {
-        val component = ComponentName(this, VeloraImeService::class.java).flattenToString()
-        return (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
-            .enabledInputMethodList.any { it.id.equals(component, ignoreCase = true) }
+    private fun isKeyboardEnabled(): Boolean {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        return imm.enabledInputMethodList.any { it.packageName == packageName }
     }
 
-    private fun isImeSelected(): Boolean {
-        val selected = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
-        val component = ComponentName(this, VeloraImeService::class.java).flattenToString()
-        return selected.equals(component, ignoreCase = true)
+    private fun isKeyboardActive(): Boolean {
+        val currentIme = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.DEFAULT_INPUT_METHOD
+        ).orEmpty()
+        return currentIme.startsWith("$packageName/") || currentIme.contains(packageName)
     }
 
     private fun showInputPicker() {
-        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
+        (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
     }
 
-    private fun refreshHomeStatus() {
-        if (!::homeStatusBanner.isInitialized) return
-        val enabled = isImeEnabled()
-        val selected = isImeSelected()
-        homeStatusBanner.text = when {
-            !enabled -> AppStrings.text(this, "home_not_enabled")
-            selected -> AppStrings.text(this, "home_selected")
-            else -> AppStrings.text(this, "home_enabled")
-        }
-        homeStatusBanner.background = roundedBackground(
-            if (enabled && selected) "#16352D" else "#49321B", 16
-        )
+    private fun refreshKeyboardStatusBadges() {
+        val enabled = isKeyboardEnabled()
+        val active = isKeyboardActive()
+
         if (::enabledBadge.isInitialized) {
             enabledBadge.text = AppStrings.text(this, if (enabled) "enabled" else "not_enabled")
-            enabledBadge.setTextColor(if (enabled) Color.parseColor("#86EFAC") else Color.parseColor("#FBBF24"))
+            enabledBadge.setTextColor(
+                if (enabled) Color.parseColor("#86EFAC") else Color.parseColor("#FBBF24")
+            )
         }
         if (::activeBadge.isInitialized) {
-            activeBadge.text = AppStrings.text(this, if (selected) "active" else "not_active")
-            activeBadge.setTextColor(if (selected) Color.parseColor("#86EFAC") else Color.parseColor("#FBBF24"))
+            activeBadge.text = AppStrings.text(this, if (active) "active" else "not_active")
+            activeBadge.setTextColor(
+                if (active) Color.parseColor("#86EFAC") else Color.parseColor("#FBBF24")
+            )
         }
         if (::otpStatusShortcut.isInitialized) {
-            val listeners = Settings.Secure.getString(contentResolver, "enabled_notification_listeners").orEmpty()
-            val component = ComponentName(this, VeloraNotificationListener::class.java).flattenToString()
+            val listeners = Settings.Secure.getString(
+                contentResolver,
+                "enabled_notification_listeners"
+            ).orEmpty()
+            val component = ComponentName(
+                this,
+                VeloraNotificationListener::class.java
+            ).flattenToString()
             val allowed = listeners.split(':').any { it.equals(component, ignoreCase = true) }
             otpStatusShortcut.text = AppStrings.text(this, if (allowed) "otp_enabled" else "otp_enable")
         }
-    }
-
-    private fun toggleQuickLanguage() {
-        val current = KeyboardPrefs.getUiLang(this)
-        val next = if (current == UiLang.MYANMAR) UiLang.ENGLISH else UiLang.MYANMAR
-        KeyboardPrefs.setUiLang(this, next)
-        recreate()
     }
 
     private fun showThemeDialog() {
@@ -614,6 +571,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        refreshKeyboardStatusBadges()
         if (::voiceEngine.isInitialized && ::btnVoiceSetup.isInitialized) {
             refreshAllStatuses()
             if (!voiceReceiverRegistered) {
@@ -628,7 +586,11 @@ class MainActivity : Activity() {
             }
         }
         if (::btnOtpAccess.isInitialized) refreshOtpAccessButtonStatus()
-        if (::homeStatusBanner.isInitialized) refreshHomeStatus()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) refreshKeyboardStatusBadges()
     }
 
     override fun onPause() {

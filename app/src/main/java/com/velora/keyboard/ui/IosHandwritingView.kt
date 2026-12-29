@@ -11,6 +11,10 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import android.graphics.RectF
 import android.graphics.Shader
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.text.TextUtils
 import android.os.Handler
 import android.os.Looper
 import android.util.AttributeSet
@@ -282,14 +286,29 @@ class IosHandwritingView @JvmOverloads constructor(
 
             textPaint.color = Color.rgb(177, 196, 220)
             textPaint.textSize = 12f * density
-            val lines = modelGateMessage.split('\n')
-            val lineHeight = 18f * density
+            val messageWidth = (card.width() - 32f * density).coerceAtLeast(1f * density)
+            val messageLayout = StaticLayout.Builder
+                .obtain(
+                    modelGateMessage,
+                    0,
+                    modelGateMessage.length,
+                    TextPaint(textPaint),
+                    messageWidth.toInt().coerceAtLeast(1)
+                )
+                .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                .setIncludePad(false)
+                .setMaxLines(2)
+                .setEllipsize(TextUtils.TruncateAt.END)
+                .build()
             val messageTop = card.top + 105f * density
-            lines.take(3).forEachIndexed { index, line ->
-                canvas.drawText(line, card.centerX(), messageTop + index * lineHeight, textPaint)
-            }
+            canvas.save()
+            canvas.translate(card.centerX() - messageWidth / 2f, messageTop)
+            messageLayout.draw(canvas)
+            canvas.restore()
 
-            val buttonTop = (card.bottom - 56f * density).coerceAtLeast(messageTop + 38f * density)
+            val buttonTop = (card.bottom - 56f * density).coerceAtLeast(
+                messageTop + messageLayout.height + 10f * density
+            )
             val buttonWidth = (width - 64f * density).coerceAtLeast(120f * density)
             gateButtonRect.set(
                 card.centerX() - buttonWidth / 2f,
