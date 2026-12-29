@@ -347,9 +347,8 @@ class IosKeyboardView @JvmOverloads constructor(
      * Dotted circle (◌) မပေါ်စေရန် Non-Breaking Space (\u00A0) ခံပေးခြင်း (Display Only)
      */
     private fun formatMyanmarDisplayText(rawText: String): String {
-        // Medial Ya (ျ) ကို dotted-circle fallback မပါဘဲ တိုက်ရိုက်ဆွဲမည်။
-        // drawCenteredMyanmarText() က ink bounds အတိုင်း keycap အလယ်တည့်တည့် ညှိပေးသည်။
-        if (rawText == "\u103B") return rawText
+        // Medial Ya (ျ) နှင့် medial Ra (ြ) ကို NBSP ဖြင့် display-only ခံပေးပြီး
+        // HarfBuzz dotted-circle fallback ကိုတားသည်။ Commit text ကို မပြောင်းပါ။
         if (!isMyanmarStandaloneMark(rawText)) return rawText
         return when {
             // ္ တစ်လုံးတည်းဖြစ်ပါက အရှေ့ရော အနောက်ပါ NBSP ခံပေးမည်
@@ -369,12 +368,13 @@ class IosKeyboardView @JvmOverloads constructor(
         if (rawText == "\u1004\u103A\u1039") return -0.18f // ကင်းစီး (င်္)
         if (rawText == "\u1039") return 0.22f             // ဝိရာမ (္)
 
+        if (rawText == "\u103B") return 0f // Medial Ya (ျ) dead-center
+
         return when (rawText.firstOrNull()?.code) {
             // အပေါ်ပိုင်း (ိ, ီ, ဲ, ံ, ်)
             0x102D, 0x102E, 0x1032, 0x1036, 0x103A -> -0.22f
             // အောက်ပိုင်း (ု, ူ, ့, ွ, ှ)
             0x102F, 0x1030, 0x1037, 0x103D, 0x103E -> 0.22f
-            0x103B -> 0f // Medial Ya (ျ) ကို ဒေါင်လိုက်အလယ်တည့်တည့်ထားမည်။
             // ကျန်သရနှင့် ဗျည်းတွဲများ
             else -> 0f
         }
