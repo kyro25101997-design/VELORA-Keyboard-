@@ -133,6 +133,13 @@ class IosKeyboardView @JvmOverloads constructor(
         textAlign = Paint.Align.CENTER
         typeface = Typeface.DEFAULT
     }
+    private val keyTypeface: Typeface by lazy(LazyThreadSafetyMode.NONE) {
+        try {
+            Typeface.createFromAsset(context.assets, "fonts/Pyidaungsu.ttf")
+        } catch (_: Exception) {
+            Typeface.DEFAULT
+        }
+    }
     private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.RIGHT
         textSize = 9f * density
@@ -232,7 +239,8 @@ class IosKeyboardView @JvmOverloads constructor(
 
     private fun computeBounds(totalW: Float, totalH: Float) {
         val rows = layoutSpec?.rows ?: return
-        val keysAreaH = totalH - topBarHeight
+        val bottomPadding = 8f * density
+        val keysAreaH = totalH - topBarHeight - bottomPadding
         if (rows.isEmpty() || totalW <= 0f || keysAreaH <= 0f) return
 
         val rowHeight = (keysAreaH - vGap * (rows.size + 1)) / rows.size
@@ -285,6 +293,26 @@ class IosKeyboardView @JvmOverloads constructor(
             isShifted && key.commit != null -> key.commit.uppercase()
             else -> key.label
         }
+    }
+
+    private fun drawKeyLabel(canvas: Canvas, label: String, rect: RectF, color: Int, textSizePx: Float) {
+        textPaint.typeface = keyTypeface
+        textPaint.color = color
+        textPaint.textSize = textSizePx
+        textPaint.textAlign = Paint.Align.CENTER
+
+        val fm = textPaint.fontMetrics
+        val textCenterY = rect.centerY() - (fm.ascent + fm.descent) / 2f
+        val displayLabel = if (
+            label.length == 1 &&
+            label[0] in '\u102D'..'\u103E' &&
+            label[0] != '\u1031'
+        ) {
+            "\u200B$label"
+        } else {
+            label
+        }
+        canvas.drawText(displayLabel, rect.centerX(), textCenterY, textPaint)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -349,17 +377,21 @@ class IosKeyboardView @JvmOverloads constructor(
                         } else {
                             val displayLabel = getDisplayLabel(key)
                             var targetTextSize = if (displayLabel.length > 2) 14f * density else 21f * density
+                            textPaint.typeface = keyTypeface
                             textPaint.textSize = targetTextSize
 
                             val maxTextWidth = faceRect.width() - (6f * density)
-                            val measuredWidth = textPaint.measureText(displayLabel)
+                            val measuredLabel = if (
+                                displayLabel.length == 1 &&
+                                displayLabel[0] in '\u102D'..'\u103E' &&
+                                displayLabel[0] != '\u1031'
+                            ) "\u200B$displayLabel" else displayLabel
+                            val measuredWidth = textPaint.measureText(measuredLabel)
                             if (measuredWidth > maxTextWidth && maxTextWidth > 0f) {
                                 targetTextSize *= (maxTextWidth / measuredWidth)
-                                textPaint.textSize = targetTextSize
                             }
 
-                            val textY = faceRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
-                            canvas.drawText(displayLabel, faceRect.centerX(), textY, textPaint)
+                            drawKeyLabel(canvas, displayLabel, faceRect, theme.textColor, targetTextSize)
                         }
                     }
                 }
@@ -622,10 +654,7 @@ class IosKeyboardView @JvmOverloads constructor(
         drawPopupBubble(canvas, previewRect, 8f * density)
 
         val label = getDisplayLabel(key)
-        textPaint.color = theme.textColor
-        textPaint.textSize = 28f * density
-        val textY = previewRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
-        canvas.drawText(label, previewRect.centerX(), textY, textPaint)
+        drawKeyLabel(canvas, label, previewRect, theme.textColor, 28f * density)
     }
 
     private fun calculatePopupBounds(key: KeySpec) {
@@ -675,9 +704,7 @@ class IosKeyboardView @JvmOverloads constructor(
                 textPaint.color = theme.textColor
             }
 
-            textPaint.textSize = 18f * density
-            val textY = itemRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
-            canvas.drawText(key.popup[i], itemRect.centerX(), textY, textPaint)
+            drawKeyLabel(canvas, key.popup[i], itemRect, theme.textColor, 18f * density)
         }
     }
 
