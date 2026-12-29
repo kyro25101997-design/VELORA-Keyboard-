@@ -6,6 +6,10 @@ import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PointF
+import android.graphics.Color
+import kotlin.math.abs
+import kotlin.math.hypot
 import android.graphics.RectF
 import android.graphics.Shader
 import android.os.Handler
@@ -15,6 +19,7 @@ import android.view.MotionEvent
 import android.view.View
 import com.google.mlkit.vision.digitalink.Ink
 import com.velora.keyboard.feedback.KeyFeedbackManager
+import com.velora.keyboard.audio.FeedbackManager
 import com.velora.keyboard.theme.KeyboardTheme
 import com.velora.keyboard.theme.ThemeablePanel
 import com.velora.keyboard.theme.PanelThemeHelper
@@ -44,6 +49,8 @@ class IosHandwritingView @JvmOverloads constructor(
         }
 
     var onInkRecognized: ((Ink) -> Unit)? = null
+    var onTextCommitted: ((String) -> Unit)? = null
+    var onKeyAction: ((Int) -> Unit)? = null
     var onSwitchToKeyboard: (() -> Unit)? = null
     var onToggleLanguage: (() -> Unit)? = null
     var onSpaceClicked: (() -> Unit)? = null
@@ -77,14 +84,21 @@ class IosHandwritingView @JvmOverloads constructor(
     private var inkBuilder = Ink.builder()
     private var strokeBuilder: Ink.Stroke.Builder? = null
     private val handler = Handler(Looper.getMainLooper())
+    private data class StrokeMeta(
+        val startX: Float,
+        val startY: Float,
+        var endX: Float,
+        var endY: Float,
+        var totalDistance: Float = 0f,
+        val isDot: Boolean get() = totalDistance < 12f * density
+    )
+    private val strokeMetas = mutableListOf<StrokeMeta>()
+    private var currentMeta: StrokeMeta? = null
+    private var candidateOptions: List<String> = emptyList()
+    private val candidateRects = mutableListOf<RectF>()
+    private var pressedCandidateIndex = -1
 
-    private val recognizeRunnable = Runnable {
-        val ink = inkBuilder.build()
-        if (ink.strokes.isNotEmpty()) {
-            onInkRecognized?.invoke(ink)
-            clearCanvas()
-        }
-    }
+    private val recognizeRunnable = Runnable { runHandwritingRecognition() }
 
     private data class PadButton(
         var label: String,
@@ -170,6 +184,18 @@ class IosHandwritingView @JvmOverloads constructor(
         strokePaint.color = theme.textColor
         canvas.drawPath(drawPath, strokePaint)
 
+        if (candidateOptions.isNotEmpty()) {
+            textPaint.color = theme.textColor
+            textPaint.textSize = 15f * density
+            for (i in candidateOptions.indices) {
+                val rect = candidateRects.getOrNull(i) ?: continue
+                btnPaint.color = if (i == pressedCandidateIndex) theme.keySpecialPressedColor else theme.keySpecialColor
+                canvas.drawRoundRect(rect, 6f * density, 6f * density, btnPaint)
+                val baseline = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+                canvas.drawText(candidateOptions[i], rect.centerX(), baseline, textPaint)
+            }
+        }
+
         shadowPaint.color = theme.keyShadowColor
         textPaint.color = theme.textColor
         textPaint.textSize = 14f * density
@@ -216,15 +242,23 @@ class IosHandwritingView @JvmOverloads constructor(
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                val candidateIndex = candidateRects.indexOfFirst { it.contains(x, y) }
+                if (candidateIndex >= 0) {
+                    pressedCandidateIndex = candidateIndex
+                    invalidate()
+                    return true
+                }
                 val hitBtn = bottomButtons.find { it.rect.contains(x, y) }
                 if (hitBtn != null) {
                     pressedButton = hitBtn
-                    KeyFeedbackManager.performFeedback(this, if (hitBtn.id == 4) -5 else 32)
                     invalidate()
                     return true
                 }
                 if (y <= padAreaBottom) {
                     handler.removeCallbacks(recognizeRunnable)
+                    candidateOptions = emptyList()
+                    candidateRects.clear()
+                    currentMeta = StrokeMeta(x, y, x, y, 0f)
                     drawPath.moveTo(x, y)
                     strokeBuilder = Ink.Stroke.builder().apply {
                         addPoint(Ink.Point.create(x, y, t))
@@ -233,42 +267,127 @@ class IosHandwritingView @JvmOverloads constructor(
                 }
             }
             MotionEvent.ACTION_MOVE -> {
-                if (pressedButton == null && strokeBuilder != null && y <= padAreaBottom) {
+                if (pressedButton == null && pressedCandidateIndex < 0 && strokeBuilder != null && y <= padAreaBottom) {
+                    currentMeta?.let { meta ->
+                        meta.totalDistance += hypot(x - meta.endX, y - meta.endY)
+                        meta.endX = x
+                        meta.endY = y
+                    }
                     drawPath.lineTo(x, y)
                     strokeBuilder?.addPoint(Ink.Point.create(x, y, t))
                     invalidate()
                 }
             }
-            MotionEvent.ACTION_UP -> {
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (pressedCandidateIndex >= 0) {
+                    val index = pressedCandidateIndex
+                    pressedCandidateIndex = -1
+                    val candidate = candidateOptions.getOrNull(index)
+                    if (event.actionMasked == MotionEvent.ACTION_UP && candidate != null &&
+                        candidateRects.getOrNull(index)?.contains(x, y) == true
+                    ) {
+                        FeedbackManager.performKeyFeedback(context, this, 0)
+                        onTextCommitted?.invoke(candidate)
+                        clearCanvas()
+                    }
+                    invalidate()
+                    return true
+                }
                 val btn = pressedButton
                 if (btn != null) {
-                    when (btn.id) {
-                        1 -> onSwitchToKeyboard?.invoke()
-                        2 -> clearCanvas()
-                        3 -> onSpaceClicked?.invoke()
-                        4 -> onBackspaceClicked?.invoke()
-                        5 -> onEnterClicked?.invoke()
-                        6 -> onToggleLanguage?.invoke()
+                    if (event.actionMasked == MotionEvent.ACTION_UP && btn.rect.contains(x, y)) {
+                        when (btn.id) {
+                            1 -> { FeedbackManager.performKeyFeedback(context, this, -106); onKeyAction?.invoke(-106) ?: onSwitchToKeyboard?.invoke() }
+                            2 -> { FeedbackManager.performKeyFeedback(context, this, 0); clearCanvas() }
+                            3 -> onKeyAction?.invoke(32) ?: onSpaceClicked?.invoke()
+                            4 -> onKeyAction?.invoke(-5) ?: onBackspaceClicked?.invoke()
+                            5 -> onKeyAction?.invoke(10) ?: onEnterClicked?.invoke()
+                            6 -> { FeedbackManager.performKeyFeedback(context, this, -101); onToggleLanguage?.invoke() }
+                        }
                     }
                     pressedButton = null
                     invalidate()
                     return true
                 }
-                strokeBuilder?.let { sb ->
-                    sb.addPoint(Ink.Point.create(x, y, t))
-                    inkBuilder.addStroke(sb.build())
+                if (event.actionMasked == MotionEvent.ACTION_UP) {
+                    val meta = currentMeta
+                    val sb = strokeBuilder
+                    if (meta != null && sb != null) {
+                        if (meta.isDot) {
+                            val radius = 3.5f * density
+                            drawPath.addCircle(meta.startX, meta.startY, radius, Path.Direction.CW)
+                            sb.addPoint(Ink.Point.create(meta.startX + radius, meta.startY, t + 1))
+                            sb.addPoint(Ink.Point.create(meta.startX, meta.startY + radius, t + 2))
+                            sb.addPoint(Ink.Point.create(meta.startX - radius, meta.startY, t + 3))
+                            sb.addPoint(Ink.Point.create(meta.startX, meta.startY - radius, t + 4))
+                        }
+                        inkBuilder.addStroke(sb.build())
+                        strokeMetas.add(meta)
+                    }
                     strokeBuilder = null
-                    handler.postDelayed(recognizeRunnable, 650L)
+                    currentMeta = null
+                    scheduleRecognition()
+                } else {
+                    strokeBuilder = null
+                    currentMeta = null
                 }
-                invalidate()
-            }
-            MotionEvent.ACTION_CANCEL -> {
-                pressedButton = null
-                strokeBuilder = null
                 invalidate()
             }
         }
         return true
+    }
+
+    private fun scheduleRecognition() {
+        handler.removeCallbacks(recognizeRunnable)
+        val delay = if (strokeMetas.all { it.isDot } && strokeMetas.size == 1) 420L else 320L
+        handler.postDelayed(recognizeRunnable, delay)
+    }
+
+    private fun checkDotPunctuationCandidates(): List<String>? {
+        if (strokeMetas.isEmpty() || strokeMetas.any { !it.isDot }) return null
+        if (strokeMetas.size == 2) {
+            val first = strokeMetas[0]
+            val second = strokeMetas[1]
+            val dx = abs(first.startX - second.startX)
+            val dy = abs(first.startY - second.startY)
+            if (dy > 8f * density && dy < 95f * density && dx < 45f * density) {
+                return listOf("း", "။", "၊", ":")
+            }
+        } else if (strokeMetas.size == 1) {
+            return if (isMyanmarMode) listOf("့", "။", "၊", ".") else listOf(".", ",", ":")
+        }
+        return null
+    }
+
+    private fun updateCandidateButtons(items: List<String>) {
+        candidateOptions = items
+        candidateRects.clear()
+        val gap = 5f * density
+        val height = 32f * density
+        val top = 8f * density
+        val count = items.size
+        val itemWidth = ((width - 24f * density - gap * (count - 1)) / count).coerceAtLeast(36f * density)
+        var left = (width - (itemWidth * count + gap * (count - 1))) / 2f
+        items.forEach {
+            candidateRects.add(RectF(left, top, left + itemWidth, top + height))
+            left += itemWidth + gap
+        }
+    }
+
+    private fun runHandwritingRecognition() {
+        val dots = checkDotPunctuationCandidates()
+        if (dots != null) {
+            updateCandidateButtons(dots)
+            invalidate()
+            return
+        }
+        candidateOptions = emptyList()
+        candidateRects.clear()
+        val ink = inkBuilder.build()
+        if (ink.strokes.isNotEmpty()) {
+            onInkRecognized?.invoke(ink)
+            clearCanvas()
+        }
     }
 
     fun clearCanvas() {
@@ -276,6 +395,11 @@ class IosHandwritingView @JvmOverloads constructor(
         drawPath.reset()
         inkBuilder = Ink.builder()
         strokeBuilder = null
+        currentMeta = null
+        strokeMetas.clear()
+        candidateOptions = emptyList()
+        candidateRects.clear()
+        pressedCandidateIndex = -1
         invalidate()
     }
 }
