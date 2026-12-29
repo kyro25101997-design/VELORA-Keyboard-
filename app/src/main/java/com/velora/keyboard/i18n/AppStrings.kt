@@ -129,6 +129,20 @@ object AppStrings {
             "voice_accuracy_calculate" -> if (my) "တိကျမှုတွက်ချက်ရန်" else "CALCULATE"
             "voice_accuracy_missing" -> if (my) "စာသားနှစ်ခုလုံး ထည့်ပေးပါ။" else "Enter both transcripts first."
             "voice_accuracy_result" -> if (my) "CER: %CER%%  ·  WER: %WER%%\nစာလုံးအမှား: %CERR% / %CHARS%\nစကားလုံးအမှား: %WERR% / %WORDS%\nရာခိုင်နှုန်းနည်းလေ ပိုတိကျလေ ဖြစ်သည်။" else "CER: %CER%%  ·  WER: %WER%%\nCharacter edits: %CERR% / %CHARS%\nWord edits: %WERR% / %WORDS%\nLower error rates mean better accuracy."
+            "voice_cancel" -> if (my) "ပယ်ဖျက်" else "Cancel"
+            "voice_pause" -> if (my) "ခဏရပ်" else "Pause"
+            "voice_resume" -> if (my) "ဆက်ပြော" else "Resume"
+            "voice_finish" -> if (my) "ပြီးပြီ" else "Finish"
+            "voice_paused_hint" -> if (my) "ခဏရပ်ထားသည်။ ဆက်ပြောရန် Resume ကိုနှိပ်ပါ။" else "Recording paused. Tap Resume to continue."
+            "voice_capture_wait_finish" -> if (my) "မိုက်ဖမ်းယူမှု မရပ်သေးပါ။ ခဏစောင့်ပြီး Finish ထပ်နှိပ်ပါ။" else "Microphone capture is still stopping. Wait briefly, then tap Finish again."
+            "voice_capture_wait_resume" -> if (my) "မိုက်ဖမ်းယူမှု ပိတ်နေဆဲပါ။ ခဏစောင့်ပြီး Resume ပြန်နှိပ်ပါ။" else "Microphone capture is still stopping. Wait briefly, then tap Resume again."
+            "voice_capture_wait_cancel" -> if (my) "မိုက်ဖမ်းယူမှု ပိတ်နေဆဲပါ။ ခဏစောင့်ပြီး Cancel ထပ်နှိပ်ပါ။" else "Microphone capture is still stopping. Wait briefly, then tap Cancel again."
+            "voice_capture_previous" -> if (my) "ယခင်အသံဖမ်းယူမှု မပြီးသေးပါ။ ခဏစောင့်ပါ။" else "The previous microphone capture has not finished. Please wait."
+            "voice_audio_unsupported" -> if (my) "ဤဖုန်းတွင် 16 kHz အသံဖမ်းယူမှု မရနိုင်ပါ။" else "16 kHz audio recording is not supported on this device."
+            "voice_transcription_failed" -> if (my) "အသံကို စာသားပြောင်းမရပါ။ ထပ်ကြိုးစားပါ။" else "Could not transcribe audio. Please try again."
+            "voice_idle_prompt" -> if (my) "စကားပြောရန် မိုက်ခလုတ်ကို နှိပ်ပါ" else "Tap the microphone to speak"
+            "voice_processing_wait" -> if (my) "စာသားပြောင်းလဲနေပါသည်..." else "Transcription is in progress..."
+            "voice_mic_restart_error" -> if (my) "မိုက်ခရိုဖုန်းကို ပြန်ဖွင့်မရပါ။" else "Could not restart the microphone."
             else -> key
         }
     }
