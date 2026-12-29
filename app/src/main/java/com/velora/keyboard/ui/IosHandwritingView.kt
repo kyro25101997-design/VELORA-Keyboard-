@@ -44,7 +44,7 @@ class IosHandwritingView @JvmOverloads constructor(
             invalidate()
         }
 
-    var statusHint: String = "လက်ချောင်းဖြင့် စာရေးဆွဲပါ"
+    var statusHint: String = AppStrings.text(context, "handwriting_draw_hint")
         set(value) {
             field = value
             invalidate()
@@ -65,7 +65,7 @@ class IosHandwritingView @JvmOverloads constructor(
 
     private var currentState: HandwritingState = HandwritingState.CHECKING
     private var isModelReady: Boolean = false
-    private var modelGateMessage: String = "လက်ရေးမော်ဒယ် စစ်ဆေးနေပါသည်..."
+    private var modelGateMessage: String = AppStrings.text(context, "handwriting_checking")
     private val modelGatePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val gateButtonRect = RectF()
 
@@ -305,17 +305,17 @@ class IosHandwritingView @JvmOverloads constructor(
             textPaint.color = Color.WHITE
             textPaint.textSize = 13f * density
             val actionLabel = when (currentState) {
-                HandwritingState.NEEDS_DOWNLOAD -> "မော်ဒယ် ဒေါင်းလုဒ်လုပ်မယ်"
-                HandwritingState.DOWNLOADING -> "ဒေါင်းလုဒ်လုပ်နေသည်…"
-                HandwritingState.CHECKING -> "မော်ဒယ် စစ်ဆေးနေသည်…"
-                HandwritingState.ERROR -> "TRY AGAIN"
+                HandwritingState.NEEDS_DOWNLOAD -> AppStrings.text(context, "handwriting_download_button")
+                HandwritingState.DOWNLOADING -> AppStrings.text(context, "handwriting_downloading_button")
+                HandwritingState.CHECKING -> AppStrings.text(context, "handwriting_checking_button")
+                HandwritingState.ERROR -> AppStrings.text(context, "handwriting_try_again")
                 HandwritingState.READY -> ""
             }
             canvas.drawText(actionLabel, gateButtonRect.centerX(), gateButtonRect.centerY() - (textPaint.ascent() + textPaint.descent()) / 2f, textPaint)
             if (currentState == HandwritingState.NEEDS_DOWNLOAD) {
                 textPaint.color = Color.rgb(143, 165, 192)
                 textPaint.textSize = 10f * density
-                canvas.drawText("Download ပြီးလျှင် Offline သုံးနိုင်သည်", card.centerX(), gateButtonRect.top - 10f * density, textPaint)
+                canvas.drawText(AppStrings.text(context, "handwriting_offline_note"), card.centerX(), gateButtonRect.top - 10f * density, textPaint)
             }
         }
     }
@@ -338,14 +338,10 @@ class IosHandwritingView @JvmOverloads constructor(
         isModelReady = state == HandwritingState.READY
         modelGateMessage = when (state) {
             HandwritingState.CHECKING -> AppStrings.text(context, "handwriting_checking")
-            HandwritingState.NEEDS_DOWNLOAD -> if (isMyanmarMode) {
-                "မြန်မာ Model မရှိသေးပါ။ တစ်ကြိမ် Download လုပ်ပါ။\nInternet ကို Model Download အတွက်သာ သုံးပါတယ်။\nလက်ရေးဖတ်ခြင်းကို ဖုန်းထဲမှာပဲ လုပ်ဆောင်ပါတယ်။"
-            } else {
-                "English Model မရှိသေးပါ။ တစ်ကြိမ် Download လုပ်ပါ။\nInternet ကို Model Download အတွက်သာ သုံးပါတယ်။\nလက်ရေးဖတ်ခြင်းကို ဖုန်းထဲမှာပဲ လုပ်ဆောင်ပါတယ်။"
-            }
-            HandwritingState.DOWNLOADING -> "လက်ရေးမော်ဒယ် ဒေါင်းလုဒ်ဆွဲနေသည်...\nပြီးဆုံးသည်အထိ ခဏစောင့်ပါ။"
-            HandwritingState.ERROR -> errorMessage ?: AppStrings.text(context, "handwriting_error")
-            HandwritingState.READY -> if (isMyanmarMode) AppStrings.text(context, "handwriting_ready_my") else AppStrings.text(context, "handwriting_ready_en")
+            HandwritingState.NEEDS_DOWNLOAD -> AppStrings.text(context, if (isMyanmarMode) "handwriting_need_model_my" else "handwriting_need_model_en")
+            HandwritingState.DOWNLOADING -> AppStrings.text(context, "handwriting_downloading_status")
+            HandwritingState.ERROR -> AppStrings.text(context, errorMessage ?: "handwriting_error")
+            HandwritingState.READY -> AppStrings.text(context, if (isMyanmarMode) "handwriting_ready_my_status" else "handwriting_ready_en_status")
         }
         if (state == HandwritingState.READY) statusHint = modelGateMessage
         invalidate()
@@ -356,9 +352,7 @@ class IosHandwritingView @JvmOverloads constructor(
             ready -> HandwritingState.READY
             message.startsWith("DOWNLOAD_REQUIRED:") -> HandwritingState.NEEDS_DOWNLOAD
             message.startsWith("DOWNLOADING:") -> HandwritingState.DOWNLOADING
-            message.startsWith("ERROR:") || message.contains("မအောင်မြင်") ||
-                message.contains("မတွေ့") || message.contains("မရပါ") ||
-                message.contains("ရှာမတွေ့") -> HandwritingState.ERROR
+            message.startsWith("ERROR:") -> HandwritingState.ERROR
             else -> HandwritingState.CHECKING
         }
         val displayMessage = when {
