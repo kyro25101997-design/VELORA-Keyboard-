@@ -64,10 +64,7 @@ class IosVoicePanelView @JvmOverloads constructor(
         }
     }
     private val inferenceLock = Any()
-    private val pcmLock = Any()
-    private val pcmRing = ShortArray(MAX_SAMPLES)
-    private var ringWriteIndex = 0
-    private var ringSize = 0
+    private val pcmBuffer = VoicePcmBuffer(MAX_SAMPLES)
     private var audioRecord: AudioRecord? = null
     private var recordingThread: Thread? = null
     @Volatile private var listening = false
@@ -242,6 +239,7 @@ class IosVoicePanelView @JvmOverloads constructor(
     @SuppressLint("MissingPermission")
     private fun startCapture(resetBuffer: Boolean): Boolean {
         if (listening || finalizing) return false
+        check(recordingThread?.isAlive != true) { "ယခင် Microphone Capture မပြီးသေးပါ။ ခဏစောင့်ပါ။" }
         val minimumBuffer = AudioRecord.getMinBufferSize(
             SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
         )
@@ -257,10 +255,7 @@ class IosVoicePanelView @JvmOverloads constructor(
             recorder.release()
             AppStrings.text(context, "mic_start_error")
         }
-        if (resetBuffer) synchronized(pcmLock) {
-            ringWriteIndex = 0
-            ringSize = 0
-        }
+        if (resetBuffer) pcmBuffer.clear()
         transcriptText.text = ""
         transcriptText.visibility = View.GONE
         val vad = com.velora.keyboard.voice.VoiceActivityDetector(
@@ -268,7 +263,12 @@ class IosVoicePanelView @JvmOverloads constructor(
             silenceDurationMs = VAD_SILENCE_DURATION_MS,
             speechThresholdRms = VAD_SPEECH_THRESHOLD_RMS
         )
-        recorder.startRecording()
+        try {
+            recorder.startRecording()
+        } catch (error: Exception) {
+            recorder.release()
+            throw error
+        }
         audioRecord = recorder
         paused = false
         listening = true
@@ -285,17 +285,12 @@ class IosVoicePanelView @JvmOverloads constructor(
                     if (count <= 0) continue
                     var sumSquares = 0.0
                     var reachedLimit = false
-                    synchronized(pcmLock) {
-                        val acceptedCount = minOf(count, MAX_SAMPLES - ringSize)
-                        for (i in 0 until acceptedCount) {
-                            val sample = buffer[i]
-                            pcmRing[ringWriteIndex] = sample
-                            ringWriteIndex = (ringWriteIndex + 1) % pcmRing.size
-                            ringSize++
-                            sumSquares += sample.toDouble() * sample.toDouble()
-                        }
-                        reachedLimit = ringSize >= MAX_SAMPLES
+                    val acceptedCount = pcmBuffer.append(buffer, count)
+                    for (i in 0 until acceptedCount) {
+                        val sample = buffer[i]
+                        sumSquares += sample.toDouble() * sample.toDouble()
                     }
+                    reachedLimit = pcmBuffer.size() >= MAX_SAMPLES
                     val rms = sqrt(sumSquares / count)
                     mainHandler.post { updateAmplitude((rms / 12000.0).toFloat().coerceIn(0f, 1f)) }
                     if (reachedLimit || vad.shouldStop(rms, count)) {
@@ -315,7 +310,7 @@ class IosVoicePanelView @JvmOverloads constructor(
         if (finalizing) return
         finalizing = true
         mainHandler.post { setStatusMessage(AppStrings.text(context, "voice_processing")) }
-        val samples = snapshotPcm()
+        val samples = pcmBuffer.snapshot()
         thread(name = "VELORA-Voice-Final") {
             var result = ""
             try {
@@ -328,10 +323,7 @@ class IosVoicePanelView @JvmOverloads constructor(
                 ErrorDiagnosticLogger.logSilent("Voice ONNX inference error", error)
                 mainHandler.post { setStatusMessage(error.message ?: "အသံကို စာသားပြောင်းမရပါ") }
             }
-            synchronized(pcmLock) {
-                ringWriteIndex = 0
-                ringSize = 0
-            }
+            pcmBuffer.clear()
             finalizing = false
             val committed = result.trim()
             mainHandler.post {
@@ -369,12 +361,13 @@ class IosVoicePanelView @JvmOverloads constructor(
         } catch (error: Exception) {
             ErrorDiagnosticLogger.logSilent("Voice AudioRecord release error", error)
         }
-        try { recordingThread?.join(400L) } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt()
+        if (!awaitCaptureStopped()) {
+            paused = true
+            setStatusMessage("Microphone Capture မရပ်သေးပါ။ ခဏစောင့်ပြီး Finish ထပ်နှိပ်ပါ။")
+            return
         }
-        recordingThread = null
         timerText.text = formatDuration(accumulatedRecordingMs)
-        if (snapshotPcm().size >= SAMPLE_RATE / 4 && !finalizing) {
+        if (pcmBuffer.size() >= SAMPLE_RATE / 4 && !finalizing) {
             finalizeUtterance()
             setStatusMessage(AppStrings.text(context, "voice_processing"))
         } else if (finalizing) {
@@ -402,10 +395,10 @@ class IosVoicePanelView @JvmOverloads constructor(
         try { recorder?.release() } catch (error: Exception) {
             ErrorDiagnosticLogger.logSilent("Voice pause release error", error)
         }
-        try { recordingThread?.join(400L) } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt()
+        if (!awaitCaptureStopped()) {
+            setStatusMessage("Microphone Capture ပိတ်နေဆဲပါ။ ခဏစောင့်ပြီး Resume ပြန်နှိပ်ပါ။")
+            return
         }
-        recordingThread = null
         timerText.text = formatDuration(accumulatedRecordingMs)
         pauseButton.text = "ဆက်ပြော"
         updateMicVisualState()
@@ -440,11 +433,12 @@ class IosVoicePanelView @JvmOverloads constructor(
         try { recorder?.release() } catch (error: Exception) {
             ErrorDiagnosticLogger.logSilent("Voice cancel release error", error)
         }
-        try { recordingThread?.join(400L) } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt()
+        if (!awaitCaptureStopped()) {
+            paused = true
+            setStatusMessage("Microphone Capture ပိတ်နေဆဲပါ။ ခဏစောင့်ပြီး Cancel ထပ်နှိပ်ပါ။")
+            return
         }
-        recordingThread = null
-        synchronized(pcmLock) { ringWriteIndex = 0; ringSize = 0 }
+        pcmBuffer.clear()
         accumulatedRecordingMs = 0L
         timerText.text = "00:00 / 01:00"
         transcriptText.text = ""
@@ -458,11 +452,35 @@ class IosVoicePanelView @JvmOverloads constructor(
         return "%02d:%02d / 01:00".format(seconds / 60L, seconds % 60L)
     }
 
-    private fun snapshotPcm(): ShortArray = synchronized(pcmLock) {
-        val result = ShortArray(ringSize)
-        val start = (ringWriteIndex - ringSize + pcmRing.size) % pcmRing.size
-        for (i in 0 until ringSize) result[i] = pcmRing[(start + i) % pcmRing.size]
-        result
+    /**
+     * Stop/release the active AudioRecord and wait for its reader thread to exit.
+     * A session is never resumed or finalized while an old reader can still append PCM.
+     */
+    private fun awaitCaptureStopped(): Boolean {
+        val recorder = audioRecord
+        audioRecord = null
+        try {
+            if (recorder?.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop()
+        } catch (error: Exception) {
+            ErrorDiagnosticLogger.logSilent("Voice AudioRecord stop error", error)
+        }
+        try {
+            recorder?.release()
+        } catch (error: Exception) {
+            ErrorDiagnosticLogger.logSilent("Voice AudioRecord release error", error)
+        }
+        val reader = recordingThread
+        if (reader != null && reader !== Thread.currentThread()) {
+            try {
+                reader.join(2_000L)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return false
+            }
+        }
+        if (reader?.isAlive == true) return false
+        recordingThread = null
+        return true
     }
 
     fun refreshUiLanguage() {
