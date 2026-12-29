@@ -355,8 +355,15 @@ class IosHandwritingView @JvmOverloads constructor(
             message.startsWith("ERROR:") -> HandwritingState.ERROR
             else -> HandwritingState.CHECKING
         }
-        val displayMessage = when {
+        val statusKey = when {
             message.startsWith("ERROR:") -> message.removePrefix("ERROR:")
+            message == "HW_READY_MY" -> "handwriting_ready_my_status"
+            message == "HW_READY_EN" -> "handwriting_ready_en_status"
+            else -> null
+        }
+        val displayMessage = when {
+            statusKey != null -> AppStrings.text(context, statusKey)
+            message == "HW_CHECKING" -> AppStrings.text(context, "handwriting_checking")
             message.startsWith("DOWNLOAD_REQUIRED:") || message.startsWith("DOWNLOADING:") -> ""
             else -> message
         }
