@@ -822,12 +822,14 @@ class IosKeyboardView @JvmOverloads constructor(
                                 if (!didBackspaceRepeat) {
                                     onKeyTriggered?.invoke(key, isShifted)
                                 }
+                                Unit
                             }
                             else -> {
                                 onKeyTriggered?.invoke(key, isShifted)
                                 if (isShifted && !isCapsLock && !key.isSpecial) {
                                     isShifted = false
                                 }
+                                Unit
                             }
                         }
                     }
