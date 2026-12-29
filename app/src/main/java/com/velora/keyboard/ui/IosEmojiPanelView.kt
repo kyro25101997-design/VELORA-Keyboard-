@@ -197,8 +197,8 @@ class IosEmojiPanelView @JvmOverloads constructor(
         }
         btnKeyboardIcon.background = PanelThemeHelper.createCardDrawable(theme, 5f * density, true, density)
         btnBackspaceIcon.background = PanelThemeHelper.createCardDrawable(theme, 5f * density, true, density)
-        btnKeyboardIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -106, theme.iconColor, 22f))
-        btnBackspaceIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -5, theme.iconColor, 22f))
+        btnKeyboardIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -106, theme.iconColor, 24f))
+        btnBackspaceIcon.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -5, theme.iconColor, 24f))
         invalidate()
     }
 }
