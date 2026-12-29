@@ -308,25 +308,13 @@ class IosKeyboardView @JvmOverloads constructor(
                         val textY = faceRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
                         canvas.drawText(spaceText, faceRect.centerX(), textY, textPaint)
                     }
+                    -1 -> {
+                        val iconColor = if (isShifted) theme.shiftActiveIconColor else theme.iconColor
+                        KeyIconRenderer.drawKeyIcon(canvas, -1, faceRect, iconColor, density, isShifted)
+                    }
                     10 -> {
-                        val actionLabel = getReturnKeyLabel()
-                        if (isActionReturnBlue() && actionLabel.isNotEmpty()) {
-                            keyPaint.color = theme.actionReturnBgColor
-                            canvas.drawRoundRect(faceRect, cornerRadius, cornerRadius, keyPaint)
-                            textPaint.color = theme.actionReturnTextColor
-                            textPaint.textSize = 14f * density
-                            val textY = faceRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
-                            canvas.drawText(actionLabel, faceRect.centerX(), textY, textPaint)
-                        } else {
-                            KeyIconRenderer.drawKeyIcon(
-                                canvas = canvas,
-                                code = 10,
-                                rect = faceRect,
-                                color = if (isActiveShift) theme.shiftActiveIconColor else theme.textColor,
-                                density = density,
-                                isShifted = isShifted
-                            )
-                        }
+                        val iconColor = if (isActionReturnBlue()) theme.actionReturnTextColor else theme.iconColor
+                        KeyIconRenderer.drawKeyIcon(canvas, 10, faceRect, iconColor, density)
                     }
                     else -> {
                         if (KeyIconRenderer.hasVectorIcon(key.code)) {
