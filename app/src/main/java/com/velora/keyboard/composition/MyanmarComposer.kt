@@ -233,6 +233,14 @@ object MyanmarComposer {
     private fun smartDeleteInternal(ic: InputConnection) {
         expectingStackedConsonant = false
 
+        // Delete selected text before touching the composing buffer.
+        val selected = ic.getSelectedText(0)
+        if (!selected.isNullOrEmpty()) {
+            activeBuffer.clear()
+            ic.commitText("", 1)
+            return
+        }
+
         if (activeBuffer.isNotEmpty()) {
             val len = activeBuffer.length
             if (len >= 3 &&
@@ -259,15 +267,17 @@ object MyanmarComposer {
             return
         }
 
-        val selected = ic.getSelectedText(0)
-        if (!selected.isNullOrEmpty()) {
-            ic.commitText("", 1)
-            return
-        }
-
         val before = ic.getTextBeforeCursor(6, 0)?.toString() ?: ""
         if (before.isEmpty()) {
-            ic.deleteSurroundingText(1, 0)
+            // Fallback for fields such as WebView and search boxes.
+            ic.sendKeyEvent(android.view.KeyEvent(
+                android.view.KeyEvent.ACTION_DOWN,
+                android.view.KeyEvent.KEYCODE_DEL
+            ))
+            ic.sendKeyEvent(android.view.KeyEvent(
+                android.view.KeyEvent.ACTION_UP,
+                android.view.KeyEvent.KEYCODE_DEL
+            ))
             return
         }
 
