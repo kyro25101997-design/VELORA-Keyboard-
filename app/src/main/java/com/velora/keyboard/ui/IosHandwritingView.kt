@@ -115,6 +115,14 @@ class IosHandwritingView @JvmOverloads constructor(
     private var inkBuilder = Ink.builder()
     private var strokeBuilder: Ink.Stroke.Builder? = null
     private val handler = Handler(Looper.getMainLooper())
+    private val backspaceHandler = Handler(Looper.getMainLooper())
+    private val backspaceRepeatRunnable = object : Runnable {
+        override fun run() {
+            if (pressedButton?.id != 4) return
+            onKeyAction?.invoke(-5) ?: onBackspaceClicked?.invoke()
+            backspaceHandler.postDelayed(this, 55L)
+        }
+    }
     private data class StrokeMeta(
         val startX: Float,
         val startY: Float,
@@ -458,7 +466,15 @@ class IosHandwritingView @JvmOverloads constructor(
                 }
                 val hitBtn = bottomButtons.find { it.rect.contains(x, y) }
                 if (hitBtn != null) {
+                    backspaceHandler.removeCallbacks(backspaceRepeatRunnable)
                     pressedButton = hitBtn
+                    if (hitBtn.id == 4) {
+                        markCurrentCandidateCommitted()
+                        clearCanvas()
+                        FeedbackManager.performKeyFeedback(context, this, -5)
+                        onKeyAction?.invoke(-5) ?: onBackspaceClicked?.invoke()
+                        backspaceHandler.postDelayed(backspaceRepeatRunnable, 400L)
+                    }
                     invalidate()
                     return true
                 }
@@ -495,6 +511,7 @@ class IosHandwritingView @JvmOverloads constructor(
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                backspaceHandler.removeCallbacks(backspaceRepeatRunnable)
                 if (pressedCandidateIndex >= 0) {
                     val index = pressedCandidateIndex
                     pressedCandidateIndex = -1
@@ -516,7 +533,7 @@ class IosHandwritingView @JvmOverloads constructor(
                             1 -> { commitCurrentCandidate(); clearCanvas(); onKeyAction?.invoke(-106) ?: onSwitchToKeyboard?.invoke() }
                             2 -> { FeedbackManager.performKeyFeedback(context, this, 0); onClearButtonClicked() }
                             3 -> { commitCurrentCandidate(); clearCanvas(); onKeyAction?.invoke(32) ?: onSpaceClicked?.invoke() }
-                            4 -> { markCurrentCandidateCommitted(); clearCanvas(); onKeyAction?.invoke(-5) ?: onBackspaceClicked?.invoke() }
+                            4 -> Unit // Backspace was handled immediately on ACTION_DOWN and while held.
                             5 -> { commitCurrentCandidate(); clearCanvas(); onKeyAction?.invoke(10) ?: onEnterClicked?.invoke() }
                             6 -> { FeedbackManager.performKeyFeedback(context, this, -101); onToggleLanguage?.invoke() }
                         }
@@ -553,6 +570,12 @@ class IosHandwritingView @JvmOverloads constructor(
             }
         }
         return true
+    }
+
+    override fun onDetachedFromWindow() {
+        backspaceHandler.removeCallbacksAndMessages(null)
+        pressedButton = null
+        super.onDetachedFromWindow()
     }
 
     private fun scheduleRecognition() {
