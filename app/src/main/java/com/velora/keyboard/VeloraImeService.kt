@@ -12,6 +12,11 @@ import android.os.Build
 import android.text.InputType
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.view.Window
+import android.view.FrameMetrics
+import android.os.Handler
+import android.os.HandlerThread
+import java.util.Locale
 import android.inputmethodservice.InputMethodService
 import android.view.KeyEvent
 import android.view.View
@@ -114,6 +119,105 @@ class VeloraImeService : InputMethodService() {
     private var lastKeyboardHeight = 0
     private val suggestionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var suggestionJob: Job? = null
+    private var isHandlingKeyboardKey = false
+    private var suggestionsScheduledDuringKeyHandling = false
+
+    // Measure actual IME window frame time on-device; this is telemetry, not a FPS guarantee.
+    private var frameMetricsWindow: Window? = null
+    private var frameMetricsThread: HandlerThread? = null
+    private var frameMetricsHandler: Handler? = null
+    private val frameMetricsLock = Any()
+    private var measuredFrames = 0L
+    private var slowFramesOverBudget = 0L
+    private var droppedFrameReports = 0L
+    private var worstFrameNanos = 0L
+    private val frameDurationBuckets = LongArray(8)
+    private val frameMetricsListener = Window.OnFrameMetricsAvailableListener { _, metrics, dropped ->
+        val duration = metrics.getMetric(FrameMetrics.TOTAL_DURATION)
+        if (duration > 0L) {
+            synchronized(frameMetricsLock) {
+                measuredFrames++
+                if (duration > FRAME_BUDGET_NANOS) slowFramesOverBudget++
+                if (duration > worstFrameNanos) worstFrameNanos = duration
+                droppedFrameReports += dropped.toLong()
+                val bucket = when {
+                    duration <= 4_166_667L -> 0
+                    duration <= 8_333_333L -> 1
+                    duration <= 11_111_111L -> 2
+                    duration <= 16_666_667L -> 3
+                    duration <= 33_333_333L -> 4
+                    duration <= 50_000_000L -> 5
+                    duration <= 100_000_000L -> 6
+                    else -> 7
+                }
+                frameDurationBuckets[bucket]++
+            }
+        }
+    }
+
+    private fun startFrameMetricsCollection() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
+        val targetWindow = window?.window ?: return
+        if (frameMetricsWindow !== targetWindow) {
+            stopFrameMetricsCollection()
+            val thread = HandlerThread("VELORA-FrameMetrics").apply { start() }
+            frameMetricsThread = thread
+            frameMetricsHandler = Handler(thread.looper)
+            runCatching {
+                targetWindow.addOnFrameMetricsAvailableListener(frameMetricsListener, frameMetricsHandler)
+                frameMetricsWindow = targetWindow
+            }.onFailure {
+                thread.quitSafely()
+                frameMetricsThread = null
+                frameMetricsHandler = null
+            }
+        }
+        synchronized(frameMetricsLock) {
+            measuredFrames = 0L
+            slowFramesOverBudget = 0L
+            droppedFrameReports = 0L
+            worstFrameNanos = 0L
+            frameDurationBuckets.fill(0L)
+        }
+    }
+
+    private fun stopFrameMetricsCollection() {
+        val targetWindow = frameMetricsWindow ?: return
+        runCatching { targetWindow.removeOnFrameMetricsAvailableListener(frameMetricsListener) }
+        frameMetricsWindow = null
+        val snapshot = synchronized(frameMetricsLock) {
+            Triple(listOf(measuredFrames, slowFramesOverBudget, droppedFrameReports, worstFrameNanos), frameDurationBuckets.copyOf(), Unit)
+        }
+        val values = snapshot.first
+        val buckets = snapshot.second
+        if (values[0] > 0L) {
+            fun percentileBound(percent: Double): String {
+                val target = kotlin.math.ceil(values[0] * percent).toLong()
+                var cumulative = 0L
+                val bounds = arrayOf("4.17", "8.33", "11.11", "16.67", "33.33", "50", "100", ">100")
+                for (index in buckets.indices) {
+                    cumulative += buckets[index]
+                    if (cumulative >= target) return bounds[index]
+                }
+                return ">100"
+            }
+            val worstMs = String.format(Locale.US, "%.2f", values[3] / 1_000_000.0)
+            ErrorDiagnostic.recordEvent(this,
+                "FRAME_METRICS frames=${values[0]} over8.33ms=${values[1]} droppedReports=${values[2]} " +
+                    "worstMs=$worstMs p50ms<=${percentileBound(0.50)} p95ms<=${percentileBound(0.95)}")
+        }
+    }
+
+    private fun releaseFrameMetricsCollection() {
+        stopFrameMetricsCollection()
+        frameMetricsThread?.quitSafely()
+        frameMetricsThread = null
+        frameMetricsHandler = null
+    }
+
+    private companion object {
+        const val FRAME_BUDGET_NANOS = 8_333_333L
+    }
 
     private val otpCallback: (String?) -> Unit = {
         if (::keyboardView.isInitialized) {
@@ -277,19 +381,25 @@ class VeloraImeService : InputMethodService() {
             }
             onKeyTriggered = { key, shifted ->
                 lastShiftTapTime = 0L
-                ErrorDiagnostic.recordEvent(this@VeloraImeService, "KEY label=${key.label} code=${key.code} shifted=$shifted")
-                runDiagnostic("KEY label=${key.label} code=${key.code} shifted=$shifted") {
-                    handleKey(key, shifted)
-                    if (!key.isSpecial && key.code != 32 && shiftState == ShiftState.SHIFTED) {
-                        shiftState = ShiftState.OFF
-                    }
-                    keyboardView.post {
+                isHandlingKeyboardKey = true
+                suggestionsScheduledDuringKeyHandling = false
+                try {
+                    runDiagnostic("KEY label=${key.label} code=${key.code} shifted=$shifted") {
+                        handleKey(key, shifted)
+                        if (!key.isSpecial && key.code != 32 && shiftState == ShiftState.SHIFTED) {
+                            shiftState = ShiftState.OFF
+                        }
+                        // Already on the IME main thread: avoid queueing another UI task per key.
                         keyboardView.shiftState = shiftState
                         updateEnglishAutoCaps()
-                        keyboardView.shiftState = shiftState
+                        val isPanelAction = key.code in setOf(-100, -102, -103, -104, -105, -108)
+                        if (!suggestionsScheduledDuringKeyHandling) {
+                            updateSuggestions(forceSuggestions = !isPanelAction)
+                        }
                     }
-                    val isPanelAction = key.code in setOf(-100, -102, -103, -104, -105, -108)
-                    updateSuggestions(forceSuggestions = !isPanelAction)
+                } finally {
+                    isHandlingKeyboardKey = false
+                    suggestionsScheduledDuringKeyHandling = false
                 }
             }
             onPopupCommitted = { text ->
@@ -680,6 +790,7 @@ class VeloraImeService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        startFrameMetricsCollection()
         MyanmarComposer.resetState()
         lastSpaceTapTime = 0L
         lastShiftTapTime = 0L
@@ -851,6 +962,7 @@ class VeloraImeService : InputMethodService() {
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        stopFrameMetricsCollection()
         val wasVoicePanel = currentPanel == ActivePanel.VOICE
         MyanmarComposer.commitActiveSyllable(currentInputConnection)
         if (::voicePanelView.isInitialized) voicePanelView.stopListening()
@@ -904,9 +1016,6 @@ class VeloraImeService : InputMethodService() {
             expectedComposerSelection = extracted.selectionStart to extracted.selectionEnd
         }
         onKeyTypedUpdateBar()
-        if (currentLayoutId == "en_us_ios") {
-            keyboardView.post { updateEnglishAutoCaps() }
-        }
     }
 
 
@@ -1179,11 +1288,13 @@ class VeloraImeService : InputMethodService() {
     }
 
     private fun updateSuggestions(forceSuggestions: Boolean = false) {
+        if (isHandlingKeyboardKey) suggestionsScheduledDuringKeyHandling = true
         scheduleTopBarSuggestions(forceSuggestions)
     }
 
     private fun onKeyTypedUpdateBar() {
         clipboardManager.dismissQuickPaste()
+        if (isHandlingKeyboardKey) suggestionsScheduledDuringKeyHandling = true
         scheduleTopBarSuggestions(forceSuggestions = true)
     }
 
@@ -1270,6 +1381,7 @@ class VeloraImeService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        releaseFrameMetricsCollection()
         suggestionJob?.cancel()
         suggestionScope.cancel()
         getSharedPreferences("velora_keyboard_prefs", MODE_PRIVATE)
