@@ -45,13 +45,6 @@
         "isSpecial": false
       },
       {
-        "label": "မ",
-        "commit": "မ",
-        "code": 4121,
-        "weight": 1,
-        "isSpecial": false
-      },
-      {
         "label": "အ",
         "commit": "အ",
         "code": 4129,
@@ -247,13 +240,6 @@
         "isSpecial": false
       },
       {
-        "label": "ူ",
-        "commit": "ူ",
-        "code": 4144,
-        "weight": 1,
-        "isSpecial": false
-      },
-      {
         "label": "း",
         "commit": "း",
         "code": 4152,
@@ -408,45 +394,6 @@
           "ဓ",
           "ဒ္ဒ",
           "ဒ္ဓ"
-        ],
-        "weight": 1,
-        "isSpecial": false
-      },
-      {
-        "label": "ဓ",
-        "commit": "ဓ",
-        "code": 4115,
-        "shift": "ဧ",
-        "shiftCode": 4135,
-        "popup": [
-          "ဧ",
-          "ဓ္ဓ"
-        ],
-        "weight": 1,
-        "isSpecial": false
-      },
-      {
-        "label": "ည",
-        "commit": "ည",
-        "code": 4106,
-        "shift": "ဉ",
-        "shiftCode": 4105,
-        "popup": [
-          "ဉ",
-          "ည္ည"
-        ],
-        "weight": 1,
-        "isSpecial": false
-      },
-      {
-        "label": "ဟ",
-        "commit": "ဟ",
-        "code": 4127,
-        "shift": "ှ",
-        "shiftCode": 4158,
-        "popup": [
-          "ှ",
-          "ဟှ"
         ],
         "weight": 1,
         "isSpecial": false
