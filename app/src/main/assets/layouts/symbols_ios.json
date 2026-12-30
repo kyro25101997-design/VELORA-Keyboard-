@@ -154,52 +154,38 @@
         "isSpecial": true
       },
       {
-        "label": "။",
-        "commit": "။",
-        "code": 4171,
-        "shift": "၎",
+        "label": ".",
+        "commit": ".",
+        "code": 46,
+        "shift": "°",
         "weight": 1
       },
       {
-        "label": "၊",
-        "commit": "၊",
-        "code": 4170,
-        "shift": "၏",
+        "label": ",",
+        "commit": ",",
+        "code": 44,
+        "shift": "±",
         "weight": 1
       },
       {
         "label": "?",
         "commit": "?",
         "code": 63,
-        "shift": "ဤ",
+        "shift": "×",
         "weight": 1
       },
       {
         "label": "!",
         "commit": "!",
         "code": 33,
-        "shift": "ဥ",
+        "shift": "÷",
         "weight": 1
       },
       {
         "label": "'",
         "commit": "'",
         "code": 39,
-        "shift": "ဦ",
-        "weight": 1
-      },
-      {
-        "label": "၌",
-        "commit": "၌",
-        "code": 4172,
-        "shift": "ဧ",
-        "weight": 1
-      },
-      {
-        "label": "၍",
-        "commit": "၍",
-        "code": 4173,
-        "shift": "ဪ",
+        "shift": "™",
         "weight": 1
       },
       {
