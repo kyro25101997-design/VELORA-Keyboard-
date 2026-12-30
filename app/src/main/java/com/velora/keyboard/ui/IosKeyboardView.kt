@@ -674,7 +674,7 @@ class IosKeyboardView @JvmOverloads constructor(
             glassFillPaint.shader = pressedFillShader
         } else {
             glassFillPaint.shader = LinearGradient(0f, faceRect.top, 0f, faceRect.bottom,
-                colors.first, colors.second, Shader.TileMode.CLAMP)
+                fillTop, fillBottom, Shader.TileMode.CLAMP)
         }
         canvas.drawRoundRect(faceRect, radius, radius, glassFillPaint)
         glassFillPaint.shader = null
