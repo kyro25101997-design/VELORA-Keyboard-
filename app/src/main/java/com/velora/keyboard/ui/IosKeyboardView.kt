@@ -634,26 +634,43 @@ class IosKeyboardView @JvmOverloads constructor(
         keyPaint.color = theme.keyShadowColor
         canvas.drawRoundRect(shadowRect, radius, radius, keyPaint)
 
-        val colors = when {
-            key.code == 10 && isActionReturnBlue() ->
-                theme.actionReturnBgColor to if (theme.isGlassStyle) theme.actionReturnBottomColor else theme.actionReturnBgColor
-            key.code == -1 && currentLoadedLayoutId != "symbols_ios" &&
-                (isShifted || isCapsLock) ->
-                Color.WHITE to Color.WHITE
-            isPressed && key.isSpecial -> theme.keySpecialPressedColor to if (theme.isGlassStyle) theme.keyPressedBottomColor else theme.keySpecialPressedColor
-            isPressed -> theme.keyPressedColor to if (theme.isGlassStyle) theme.keyPressedBottomColor else theme.keyPressedColor
-            key.isSpecial -> theme.keySpecialColor to if (theme.isGlassStyle) theme.keySpecialBottomColor else theme.keySpecialColor
-            else -> theme.keyNormalColor to if (theme.isGlassStyle) theme.keyNormalBottomColor else theme.keyNormalColor
+        val fillTop: Int
+        val fillBottom: Int
+        when {
+            key.code == 10 && isActionReturnBlue() -> {
+                fillTop = theme.actionReturnBgColor
+                fillBottom = if (theme.isGlassStyle) theme.actionReturnBottomColor else theme.actionReturnBgColor
+            }
+            key.code == -1 && currentLoadedLayoutId != "symbols_ios" && (isShifted || isCapsLock) -> {
+                fillTop = Color.WHITE
+                fillBottom = Color.WHITE
+            }
+            isPressed && key.isSpecial -> {
+                fillTop = theme.keySpecialPressedColor
+                fillBottom = if (theme.isGlassStyle) theme.keyPressedBottomColor else theme.keySpecialPressedColor
+            }
+            isPressed -> {
+                fillTop = theme.keyPressedColor
+                fillBottom = if (theme.isGlassStyle) theme.keyPressedBottomColor else theme.keyPressedColor
+            }
+            key.isSpecial -> {
+                fillTop = theme.keySpecialColor
+                fillBottom = if (theme.isGlassStyle) theme.keySpecialBottomColor else theme.keySpecialColor
+            }
+            else -> {
+                fillTop = theme.keyNormalColor
+                fillBottom = if (theme.isGlassStyle) theme.keyNormalBottomColor else theme.keyNormalColor
+            }
         }
         faceRect.set(rect.left, rect.top, rect.right, rect.bottom - offset)
         if (!theme.isGlassStyle) {
-            keyPaint.color = colors.first
+            keyPaint.color = fillTop
             canvas.drawRoundRect(faceRect, radius, radius, keyPaint)
             return
         }
 
         if (isPressed) {
-            ensurePressedKeyShaders(key, faceRect, colors.first, colors.second)
+            ensurePressedKeyShaders(key, faceRect, fillTop, fillBottom)
             glassFillPaint.shader = pressedFillShader
         } else {
             glassFillPaint.shader = LinearGradient(0f, faceRect.top, 0f, faceRect.bottom,
