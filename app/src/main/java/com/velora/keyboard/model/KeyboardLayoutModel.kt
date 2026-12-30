@@ -24,8 +24,8 @@ data class KeyboardLayoutSpec(
 )
 
 object LayoutJsonLoader {
-    // U+1000..U+1020 contains the 33 Myanmar consonants.
-    val MYANMAR_33_CONSONANTS: Set<String> = (0x1000..0x1020)
+    // U+1000..U+1021 contains all 34 Myanmar consonants.
+    val MYANMAR_34_CONSONANTS: Set<String> = (0x1000..0x1021)
         .map { it.toChar().toString() }
         .toSet()
 
@@ -82,27 +82,29 @@ object LayoutJsonLoader {
         }
 
         val spec = KeyboardLayoutSpec(id, locale, rows)
-        if (locale == "my_MM") validateMyanmar33NoDuplicates(spec)
+        if (locale == "my_MM") validateMyanmar34NoDuplicates(spec)
         return spec
     }
 
-    fun validateMyanmar33NoDuplicates(spec: KeyboardLayoutSpec) {
-        val committedConsonants = spec.rows.flatten()
-            .mapNotNull { it.commit }
-            .filter { it in MYANMAR_33_CONSONANTS }
-        val duplicates = committedConsonants.groupingBy { it }.eachCount().filter { it.value > 1 }
-        require(duplicates.isEmpty()) { "Duplicate Myanmar consonants found: ${duplicates.keys}" }
-
-        // Shift-layer consonants and long-press popup consonants count too:
-        // some consonants are intentionally available only through a key popup.
-        // Keep this rule aligned with MyanmarLayoutValidationTest.
+    fun validateMyanmar34NoDuplicates(spec: KeyboardLayoutSpec) {
         val keys = spec.rows.flatten()
-        val availableConsonants = (
-            committedConsonants +
-                keys.mapNotNull { it.shift }.filter { it in MYANMAR_33_CONSONANTS } +
-                keys.flatMap { key -> key.popup.filter { it in MYANMAR_33_CONSONANTS } }
-            ).toSet()
-        val missing = MYANMAR_33_CONSONANTS - availableConsonants
-        require(missing.isEmpty()) { "Missing Myanmar consonants across layers: $missing" }
+        val primaryConsonants = keys.flatMap { key ->
+            listOfNotNull(key.commit, key.shift)
+        }.filter { it in MYANMAR_34_CONSONANTS }
+
+        val duplicates = primaryConsonants.groupingBy { it }.eachCount()
+            .filterValues { it > 1 }
+        require(duplicates.isEmpty()) {
+            "Duplicate Myanmar consonants across Normal/Shifted layers: ${duplicates.keys}"
+        }
+
+        val available = primaryConsonants.toSet()
+        val missing = MYANMAR_34_CONSONANTS - available
+        require(missing.isEmpty()) {
+            "Missing Myanmar consonants across Normal/Shifted layers: $missing"
+        }
+        require(primaryConsonants.size == MYANMAR_34_CONSONANTS.size) {
+            "Expected exactly 34 unique Myanmar consonants, found ${primaryConsonants.size}"
+        }
     }
 }
