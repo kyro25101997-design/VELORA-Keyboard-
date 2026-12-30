@@ -62,7 +62,7 @@ class IosKeyboardView @JvmOverloads constructor(
     var layoutSpec: KeyboardLayoutSpec? = null
         set(value) {
             field = value
-            invalidateKeycapCache()
+            invalidateStaticLayer(rebuildNow = false)
             currentLoadedLayoutId = value?.id ?: currentLoadedLayoutId
             pressedKey = null
             activePopupKey = null
@@ -74,7 +74,8 @@ class IosKeyboardView @JvmOverloads constructor(
         set(value) {
             if (field != value) {
                 field = value
-                invalidateKeycapCache()
+                computeBounds(width.toFloat(), height.toFloat())
+                invalidateStaticLayer()
                 invalidate()
             }
         }
@@ -184,8 +185,8 @@ class IosKeyboardView @JvmOverloads constructor(
         fun add(text: String) {
             val display = formatMyanmarDisplayText(text)
             if (cachedTextWidths.containsKey(display)) return
-            val widths = FloatArray(4)
-            val sizes = floatArrayOf(14f, 17f, 18f, 28f)
+            val widths = FloatArray(5)
+            val sizes = floatArrayOf(14f, 17f, 18f, 21f, 28f)
             textPaint.typeface = keyTypeface
             for (i in sizes.indices) {
                 textPaint.textSize = sizes[i] * density
@@ -310,6 +311,7 @@ class IosKeyboardView @JvmOverloads constructor(
         if (pressedKey?.code == 32) {
             isTrackpadMode = true
             trackpadRemainder = 0f
+            invalidateStaticLayer()
             invalidate()
         }
     }
@@ -375,7 +377,7 @@ class IosKeyboardView @JvmOverloads constructor(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         computeBounds(w.toFloat(), h.toFloat())
-        invalidateKeycapCache()
+        invalidateStaticLayer()
         cachedGlassShader = if (h > 0 && theme.bgColor != theme.bgGradientEndColor) {
             LinearGradient(
                 0f, 0f, 0f, h.toFloat(),
@@ -432,7 +434,7 @@ class IosKeyboardView @JvmOverloads constructor(
     fun setImeActionType(action: Int, isMyanmar: Boolean) {
         imeActionType = action
         isMyanmarLayout = isMyanmar
-        invalidateKeycapCache()
+        invalidateStaticLayer()
         invalidate()
     }
 
@@ -544,7 +546,8 @@ class IosKeyboardView @JvmOverloads constructor(
         try {
             val widths = cachedTextWidths[displayText]
             val widthIndex = when {
-                prevSize >= 27f * density -> 3
+                prevSize >= 27f * density -> 4
+                prevSize >= 20f * density -> 3
                 prevSize >= 17.5f * density -> 2
                 prevSize >= 16f * density -> 1
                 else -> 0
