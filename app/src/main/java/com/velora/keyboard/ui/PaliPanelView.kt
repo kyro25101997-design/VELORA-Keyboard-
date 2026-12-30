@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.SoundEffectConstants
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -20,7 +21,7 @@ import com.velora.keyboard.feedback.KeyFeedbackManager
 import com.velora.keyboard.i18n.AppStrings
 import com.velora.keyboard.theme.KeyboardTheme
 
-/** Fully programmatic, vertically scrollable Pali conjunct picker. */
+/** Programmatic, theme-aware Pali conjunct and ready-to-type word picker. */
 class PaliPanelView(
     context: Context,
     private val onConjunctSelected: (String) -> Unit,
@@ -40,20 +41,31 @@ class PaliPanelView(
             repeatHandler.postDelayed(this, 55L)
         }
     }
+
     private val keyTypeface: Typeface by lazy(LazyThreadSafetyMode.NONE) {
         try { Typeface.createFromAsset(context.assets, "fonts/Pyidaungsu.ttf") }
         catch (_: Exception) { Typeface.DEFAULT }
     }
-    private data class Group(val my: String, val en: String, val keys: List<String>)
+
+    private data class Group(
+        val my: String,
+        val en: String,
+        val keys: List<String>,
+        val columns: Int = 5
+    )
+
     private val groups = listOf(
         Group("ကဝဂ်", "Ka-varga", listOf("က္က", "က္ခ", "ဂ္ဂ", "ဂ္ဃ", "င်္က", "င်္ခ", "င်္ဂ", "င်္ဃ")),
         Group("စဝဂ်", "Ca-varga", listOf("စ္စ", "စ္ဆ", "ဇ္ဇ", "ဇ္ဈ", "ဉ္စ", "ဉ္ဆ", "ဉ္ဇ", "ဉ္ဈ")),
         Group("ဋဝဂ်", "Ta-varga 1", listOf("ဋ္ဋ", "ဋ္ဌ", "ဍ္ဍ", "ဍ္ဎ", "ဏ္ဋ", "ဏ္ဌ", "ဏ္ဍ", "ဏ္ဎ", "ဏှ")),
         Group("တဝဂ်", "Ta-varga 2", listOf("တ္တ", "တ္ထ", "ဒ္ဒ", "ဒ္ဓ", "န္တ", "န္ထ", "န္ဒ", "န္ဓ", "န္န")),
         Group("ပဝဂ်", "Pa-varga", listOf("ပ္ပ", "ပ္ဖ", "ဗ္ဗ", "ဗ္ဘ", "မ္ပ", "မ္ဖ", "မ္ဗ", "မ္ဘ", "မ္မ")),
-        Group("အဝဂ်နှင့် အထူးအဆင့်များ", "A-varga & Special Conjuncts", listOf("ယျ", "လ္လ", "ဝှ", "ဿ", "သ္မ", "ဠှ", "က္ကျ", "တ္တြ", "ဒ္ဒြ", "န္ဒြ", "ပ္ပျ", "မ္မျ")),
-        Group("စာပေသုံး အထူးစာလုံးဆင့်များ", "Extended Literary Conjuncts", listOf("ဟ္မ", "ဟ္န", "ဟ္လ", "ဟ္ဝ", "သ္သ", "သ္န", "သ္ပ", "သ္ယ", "သ္ဝ", "လ္ယ", "လ္ဟ", "ယှ", "က္ခြ", "ဂ္ဂြ", "တ္ထြ", "ဒ္ဓြ", "န္တြ", "ပ္ပြ", "ဗ္ဗြ", "မ္ဘြ"))
+        Group("အဝဂ် နှင့် အထူးအဆင့်များ", "A-varga & Special Conjuncts", listOf("ယျ", "လ္လ", "ဝှ", "ဿ", "သ္မ", "ဠှ", "က္ကျ", "တ္တြ", "ဒ္ဒြ", "န္ဒြ", "ပ္ပျ", "မ္မျ")),
+        Group("စာပေသုံး အထူးစာလုံးဆင့်များ", "Extended Literary Conjuncts", listOf("ဟ္မ", "ဟ္န", "ဟ္လ", "ဟ္ဝ", "သ္သ", "သ္န", "သ္ပ", "သ္ယ", "သ္ဝ", "လ္ယ", "လ္ဟ", "ယှ", "က္ခြ", "ဂ္ဂြ", "တ္ထြ", "ဒ္ဓြ", "န္တြ", "ပ္ပြ", "ဗ္ဗြ", "မ္ဘြ")),
+        Group("ယပင့်ဆင့် နှင့် အထူးတွဲဖက်များ", "Ya-conjuncts & Special Pairs", listOf("က္လ", "က္ဝ", "ခ္ယ", "ဂ္ယ", "ဃ္ယ", "စ္ယ", "ဇ္ယ", "တ္ယ", "ဒ္ယ", "ဓ္ယ", "န္ယ", "ပ္ယ", "ဗ္ယ", "ဘ္ယ", "မ္ယ")),
+        Group("ရိုက်ရခက်သော ပါဠ်ဆင့် စကားလုံးများ", "Ready-to-Type Stacked Words", listOf("သင်္က", "သင်္ခ", "သင်္ဂ", "မင်္ဂ", "မန္တ", "စန္ဒ", "ဣန္ဒြေ", "အိန္ဒြေ", "ဥက္ကဋ္ဌ", "ပဋ္ဌာန်း", "သစ္စာ", "ပညာ", "ဝိဇ္ဇာ", "ပစ္စည်း", "မေတ္တာ", "ဗြဟ္မာ", "သင်္ဘော", "ပုဏ္ဏား", "တိရစ္ဆာန်", "ဘဏ္ဍာ"), 4)
     )
+
     private val actionBar: LinearLayout
 
     init {
@@ -63,10 +75,18 @@ class PaliPanelView(
         scroll.isFillViewport = false
         scroll.isVerticalScrollBarEnabled = false
         scroll.overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
-        scroll.addView(content, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        scroll.isSmoothScrollingEnabled = true
+        scroll.addView(content, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        addView(scroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
         actionBar = buildBottomBar()
-        addView(actionBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
+        addView(actionBar, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
+        ))
         buildGroups()
         applyTheme(activeTheme)
     }
@@ -83,37 +103,45 @@ class PaliPanelView(
                 setPadding(dp(12), dp(10), dp(12), dp(4))
                 isSingleLine = true
             }
-            content.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34)))
+            content.addView(header, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(34)
+            ))
+
+            val columns = group.columns
             val grid = GridLayout(context).apply {
-                columnCount = 5
-                rowCount = (group.keys.size + 4) / 5
+                columnCount = columns
+                rowCount = (group.keys.size + columns - 1) / columns
                 alignmentMode = GridLayout.ALIGN_BOUNDS
                 useDefaultMargins = false
             }
             group.keys.forEachIndexed { index, value ->
                 val key = TextView(context).apply {
                     text = value
-                    textSize = 19f
+                    textSize = if (columns == 4) 17f else 19f
                     typeface = keyTypeface
                     gravity = Gravity.CENTER
+                    includeFontPadding = false
                     isClickable = true
                     isFocusable = true
                     setOnClickListener {
                         KeyFeedbackManager.performFeedback(this, 0)
+                        playSoundEffect(SoundEffectConstants.CLICK)
                         onConjunctSelected(value)
                     }
                 }
                 val lp = GridLayout.LayoutParams(
-                    GridLayout.spec(index / 5, 1f),
-                    GridLayout.spec(index % 5, 1f)
+                    GridLayout.spec(index / columns, 1f),
+                    GridLayout.spec(index % columns, 1f)
                 ).apply {
                     width = 0
-                    height = dp(43)
+                    height = dp(if (columns == 4) 48 else 43)
                     setMargins(dp(3), dp(3), dp(3), dp(3))
                 }
                 grid.addView(key, lp)
             }
-            content.addView(grid, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            content.addView(grid, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
         }
     }
 
@@ -124,12 +152,17 @@ class PaliPanelView(
             setPadding(dp(10), dp(4), dp(10), dp(4))
         }
         val abc = TextView(context).apply {
-            text = "ABC"
+            text = if (AppStrings.isMyanmarUi(context)) "ကခဂ" else "ABC"
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             isClickable = true
-            setOnClickListener { onBackToKeyboard() }
+            isFocusable = true
+            setOnClickListener {
+                KeyFeedbackManager.performFeedback(this, -106)
+                playSoundEffect(SoundEffectConstants.CLICK)
+                onBackToKeyboard()
+            }
         }
         val spacer = View(context)
         val delete = TextView(context).apply {
@@ -143,6 +176,7 @@ class PaliPanelView(
                     MotionEvent.ACTION_DOWN -> {
                         repeatingDelete = true
                         KeyFeedbackManager.performFeedback(v, -5)
+                        playSoundEffect(SoundEffectConstants.CLICK)
                         onBackspace()
                         repeatHandler.postDelayed(repeatDelete, 420L)
                         true
@@ -215,5 +249,4 @@ class PaliPanelView(
     }
 
     private fun dp(value: Int) = (value * density).toInt()
-    private fun dp(value: Float) = (value * density).toInt()
 }
