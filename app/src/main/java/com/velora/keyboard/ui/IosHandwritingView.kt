@@ -18,6 +18,7 @@ import android.text.TextPaint
 import android.text.TextUtils
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
@@ -191,6 +192,13 @@ class IosHandwritingView @JvmOverloads constructor(
     private var pressedButton: PadButton? = null
     private var padAreaBottom = 0f
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        // Re-check/reattach the model-ready callback whenever the panel is attached.
+        // The manager owns the ML Kit task; its success callback switches this view to READY.
+        post { ensureHandwritingModelReady() }
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val height = (240f * density).toInt()
@@ -350,6 +358,31 @@ class IosHandwritingView @JvmOverloads constructor(
             messageLayout?.draw(canvas)
             canvas.restore()
 
+            if (currentState == HandwritingState.DOWNLOADING) {
+                // ML Kit RemoteModelManager exposes completion/failure, not byte progress.
+                // Keep an animated indeterminate indicator visible instead of a frozen 0% bar.
+                val barWidth = (card.width() - 52f * density).coerceAtLeast(1f * density)
+                val barHeight = 5f * density
+                val barLeft = card.centerX() - barWidth / 2f
+                val barTop = messageTop + (messageLayout?.height ?: 0) + 10f * density
+                val barRect = RectF(barLeft, barTop, barLeft + barWidth, barTop + barHeight)
+                modelGatePaint.color = Color.argb(75, 190, 215, 245)
+                canvas.drawRoundRect(barRect, barHeight, barHeight, modelGatePaint)
+                val segmentWidth = barWidth * 0.34f
+                val travel = (barWidth + segmentWidth).coerceAtLeast(1f)
+                val phase = ((SystemClock.uptimeMillis() % 1200L).toFloat() / 1200f)
+                val segmentLeft = barLeft - segmentWidth + travel * phase
+                modelGatePaint.color = Color.rgb(112, 184, 255)
+                canvas.save()
+                canvas.clipRect(barRect)
+                canvas.drawRoundRect(
+                    RectF(segmentLeft, barTop, segmentLeft + segmentWidth, barTop + barHeight),
+                    barHeight, barHeight, modelGatePaint
+                )
+                canvas.restore()
+                postInvalidateDelayed(32L)
+            }
+
             val buttonTop = (card.bottom - 56f * density).coerceAtLeast(
                 messageTop + (messageLayout?.height ?: 0) + 10f * density
             )
@@ -445,7 +478,11 @@ class IosHandwritingView @JvmOverloads constructor(
         if (!isModelReady) {
             if (event.actionMasked == MotionEvent.ACTION_UP && gateButtonRect.contains(event.x, event.y)) {
                 when (currentState) {
-                    HandwritingState.NEEDS_DOWNLOAD -> onDownloadHandwritingModel?.invoke()
+                    HandwritingState.NEEDS_DOWNLOAD -> {
+                        // Show activity immediately; ML Kit does not expose byte-level progress.
+                        updateHandwritingState(HandwritingState.DOWNLOADING)
+                        onDownloadHandwritingModel?.invoke()
+                    }
                     HandwritingState.ERROR -> ensureHandwritingModelReady()
                     else -> Unit
                 }
