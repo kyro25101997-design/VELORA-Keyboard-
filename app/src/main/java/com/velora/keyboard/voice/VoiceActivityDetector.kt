@@ -2,21 +2,26 @@ package com.velora.keyboard.voice
 
 /**
  * RMS-based VAD gate for 16 kHz mono PCM16 capture.
- * Leading silence is ignored until speech has been detected.
+ * An 8-second leading-silence timeout prevents idle microphones from being
+ * transcribed; after speech begins, 2.5 seconds of silence ends the utterance.
  */
 internal class VoiceActivityDetector(
     private val sampleRate: Int = 16_000,
-    private val silenceDurationMs: Long = 1_500L,
-    private val speechThresholdRms: Double = 500.0
+    private val initialSpeechTimeoutMs: Long = 8_000L,
+    private val silenceDurationMs: Long = 2_500L,
+    private val speechThresholdRms: Double = 500.0,
+    initialSpeechDetected: Boolean = false
 ) {
     init {
         require(sampleRate > 0)
+        require(initialSpeechTimeoutMs > 0L)
         require(silenceDurationMs > 0L)
         require(speechThresholdRms >= 0.0)
     }
 
+    private var leadingSilenceMs = 0L
     private var silenceMs = 0L
-    var hasDetectedSpeech: Boolean = false
+    var hasDetectedSpeech: Boolean = initialSpeechDetected
         private set
 
     fun shouldStop(rms: Double, sampleCount: Int): Boolean {
@@ -27,7 +32,10 @@ internal class VoiceActivityDetector(
             silenceMs = 0L
             return false
         }
-        if (!hasDetectedSpeech) return false
+        if (!hasDetectedSpeech) {
+            leadingSilenceMs += blockDurationMs
+            return leadingSilenceMs >= initialSpeechTimeoutMs
+        }
         silenceMs += blockDurationMs
         return silenceMs >= silenceDurationMs
     }
