@@ -48,6 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1198,6 +1199,7 @@ class VeloraImeService : InputMethodService() {
         suggestionJob?.cancel()
         suggestionJob = suggestionScope.launch {
             try {
+                delay(24L)
                 if (currentPanel != ActivePanel.KEYBOARD || !::keyboardView.isInitialized) return@launch
                 if (isPasswordInput) {
                     keyboardView.showSuggestions(emptyList(), hasActiveTyping = false, forceSuggestions = true)
