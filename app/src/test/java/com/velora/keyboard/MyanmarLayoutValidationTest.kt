@@ -26,28 +26,33 @@ class MyanmarLayoutValidationTest {
     }
 
     @Test
-    fun myanmarLayout_containsAll33Consonants_withoutDuplicates() {
+    fun myanmarLayout_containsAll34Consonants_withoutDuplicates() {
         val layout = readLayout("my_mm_ios.json")
         assertEquals("my_MM", layout.getString("locale"))
 
-        val consonants = (0x1000..0x1020).map { it.toChar().toString() }.toSet()
+        val consonants = (0x1000..0x1021).map { it.toChar().toString() }.toSet()
         val keys = allKeyObjects(layout)
-        val committed = keys.mapNotNull { key ->
-            key.optString("commit").takeIf { it in consonants }
+        val primary = keys.flatMap { key ->
+            listOf(
+                key.optString("commit").takeIf { it in consonants },
+                key.optString("shift").takeIf { it in consonants }
+            ).filterNotNull()
         }
-        val duplicates = committed.groupingBy { it }.eachCount().filterValues { it > 1 }
-        assertTrue("Duplicate Myanmar consonants: ${duplicates.keys}", duplicates.isEmpty())
-
-        val available = (committed +
-            keys.mapNotNull { key -> key.optString("shift").takeIf { it in consonants } } +
-            keys.flatMap { key ->
-                val popup = key.optJSONArray("popup") ?: return@flatMap emptyList()
-                (0 until popup.length()).mapNotNull { index ->
-                    popup.optString(index).takeIf { it in consonants }
-                }
-            }).toSet()
-        val missing = consonants - available
+        val duplicates = primary.groupingBy { it }.eachCount().filterValues { it > 1 }
+        assertTrue("Duplicate Myanmar consonants across layers: ${duplicates.keys}", duplicates.isEmpty())
+        assertEquals("Every consonant must appear exactly once", 34, primary.size)
+        val missing = consonants - primary.toSet()
         assertTrue("Missing Myanmar consonants: $missing", missing.isEmpty())
+
+        val expectedSpecial = setOf("ဋ္ဌ", "ဏ္ဍ", "၎င်း", "ဪ", "င်္")
+        val visibleValues = keys.flatMap { key ->
+            listOfNotNull(
+                key.optString("commit").takeIf { it.isNotEmpty() },
+                key.optString("shift").takeIf { it.isNotEmpty() }
+            )
+        }.toSet()
+        assertTrue("Missing stacked/special forms", visibleValues.containsAll(expectedSpecial))
+        assertTrue("No empty key labels", keys.all { it.optString("label").isNotBlank() })
     }
 
     @Test
