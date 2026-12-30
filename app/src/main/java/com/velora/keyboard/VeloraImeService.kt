@@ -121,6 +121,7 @@ class VeloraImeService : InputMethodService() {
     private var suggestionJob: Job? = null
     private var isHandlingKeyboardKey = false
     private var suggestionsScheduledDuringKeyHandling = false
+    private var autoCapsUpdatedDuringKeyHandling = false
 
     // Measure actual IME window frame time on-device; this is telemetry, not a FPS guarantee.
     private var frameMetricsWindow: Window? = null
@@ -377,6 +378,7 @@ class VeloraImeService : InputMethodService() {
                 lastShiftTapTime = 0L
                 isHandlingKeyboardKey = true
                 suggestionsScheduledDuringKeyHandling = false
+                autoCapsUpdatedDuringKeyHandling = false
                 try {
                     runDiagnostic("KEY label=${key.label} code=${key.code} shifted=$shifted") {
                         handleKey(key, shifted)
@@ -385,7 +387,7 @@ class VeloraImeService : InputMethodService() {
                         }
                         // Already on the IME main thread: avoid queueing another UI task per key.
                         keyboardView.shiftState = shiftState
-                        updateEnglishAutoCaps()
+                        if (!autoCapsUpdatedDuringKeyHandling) updateEnglishAutoCaps()
                         val isPanelAction = key.code in setOf(-100, -102, -103, -104, -105, -108)
                         if (!suggestionsScheduledDuringKeyHandling) {
                             updateSuggestions(forceSuggestions = !isPanelAction)
@@ -394,6 +396,7 @@ class VeloraImeService : InputMethodService() {
                 } finally {
                     isHandlingKeyboardKey = false
                     suggestionsScheduledDuringKeyHandling = false
+                    autoCapsUpdatedDuringKeyHandling = false
                 }
             }
             onPopupCommitted = { text ->
@@ -1014,6 +1017,7 @@ class VeloraImeService : InputMethodService() {
 
 
     private fun updateEnglishAutoCaps() {
+        if (isHandlingKeyboardKey) autoCapsUpdatedDuringKeyHandling = true
         if (!::keyboardView.isInitialized) return
         if (currentLayoutId != "en_us_ios" || isPasswordInput || isCapsLock) return
         val ic = currentInputConnection ?: return
