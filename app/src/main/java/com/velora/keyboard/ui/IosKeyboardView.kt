@@ -393,9 +393,9 @@ class IosKeyboardView @JvmOverloads constructor(
             // Fit wide Myanmar glyphs and stacked conjuncts inside every keycap,
             // floating preview bubble, and long-press popup item.
             val measuredWidth = paint.measureText(displayText)
-            val maxTextWidth = targetRect.width() * 0.78f
+            val maxTextWidth = targetRect.width() * 0.90f
             if (measuredWidth > maxTextWidth && measuredWidth > 0f) {
-                val scaleFactor = maxTextWidth / measuredWidth
+                val scaleFactor = (maxTextWidth / measuredWidth).coerceAtLeast(0.72f)
                 paint.textSize = prevSize * scaleFactor
             }
 
