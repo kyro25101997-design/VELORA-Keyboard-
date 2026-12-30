@@ -95,6 +95,9 @@ class VeloraImeService : InputMethodService() {
                     val percent = Regex("(\\d{1,3})%").find(status)?.groupValues?.get(1)?.toIntOrNull()
                     if (::voicePanelView.isInitialized) voicePanelView.showDownloadGate(!done, status, percent)
                     if (done && status.startsWith("✓")) {
+                        // A verified new version is now active; reload it before the next session.
+                        naraSarEngine.invalidateLoadedState()
+                        isVoiceModelLoaded = false
                         if (::voicePanelView.isInitialized) voicePanelView.showVoiceReadyUi()
                         prepareInstalledVoiceModel(autoStartAfterReady = true)
                     }
