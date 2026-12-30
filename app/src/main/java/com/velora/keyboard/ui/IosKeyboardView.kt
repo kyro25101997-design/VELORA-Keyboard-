@@ -45,6 +45,7 @@ class IosKeyboardView @JvmOverloads constructor(
             cachedGlassShader = if (height > 0 && value.bgColor != value.bgGradientEndColor) {
                 LinearGradient(0f, 0f, 0f, height.toFloat(), value.bgColor, value.bgGradientEndColor, Shader.TileMode.CLAMP)
             } else null
+            pressedKey?.let(::preparePressedKeyShaders)
             previewKey?.let(::preparePreviewBubble)
             activePopupKey?.let(::calculatePopupBounds)
             onThemeChanged?.invoke(value)
@@ -82,6 +83,7 @@ class IosKeyboardView @JvmOverloads constructor(
             if (field != value) {
                 field = value
                 computeBounds(width.toFloat(), height.toFloat())
+                pressedKey?.let(::preparePressedKeyShaders)
                 pressedKey?.let(::preparePressedKeyTextPlacement)
                 previewKey?.let(::preparePreviewBubble)
                 activePopupKey?.let(::calculatePopupBounds)
@@ -409,6 +411,7 @@ class IosKeyboardView @JvmOverloads constructor(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         computeBounds(w.toFloat(), h.toFloat())
+        pressedKey?.let(::preparePressedKeyShaders)
         pressedKey?.let(::preparePressedKeyTextPlacement)
         previewKey?.let(::preparePreviewBubble)
         activePopupKey?.let(::calculatePopupBounds)
@@ -428,6 +431,7 @@ class IosKeyboardView @JvmOverloads constructor(
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
         computeBounds((right - left).toFloat(), (bottom - top).toFloat())
+        pressedKey?.let(::preparePressedKeyShaders)
         pressedKey?.let(::preparePressedKeyTextPlacement)
         previewKey?.let(::preparePreviewBubble)
         activePopupKey?.let(::calculatePopupBounds)
