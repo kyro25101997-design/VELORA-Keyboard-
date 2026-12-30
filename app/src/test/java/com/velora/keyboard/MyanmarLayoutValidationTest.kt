@@ -25,8 +25,11 @@ class MyanmarLayoutValidationTest {
         return keys
     }
 
+    private fun duplicateValues(values: List<String>): Set<String> =
+        values.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
+
     @Test
-    fun myanmarLayout_containsAll34Consonants_withoutDuplicates() {
+    fun myanmarLayout_containsAll34ConsonantsAndPali_withoutDuplicates() {
         val layout = readLayout("my_mm_ios.json")
         assertEquals("my_MM", layout.getString("locale"))
 
@@ -38,34 +41,36 @@ class MyanmarLayoutValidationTest {
                 key.optString("shift").takeIf { it in consonants }
             ).filterNotNull()
         }
-        val duplicates = primary.groupingBy { it }.eachCount().filterValues { it > 1 }
-        assertTrue("Duplicate Myanmar consonants across layers: ${duplicates.keys}", duplicates.isEmpty())
+        assertTrue(
+            "Duplicate Myanmar consonants across layers: ${duplicateValues(primary)}",
+            duplicateValues(primary).isEmpty()
+        )
         assertEquals("Every consonant must appear exactly once", 34, primary.size)
-        val missing = consonants - primary.toSet()
-        assertTrue("Missing Myanmar consonants: $missing", missing.isEmpty())
+        assertEquals("Missing Myanmar consonants", emptySet<String>(), consonants - primary.toSet())
 
-        val expectedSpecial = setOf("ဋ္ဌ", "ဏ္ဍ", "၎င်း", "ဪ", "င်္")
-        val visibleValues = keys.flatMap { key ->
-            listOfNotNull(
-                key.optString("commit").takeIf { it.isNotEmpty() },
-                key.optString("shift").takeIf { it.isNotEmpty() }
-            )
-        }.toSet()
-        assertTrue("Missing stacked/special forms", visibleValues.containsAll(expectedSpecial))
-
+        val expectedPali = setOf(
+            "်", "္", "ျ", "ြ", "ိ", "ီ", "ု", "ူ", "ေ", "ဲ", "ါ", "ာ",
+            "ံ", "့", "း", "ွ", "ှ", "င်္", "ဣ", "ဤ", "ဥ", "ဦ", "ဧ",
+            "ဩ", "ဪ", "၌", "၍", "၎", "၎င်း", "၏", "ဿ", "ဋ္ဌ", "ဏ္ဍ", "၊", "။"
+        )
         val allPrimaryValues = keys.flatMap { key ->
             listOfNotNull(
                 key.optString("commit").takeIf { it.isNotEmpty() },
                 key.optString("shift").takeIf { it.isNotEmpty() }
             )
         }
-        val duplicateValues = allPrimaryValues.groupingBy { it }.eachCount().filterValues { it > 1 }
-        assertTrue("Duplicate primary values across layers: ${duplicateValues.keys}", duplicateValues.isEmpty())
+        val visibleValues = allPrimaryValues.toSet()
+        assertTrue("Missing Pali/literary keys", visibleValues.containsAll(expectedPali))
+        assertTrue(
+            "Duplicate primary values across Normal/Shifted layers: ${duplicateValues(allPrimaryValues)}",
+            duplicateValues(allPrimaryValues).isEmpty()
+        )
         assertTrue("No empty key labels", keys.all { it.optString("label").isNotBlank() })
 
         val rows = layout.getJSONArray("rows")
         val expectedNormalCounts = listOf(10, 10, 9, 9)
-        val expectedShiftedCounts = listOf(9, 8, 8, 8)
+        // Row 4 has seven explicitly requested printable keys plus Shift and Backspace (9 total).
+        val expectedShiftedCounts = listOf(9, 9, 8, 9)
         for (rowIndex in 0..3) {
             val row = rows.getJSONArray(rowIndex)
             assertEquals("Normal row $rowIndex key count", expectedNormalCounts[rowIndex], row.length())
@@ -82,8 +87,45 @@ class MyanmarLayoutValidationTest {
     }
 
     @Test
-    fun englishAndSymbolsLayouts_parseSuccessfully() {
-        assertEquals("en_US", readLayout("en_us_ios.json").getString("locale"))
-        assertEquals("und", readLayout("symbols_ios.json").getString("locale"))
+    fun englishAndSymbolsLayouts_haveNoDuplicateVisibleKeysAcrossPages() {
+        val english = readLayout("en_us_ios.json")
+        assertEquals("en_US", english.getString("locale"))
+        val englishKeys = allKeyObjects(english)
+            .filter { !it.optBoolean("isSpecial", false) && it.optInt("code") != 32 }
+            .map { it.optString("label") }
+        assertTrue("Duplicate English keys", duplicateValues(englishKeys).isEmpty())
+
+        val symbols = readLayout("symbols_ios.json")
+        assertEquals("und", symbols.getString("locale"))
+        val rows = symbols.getJSONArray("rows")
+        val page1 = mutableListOf<String>()
+        val page2 = mutableListOf<String>()
+        for (rowIndex in 0..2) {
+            val row = rows.getJSONArray(rowIndex)
+            for (keyIndex in 0 until row.length()) {
+                val key = row.getJSONObject(keyIndex)
+                if (key.optInt("code") == -4 || key.optInt("code") == -5) continue
+                page1 += key.optString("label")
+                key.optString("shift").takeIf { it.isNotEmpty() }?.let(page2::add)
+            }
+        }
+        assertTrue("Duplicate symbols on Page 1", duplicateValues(page1).isEmpty())
+        assertTrue("Duplicate symbols on Page 2", duplicateValues(page2).isEmpty())
+        assertTrue("Page 1 / Page 2 overlap", page1.toSet().intersect(page2.toSet()).isEmpty())
+        assertTrue("No empty symbols labels", allKeyObjects(symbols).all { it.optString("label").isNotBlank() })
+
+        val myanmar = readLayout("my_mm_ios.json")
+        val myanmarValues = allKeyObjects(myanmar)
+            .filter { !it.optBoolean("isSpecial", false) && it.optInt("code") != 32 }
+            .flatMap { key ->
+                listOfNotNull(
+                    key.optString("commit").takeIf { it.isNotEmpty() },
+                    key.optString("shift").takeIf { it.isNotEmpty() }
+                )
+            }.toSet()
+        val symbolsValues = page1.toSet() + page2.toSet()
+        assertTrue("Myanmar / English key overlap", myanmarValues.intersect(englishKeys.toSet()).isEmpty())
+        assertTrue("Myanmar / symbols key overlap", myanmarValues.intersect(symbolsValues).isEmpty())
+        assertTrue("English / symbols key overlap", englishKeys.toSet().intersect(symbolsValues).isEmpty())
     }
 }
