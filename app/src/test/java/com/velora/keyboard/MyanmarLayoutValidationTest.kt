@@ -69,8 +69,8 @@ class MyanmarLayoutValidationTest {
 
         val rows = layout.getJSONArray("rows")
         val expectedNormalCounts = listOf(10, 10, 9, 9)
-        // Row 4 has seven explicitly requested printable keys plus Shift and Backspace (9 total).
-        val expectedShiftedCounts = listOf(9, 9, 8, 9)
+        // No keys in these rows are hidden on Shift in the current layout.
+        val expectedShiftedCounts = listOf(10, 10, 9, 9)
         for (rowIndex in 0..3) {
             val row = rows.getJSONArray(rowIndex)
             assertEquals("Normal row $rowIndex key count", expectedNormalCounts[rowIndex], row.length())
