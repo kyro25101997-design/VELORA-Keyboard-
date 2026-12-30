@@ -17,7 +17,12 @@ import com.velora.keyboard.diagnostic.ErrorDiagnosticLogger
 import org.json.JSONObject
 import java.io.File
 import java.nio.FloatBuffer
-import kotlin.concurrent.thread
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlin.math.sqrt
 
 /**
@@ -37,6 +42,7 @@ class NaraSarEngine(private val context: Context) {
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     /**
      * Nara SAR files are stored independently from ML Kit's managed handwriting model.
      * Public location: Download/VELORA_Voice_Model/
@@ -60,7 +66,7 @@ class NaraSarEngine(private val context: Context) {
     private val sampleLock = Any()
     private val recordedSamples = ArrayList<Float>()
     private var audioRecord: AudioRecord? = null
-    private var recordingThread: Thread? = null
+    private var recordingJob: Job? = null
 
     fun hasStoragePermission(): Boolean {
         val granted = when {
@@ -141,7 +147,7 @@ class NaraSarEngine(private val context: Context) {
             return
         }
         isPreparing = true
-        thread(name = "NaraSar-ModelLoad") {
+        engineScope.launch(Dispatchers.IO) {
             try {
                 postMain { onProgress("VOICE_MODEL_OPENING") }
                 loadOnnxSession()
@@ -204,7 +210,7 @@ class NaraSarEngine(private val context: Context) {
         recorder.startRecording()
         isRecording = true
 
-        recordingThread = thread(name = "NaraSar-AudioCapture") {
+        recordingJob = engineScope.launch(Dispatchers.IO) {
             val buffer = ShortArray(2048)
             try {
                 while (isRecording) {
@@ -243,7 +249,7 @@ class NaraSarEngine(private val context: Context) {
     ) {
         stopRecorder()
         val samples = synchronized(sampleLock) { recordedSamples.toFloatArray() }
-        thread(name = "NaraSar-Inference") {
+        engineScope.launch(Dispatchers.Default) {
             try {
                 check(samples.size >= SAMPLE_RATE / 2) { "VOICE_AUDIO_TOO_SHORT" }
                 val transcript = runInference(samples)
@@ -275,12 +281,8 @@ class NaraSarEngine(private val context: Context) {
             ErrorDiagnosticLogger.logSilent("Nara SAR AudioRecord release error", error)
             Log.w(TAG, "Error while releasing recorder", error)
         }
-        try {
-            recordingThread?.join(1_000L)
-        } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt()
-        }
-        recordingThread = null
+        recordingJob?.cancel()
+        recordingJob = null
     }
 
     private fun runInference(audio: FloatArray): String {
