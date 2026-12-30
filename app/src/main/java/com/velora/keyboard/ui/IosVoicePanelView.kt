@@ -19,6 +19,7 @@ import android.util.AttributeSet
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.Choreographer
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -718,13 +719,13 @@ class IosVoicePanelView @JvmOverloads constructor(
         private var phase = 0f
         private var coreShader: RadialGradient? = null
         private var glowShader: RadialGradient? = null
-        private val animator = object : Runnable {
-            override fun run() {
+        private val frameCallback = object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
                 if (!active) return
                 smoothAmplitude += (targetAmplitude - smoothAmplitude) * 0.22f
                 phase += 0.075f + smoothAmplitude * 0.11f
                 invalidate()
-                postDelayed(this, 16L)
+                Choreographer.getInstance().postFrameCallback(this)
             }
         }
 
@@ -740,10 +741,10 @@ class IosVoicePanelView @JvmOverloads constructor(
             paused = isPaused
             processing = isProcessing
             if (active) {
-                removeCallbacks(animator)
-                post(animator)
+                Choreographer.getInstance().removeFrameCallback(frameCallback)
+                Choreographer.getInstance().postFrameCallback(frameCallback)
             } else {
-                removeCallbacks(animator)
+                Choreographer.getInstance().removeFrameCallback(frameCallback)
                 if (paused) {
                     targetAmplitude = smoothAmplitude
                 } else {
@@ -760,7 +761,7 @@ class IosVoicePanelView @JvmOverloads constructor(
 
         fun stopAnimation() {
             active = false
-            removeCallbacks(animator)
+            Choreographer.getInstance().removeFrameCallback(frameCallback)
         }
 
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -863,19 +864,30 @@ class IosVoicePanelView @JvmOverloads constructor(
             Triple(0.68f, 1.45f, 1.8f * density),
             Triple(0.42f, 2.1f, 1.3f * density)
         )
-        private val animator = object : Runnable {
-            override fun run() {
+        private var waveShader: LinearGradient? = null
+        private val frameCallback = object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
                 if (!isActive && smoothAmp <= 0.09f) return
                 phase += 0.16f
                 smoothAmp += (currentAmp - smoothAmp) * 0.25f
                 invalidate()
-                postDelayed(this, 16L)
+                Choreographer.getInstance().postFrameCallback(this)
             }
+        }
+
+        private fun rebuildWaveShader(w: Float) {
+            waveShader = if (w > 0f) LinearGradient(
+                0f, 0f, w, 0f,
+                intArrayOf(activeColor, idleColor, activeColor),
+                null,
+                Shader.TileMode.CLAMP
+            ) else null
         }
 
         fun setBarColor(active: Int, idle: Int) {
             activeColor = active
             idleColor = idle
+            rebuildWaveShader(width.toFloat())
             invalidate()
         }
 
@@ -884,17 +896,21 @@ class IosVoicePanelView @JvmOverloads constructor(
             currentAmp = if (active) amp.coerceIn(0.12f, 1.0f) else 0.08f
             isActive = active
             if (active && wasInactive) {
-                removeCallbacks(animator)
-                post(animator)
+                Choreographer.getInstance().removeFrameCallback(frameCallback)
+                Choreographer.getInstance().postFrameCallback(frameCallback)
             } else if (!active && wasInactive.not()) {
-                removeCallbacks(animator)
-                post(animator)
+                Choreographer.getInstance().removeFrameCallback(frameCallback)
+                Choreographer.getInstance().postFrameCallback(frameCallback)
             }
-            invalidate()
         }
 
         fun reset() {
             updateAmplitude(0.08f, false)
+        }
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            super.onSizeChanged(w, h, oldw, oldh)
+            rebuildWaveShader(w.toFloat())
         }
 
         override fun onDraw(canvas: Canvas) {
@@ -912,14 +928,13 @@ class IosVoicePanelView @JvmOverloads constructor(
                 return
             }
 
-            wavePaint.shader = android.graphics.LinearGradient(
-                0f, 0f, w, 0f,
-                intArrayOf(activeColor, idleColor, activeColor),
-                null,
-                android.graphics.Shader.TileMode.CLAMP
-            )
-            for ((index, layer) in layers.withIndex()) {
-                val (ampScale, freqMult, strokeW) = layer
+            wavePaint.shader = waveShader
+            var index = 0
+            while (index < layers.size) {
+                val layer = layers[index]
+                val ampScale = layer.first
+                val freqMult = layer.second
+                val strokeW = layer.third
                 wavePaint.strokeWidth = strokeW
                 wavePaint.alpha = when (index) { 0 -> 255; 1 -> 170; else -> 105 }
                 wavePath.reset()
@@ -935,12 +950,13 @@ class IosVoicePanelView @JvmOverloads constructor(
                     x += stepPx
                 }
                 canvas.drawPath(wavePath, wavePaint)
+                index++
             }
         }
 
         override fun onDetachedFromWindow() {
             super.onDetachedFromWindow()
-            removeCallbacks(animator)
+            Choreographer.getInstance().removeFrameCallback(frameCallback)
         }
     }
 }
