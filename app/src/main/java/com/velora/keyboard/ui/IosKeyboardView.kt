@@ -1062,7 +1062,10 @@ class IosKeyboardView @JvmOverloads constructor(
     }
 
     private fun preparePressedKeyTextPlacement(key: KeySpec) {
-        if (key.isSpecial || key.code == 32) {
+        if (
+            key.code == 32 || key.code == -1 || key.code == -4 || key.code == 10 ||
+            KeyIconRenderer.hasVectorIcon(key.code)
+        ) {
             pressedTextPlacement = null
             return
         }
