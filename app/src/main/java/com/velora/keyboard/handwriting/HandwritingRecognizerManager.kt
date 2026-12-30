@@ -29,13 +29,11 @@ class HandwritingRecognizerManager {
     }
 
     fun checkAndPrepareModel(languageTag: String, onStatusChanged: (String, Boolean) -> Unit) {
-        isModelReady = false
         val request = ++requestId
         val normalizedTag = when (languageTag.lowercase()) {
             "my", "my-mm" -> "my"
             "en", "en-us" -> "en-US"
             else -> {
-                isModelReady = false
                 onStatusChanged("ERROR:handwriting_model_missing", false)
                 return
             }
@@ -48,28 +46,54 @@ class HandwritingRecognizerManager {
             null
         }
         if (identifier == null) {
-            isModelReady = false
             onStatusChanged("ERROR:handwriting_model_missing", false)
             return
         }
+
         val model = DigitalInkRecognitionModel.builder(identifier).build()
         val manager = RemoteModelManager.getInstance()
+        val isMyanmar = normalizedTag == "my"
+
+        // ML Kit owns Digital Ink model versions. Calling download() for an installed
+        // model lets its manager check/refresh the managed model without replacing the
+        // app or bundling a second copy. Keep the active recognizer usable during checks.
         manager.isModelDownloaded(model)
             .addOnSuccessListener { downloaded ->
                 if (request != requestId) return@addOnSuccessListener
                 if (downloaded) {
-                    if (normalizedTag == "my") myModel = model else enModel = model
-                    activateLanguage(normalizedTag == "my", request, onStatusChanged)
+                    if (isMyanmar) myModel = model else enModel = model
                 } else {
-                    isModelReady = false
-                    onStatusChanged("DOWNLOAD_REQUIRED:$normalizedTag", false)
+                    onStatusChanged("DOWNLOADING:$normalizedTag", false)
                 }
+                manager.download(model, DownloadConditions.Builder().requireWifi().build())
+                    .addOnSuccessListener {
+                        if (request != requestId) return@addOnSuccessListener
+                        if (isMyanmar) myModel = model else enModel = model
+                        activateLanguage(isMyanmar, request, onStatusChanged)
+                    }
+                    .addOnFailureListener { error ->
+                        if (request != requestId) return@addOnFailureListener
+                        ErrorDiagnosticLogger.logSilent("Handwriting model refresh/download failed: $normalizedTag", error)
+                        val cachedModel = if (isMyanmar) myModel else enModel
+                        if (downloaded && cachedModel != null) {
+                            // A network/update failure must not take a working offline model away.
+                            activateLanguage(isMyanmar, request, onStatusChanged)
+                        } else {
+                            isModelReady = false
+                            onStatusChanged("ERROR:handwriting_download_failed", false)
+                        }
+                    }
             }
             .addOnFailureListener { error ->
                 if (request != requestId) return@addOnFailureListener
                 ErrorDiagnosticLogger.logSilent("Handwriting model check failed: $normalizedTag", error)
-                isModelReady = false
-                onStatusChanged("ERROR:handwriting_check_failed", false)
+                val cachedModel = if (isMyanmar) myModel else enModel
+                if (cachedModel != null) {
+                    activateLanguage(isMyanmar, request, onStatusChanged)
+                } else {
+                    isModelReady = false
+                    onStatusChanged("ERROR:handwriting_check_failed", false)
+                }
             }
     }
 

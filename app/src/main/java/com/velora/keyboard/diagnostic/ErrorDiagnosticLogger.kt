@@ -55,6 +55,9 @@ object ErrorDiagnosticLogger {
     fun logTouch(message: String, error: Throwable? = null) =
         record("TOUCH", message, error)
 
+    fun logPerformance(message: String) =
+        record("PERFORMANCE", message, null)
+
     @Synchronized
     private fun record(category: String, message: String, error: Throwable?) {
         try {

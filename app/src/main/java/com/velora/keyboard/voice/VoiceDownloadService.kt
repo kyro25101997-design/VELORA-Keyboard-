@@ -14,6 +14,7 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import org.json.JSONObject
 import kotlin.concurrent.thread
 
 class VoiceDownloadService : Service() {
@@ -25,6 +26,9 @@ class VoiceDownloadService : Service() {
         const val EXTRA_DONE = "com.velora.keyboard.voice.extra.DONE"
 
         private const val CHANNEL_ID = "velora_voice_download"
+        private const val MANIFEST_URL = "https://raw.githubusercontent.com/kyro25101997-design/VELORA-Keyboard-/fix/ios-clean-myanmar-diacritic-keycaps/model-manifests/nara-sar.json"
+        private const val VERSION_PREFS = "velora_model_versions"
+        private const val VERSION_KEY = "nara_sar_version"
         private const val NOTIFICATION_ID = 2026
         private const val TAG = "VoiceDownloadService"
 
@@ -56,11 +60,14 @@ class VoiceDownloadService : Service() {
     }
 
     @Suppress("DEPRECATION")
-    private val modelDirectory: File
+    private val activeModelDirectory: File
         get() = File(
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
             "VELORA_Voice_Model"
         )
+    private var stagingDirectory: File? = null
+    private val modelDirectory: File get() = stagingDirectory ?: activeModelDirectory
+    private data class ModelAsset(val name: String, val url: String, val hash: String, val labelKey: String)
 
     override fun onCreate() {
         super.onCreate()
@@ -76,27 +83,46 @@ class VoiceDownloadService : Service() {
 
         thread(name = "VELORA-Voice-Download") {
             var success = false
+            var staging: File? = null
             try {
-                modelDirectory.mkdirs()
-                downloadIfNeeded(MODEL_URL, "acoustic.onnx", MODEL_SHA, com.velora.keyboard.i18n.AppStrings.text(this, "voice_file_acoustic"))
-                downloadIfNeeded(LM_URL, "language.lm", LM_SHA, com.velora.keyboard.i18n.AppStrings.text(this, "voice_file_language"), reportStatus = false)
-                downloadIfNeeded(CONFIG_URL, "sar.json", CONFIG_SHA, com.velora.keyboard.i18n.AppStrings.text(this, "voice_file_config"))
-                downloadIfNeeded(LICENSE_URL, "LICENSE", LICENSE_SHA, com.velora.keyboard.i18n.AppStrings.text(this, "voice_file_license"), reportStatus = false)
-                downloadIfNeeded(NOTICE_URL, "NOTICE", NOTICE_SHA, com.velora.keyboard.i18n.AppStrings.text(this, "voice_file_notice"), reportStatus = false)
-                check(isModelComplete()) { com.velora.keyboard.i18n.AppStrings.text(this, "voice_service_incomplete") }
-                success = true
-                updateStatus(com.velora.keyboard.i18n.AppStrings.text(this, "voice_service_complete"), true)
-            } catch (error: Exception) {
-                Log.e(TAG, "Voice model download failed", error)
-                updateStatus(
-                    com.velora.keyboard.i18n.AppStrings.text(this, "voice_service_paused"),
-                    true
-                )
-            } finally {
-                isDownloading = false
-                if (!success && latestStatus == com.velora.keyboard.i18n.AppStrings.text(this, "voice_service_paused")) {
-                    broadcastStatus(true)
+                check(!NaraSarRuntime.isRecording()) { "Voice model update deferred while Nara SAR is recording" }
+                val manifest = fetchManifest()
+                val installedVersion = getSharedPreferences(VERSION_PREFS, MODE_PRIVATE).getString(VERSION_KEY, null)
+                if (isModelComplete(activeModelDirectory, manifest.second)) {
+                    if (installedVersion != manifest.first) {
+                        getSharedPreferences(VERSION_PREFS, MODE_PRIVATE).edit().putString(VERSION_KEY, manifest.first).apply()
+                    }
+                    success = true
+                    updateStatus(com.velora.keyboard.i18n.AppStrings.text(this, "voice_service_existing"), true)
+                } else {
+                    staging = File(activeModelDirectory.parentFile, "VELORA_Voice_Model.update")
+                    if (staging.exists()) staging.deleteRecursively()
+                    check(staging.mkdirs()) { "Cannot create staging directory" }
+                    stagingDirectory = staging
+                    manifest.second.forEachIndexed { index, asset ->
+                        val oldFile = File(activeModelDirectory, asset.name)
+                        val stagedFile = File(staging, asset.name)
+                        if (oldFile.isFile && sha256(oldFile).equals(asset.hash, true)) {
+                            oldFile.copyTo(stagedFile, overwrite = true)
+                        }
+                        val label = com.velora.keyboard.i18n.AppStrings.text(this, asset.labelKey)
+                        downloadIfNeeded(asset.url, asset.name, asset.hash, label, reportStatus = index == 0 || asset.name == "sar.json")
+                    }
+                    check(isModelComplete(staging, manifest.second)) { "Staged model verification failed" }
+                    activateStaging(staging)
+                    stagingDirectory = null
+                    getSharedPreferences(VERSION_PREFS, MODE_PRIVATE).edit().putString(VERSION_KEY, manifest.first).apply()
+                    success = true
+                    updateStatus(com.velora.keyboard.i18n.AppStrings.text(this, "voice_service_complete"), true)
                 }
+            } catch (error: Exception) {
+                Log.e(TAG, "Voice model update failed; previous model retained", error)
+                updateStatus(com.velora.keyboard.i18n.AppStrings.text(this, "voice_service_paused"), true)
+            } finally {
+                stagingDirectory = null
+                staging?.takeIf { it.exists() }?.deleteRecursively()
+                isDownloading = false
+                if (!success && latestStatus == com.velora.keyboard.i18n.AppStrings.text(this, "voice_service_paused")) broadcastStatus(true)
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
@@ -204,18 +230,54 @@ class VoiceDownloadService : Service() {
         }
     }
 
-    private fun isModelComplete(): Boolean {
-        val files = listOf(
-            "acoustic.onnx" to MODEL_SHA,
-            "language.lm" to LM_SHA,
-            "sar.json" to CONFIG_SHA,
-            "LICENSE" to LICENSE_SHA,
-            "NOTICE" to NOTICE_SHA
-        )
-        return files.all { (name, hash) ->
-            val file = File(modelDirectory, name)
-            file.isFile && file.length() > 0L && sha256(file).equals(hash, true)
+    private fun fetchManifest(): Pair<String, List<ModelAsset>> {
+        val connection = URL(MANIFEST_URL).openConnection() as HttpURLConnection
+        try {
+            connection.connectTimeout = 20000
+            connection.readTimeout = 30000
+            connection.instanceFollowRedirects = true
+            connection.setRequestProperty("User-Agent", "VELORA-Keyboard/1.0")
+            check(connection.responseCode == HttpURLConnection.HTTP_OK) { "Manifest HTTP " + connection.responseCode }
+            val root = JSONObject(connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
+            check(root.optInt("schemaVersion") == 1) { "Unsupported manifest schema" }
+            val version = root.getString("version")
+            val array = root.getJSONArray("files")
+            val assets = (0 until array.length()).map { index ->
+                val item = array.getJSONObject(index)
+                val name = item.getString("name")
+                val url = item.getString("url")
+                val hash = item.getString("sha256").lowercase()
+                val label = item.getString("labelKey")
+                check(name.matches(Regex("[A-Za-z0-9._-]+"))) { "Invalid asset name" }
+                check(url.startsWith("https://")) { "Asset URL must use HTTPS" }
+                check(hash.matches(Regex("[a-f0-9]{64}"))) { "Invalid asset checksum" }
+                ModelAsset(name, url, hash, label)
+            }
+            check(assets.map { it.name }.toSet().containsAll(setOf("acoustic.onnx", "language.lm", "sar.json", "LICENSE", "NOTICE"))) {
+                "Manifest missing required Nara SAR files"
+            }
+            return version to assets
+        } finally {
+            connection.disconnect()
         }
+    }
+
+    private fun isModelComplete(directory: File, assets: List<ModelAsset>): Boolean =
+        assets.all { asset ->
+            val file = File(directory, asset.name)
+            file.isFile && file.length() > 0L && sha256(file).equals(asset.hash, true)
+        }
+
+    private fun activateStaging(staging: File) {
+        val active = activeModelDirectory
+        val backup = File(active.parentFile, "VELORA_Voice_Model.previous")
+        if (backup.exists()) check(backup.deleteRecursively()) { "Cannot remove previous backup" }
+        if (active.exists()) check(active.renameTo(backup)) { "Cannot preserve previous model" }
+        if (!staging.renameTo(active)) {
+            if (backup.exists()) backup.renameTo(active)
+            error("Cannot activate verified model")
+        }
+        // Keep the previous verified model as a rollback copy until a later successful update.
     }
 
     private fun sha256(file: File): String {

@@ -2,6 +2,7 @@ package com.velora.keyboard.ui
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Bitmap
 import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
 import android.graphics.Paint
@@ -72,6 +73,17 @@ class IosHandwritingView @JvmOverloads constructor(
     private var modelGateMessage: String = AppStrings.text(context, "handwriting_checking")
     private val modelGatePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val gateButtonRect = RectF()
+    private val padRect = RectF()
+    private val buttonFaceRect = RectF()
+    private val toolbarIconRect = RectF()
+    private val modelGateCardRect = RectF()
+    private var strokeBitmap: Bitmap? = null
+    private var strokeCanvas: Canvas? = null
+    private val modelGateTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
+    private var modelGateLayout: StaticLayout? = null
+    private var modelGateLayoutWidth = 0
+    private var modelGateTitle = AppStrings.text(context, "handwriting_title")
+    private var modelGateActionLabel = ""
 
     private val density = resources.displayMetrics.density
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -103,6 +115,14 @@ class IosHandwritingView @JvmOverloads constructor(
     private var inkBuilder = Ink.builder()
     private var strokeBuilder: Ink.Stroke.Builder? = null
     private val handler = Handler(Looper.getMainLooper())
+    private val backspaceHandler = Handler(Looper.getMainLooper())
+    private val backspaceRepeatRunnable = object : Runnable {
+        override fun run() {
+            if (pressedButton?.id != 4) return
+            onKeyAction?.invoke(-5) ?: onBackspaceClicked?.invoke()
+            backspaceHandler.postDelayed(this, 55L)
+        }
+    }
     private data class StrokeMeta(
         val startX: Float,
         val startY: Float,
@@ -120,6 +140,37 @@ class IosHandwritingView @JvmOverloads constructor(
     private var pressedCandidateIndex = -1
 
     private val recognizeRunnable = Runnable { runHandwritingRecognition() }
+
+    private fun rebuildModelGateLayout() {
+        if (width <= 0) return
+        val textWidth = (width - 60f * density).toInt().coerceAtLeast(1)
+        if (modelGateLayout != null && modelGateLayoutWidth == textWidth) return
+        modelGateTextPaint.set(textPaint)
+        modelGateTextPaint.textAlign = Paint.Align.LEFT
+        modelGateTextPaint.textSize = 12f * density
+        modelGateLayout = StaticLayout.Builder
+            .obtain(modelGateMessage, 0, modelGateMessage.length, modelGateTextPaint, textWidth)
+            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .setIncludePad(false)
+            .setMaxLines(2)
+            .setEllipsize(TextUtils.TruncateAt.END)
+            .build()
+        modelGateLayoutWidth = textWidth
+    }
+
+    private fun rebuildStrokeBitmap() {
+        if (width <= 0 || height <= 0) return
+        val old = strokeBitmap
+        if (old == null || old.isRecycled || old.width != width || old.height != height) {
+            old?.recycle()
+            strokeBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            strokeCanvas = Canvas(strokeBitmap!!)
+        } else {
+            old.eraseColor(Color.TRANSPARENT)
+        }
+        strokePaint.color = theme.textColor
+        if (!drawPath.isEmpty) strokeCanvas?.drawPath(drawPath, strokePaint)
+    }
 
     private data class PadButton(
         var label: String,
@@ -139,36 +190,6 @@ class IosHandwritingView @JvmOverloads constructor(
     )
     private var pressedButton: PadButton? = null
     private var padAreaBottom = 0f
-
-    // Match the main keyboard's hold-to-repeat backspace behavior.
-    private val backspaceRepeatDelayMs = 400L
-    private val backspaceRepeatIntervalMs = 55L
-    private val backspaceRepeatRunnable = object : Runnable {
-        override fun run() {
-            if (pressedButton?.id != 4) return
-            onKeyAction?.invoke(-5) ?: onBackspaceClicked?.invoke()
-            handler.postDelayed(this, backspaceRepeatIntervalMs)
-        }
-    }
-
-    private fun startBackspaceRepeat() {
-        handler.removeCallbacks(backspaceRepeatRunnable)
-        // Finalize any handwriting preview once; subsequent repeats only delete.
-        markCurrentCandidateCommitted()
-        clearCanvas()
-        onKeyAction?.invoke(-5) ?: onBackspaceClicked?.invoke()
-        handler.postDelayed(backspaceRepeatRunnable, backspaceRepeatDelayMs)
-    }
-
-    private fun stopBackspaceRepeat() {
-        handler.removeCallbacks(backspaceRepeatRunnable)
-    }
-
-    override fun onDetachedFromWindow() {
-        stopBackspaceRepeat()
-        handler.removeCallbacks(recognizeRunnable)
-        super.onDetachedFromWindow()
-    }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
@@ -193,6 +214,8 @@ class IosHandwritingView @JvmOverloads constructor(
             btn.rect.set(curX, topY, curX + bw, topY + btnHeight)
             curX += bw + margin
         }
+        rebuildStrokeBitmap()
+        rebuildModelGateLayout()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -205,7 +228,7 @@ class IosHandwritingView @JvmOverloads constructor(
             canvas.drawColor(theme.bgColor)
         }
 
-        val padRect = RectF(6f * density, 4f * density, width - 6f * density, padAreaBottom)
+        padRect.set(6f * density, 4f * density, width - 6f * density, padAreaBottom)
         btnPaint.color = theme.panelSurfaceColor
         canvas.drawRoundRect(padRect, 8f * density, 8f * density, btnPaint)
         if (theme.isGlass) {
@@ -232,22 +255,21 @@ class IosHandwritingView @JvmOverloads constructor(
             textPaint.alpha = 255
         }
 
-        strokePaint.color = theme.textColor
-        canvas.drawPath(drawPath, strokePaint)
-        dotPaint.color = theme.textColor
-        strokeMetas.filter { it.isDot }.forEach { meta ->
-            canvas.drawCircle(meta.startX, meta.startY, 3.5f * density, dotPaint)
-        }
+        strokeBitmap?.let { canvas.drawBitmap(it, 0f, 0f, null) }
 
         if (candidateOptions.isNotEmpty()) {
             textPaint.color = theme.textColor
             textPaint.textSize = 15f * density
-            for (i in candidateOptions.indices) {
-                val rect = candidateRects.getOrNull(i) ?: continue
-                btnPaint.color = if (i == pressedCandidateIndex) theme.keySpecialPressedColor else theme.keySpecialColor
-                canvas.drawRoundRect(rect, 6f * density, 6f * density, btnPaint)
-                val baseline = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
-                canvas.drawText(candidateOptions[i], rect.centerX(), baseline, textPaint)
+            var candidateIndex = 0
+            while (candidateIndex < candidateOptions.size) {
+                val rect = candidateRects.getOrNull(candidateIndex)
+                if (rect != null) {
+                    btnPaint.color = if (candidateIndex == pressedCandidateIndex) theme.keySpecialPressedColor else theme.keySpecialColor
+                    canvas.drawRoundRect(rect, 6f * density, 6f * density, btnPaint)
+                    val baseline = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+                    canvas.drawText(candidateOptions[candidateIndex], rect.centerX(), baseline, textPaint)
+                }
+                candidateIndex++
             }
         }
 
@@ -255,7 +277,9 @@ class IosHandwritingView @JvmOverloads constructor(
         textPaint.color = theme.textColor
         textPaint.textSize = 14f * density
 
-        for (btn in bottomButtons) {
+        var buttonIndex = 0
+        while (buttonIndex < bottomButtons.size) {
+            val btn = bottomButtons[buttonIndex]
             val isPressed = btn === pressedButton
             canvas.drawRoundRect(btn.rect, 5f * density, 5f * density, shadowPaint)
             btnPaint.color = when {
@@ -263,7 +287,8 @@ class IosHandwritingView @JvmOverloads constructor(
                 btn.id == 3 -> theme.keyNormalColor
                 else -> theme.keySpecialColor
             }
-            val face = RectF(btn.rect.left, btn.rect.top, btn.rect.right, btn.rect.bottom - 1f * density)
+            buttonFaceRect.set(btn.rect.left, btn.rect.top, btn.rect.right, btn.rect.bottom - 1f * density)
+            val face = buttonFaceRect
             val buttonRadius = if (btn.id == 1 || btn.id == 4) 6f * density else 5f * density
             canvas.drawRoundRect(face, buttonRadius, buttonRadius, btnPaint)
             if (theme.isGlass) {
@@ -275,15 +300,12 @@ class IosHandwritingView @JvmOverloads constructor(
             }
 
             if (btn.iconCode != 0) {
+                toolbarIconRect.set(face.centerX() - 12f * density, face.centerY() - 12f * density,
+                    face.centerX() + 12f * density, face.centerY() + 12f * density)
                 KeyIconRenderer.drawKeyIcon(
                     canvas,
                     btn.iconCode,
-                    RectF(
-                        face.centerX() - 12f * density,
-                        face.centerY() - 12f * density,
-                        face.centerX() + 12f * density,
-                        face.centerY() + 12f * density
-                    ),
+                    toolbarIconRect,
                     if (btn.id == 1 || btn.id == 4) theme.iconColor else theme.textColor,
                     density
                 )
@@ -291,13 +313,15 @@ class IosHandwritingView @JvmOverloads constructor(
                 val textY = face.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
                 canvas.drawText(btn.label, face.centerX(), textY, textPaint)
             }
+            buttonIndex++
         }
 
         if (!isModelReady) {
             modelGatePaint.color = Color.rgb(10, 17, 29)
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), modelGatePaint)
 
-            val card = RectF(14f * density, 12f * density, width - 14f * density, height - 12f * density)
+            modelGateCardRect.set(14f * density, 12f * density, width - 14f * density, height - 12f * density)
+            val card = modelGateCardRect
             modelGatePaint.color = Color.rgb(23, 36, 54)
             canvas.drawRoundRect(card, 20f * density, 20f * density, modelGatePaint)
             borderPaint.color = Color.argb(150, 112, 164, 220)
@@ -312,38 +336,22 @@ class IosHandwritingView @JvmOverloads constructor(
 
             textPaint.color = Color.rgb(239, 246, 255)
             textPaint.textSize = 16f * density
-            canvas.drawText(AppStrings.text(context, "handwriting_title"), card.centerX(), card.top + 82f * density, textPaint)
+            canvas.drawText(modelGateTitle, card.centerX(), card.top + 82f * density, textPaint)
 
             textPaint.color = Color.rgb(177, 196, 220)
             textPaint.textSize = 12f * density
             val messageWidth = (card.width() - 32f * density).coerceAtLeast(1f * density)
-            val messageLayout = StaticLayout.Builder
-                .obtain(
-                    modelGateMessage,
-                    0,
-                    modelGateMessage.length,
-                    TextPaint(textPaint).apply {
-                        // StaticLayout positions text itself; inherit LEFT alignment,
-                        // not the parent canvas paint's CENTER alignment.
-                        textAlign = Paint.Align.LEFT
-                    },
-                    messageWidth.toInt().coerceAtLeast(1)
-                )
-                .setAlignment(Layout.Alignment.ALIGN_CENTER)
-                .setIncludePad(false)
-                .setMaxLines(2)
-                .setEllipsize(TextUtils.TruncateAt.END)
-                .build()
+            val messageLayout = modelGateLayout
             val messageTop = card.top + 105f * density
             canvas.save()
             // Keep both the checking status and model-required message inside the card.
             canvas.clipRect(card.left + 12f * density, messageTop, card.right - 12f * density, card.bottom - 48f * density)
             canvas.translate(card.centerX() - messageWidth / 2f, messageTop)
-            messageLayout.draw(canvas)
+            messageLayout?.draw(canvas)
             canvas.restore()
 
             val buttonTop = (card.bottom - 56f * density).coerceAtLeast(
-                messageTop + messageLayout.height + 10f * density
+                messageTop + (messageLayout?.height ?: 0) + 10f * density
             )
             val buttonWidth = (width - 64f * density).coerceAtLeast(120f * density)
             gateButtonRect.set(
@@ -359,14 +367,7 @@ class IosHandwritingView @JvmOverloads constructor(
             canvas.drawRoundRect(gateButtonRect, 13f * density, 13f * density, modelGatePaint)
             textPaint.color = Color.WHITE
             textPaint.textSize = 13f * density
-            val actionLabel = when (currentState) {
-                HandwritingState.NEEDS_DOWNLOAD -> AppStrings.text(context, "handwriting_download_button")
-                HandwritingState.DOWNLOADING -> AppStrings.text(context, "handwriting_downloading_button")
-                HandwritingState.CHECKING -> AppStrings.text(context, "handwriting_checking_button")
-                HandwritingState.ERROR -> AppStrings.text(context, "handwriting_try_again")
-                HandwritingState.READY -> ""
-            }
-            canvas.drawText(actionLabel, gateButtonRect.centerX(), gateButtonRect.centerY() - (textPaint.ascent() + textPaint.descent()) / 2f, textPaint)
+            canvas.drawText(modelGateActionLabel, gateButtonRect.centerX(), gateButtonRect.centerY() - (textPaint.ascent() + textPaint.descent()) / 2f, textPaint)
         }
     }
 
@@ -394,6 +395,17 @@ class IosHandwritingView @JvmOverloads constructor(
             HandwritingState.ERROR -> AppStrings.text(context, errorMessage ?: "handwriting_error")
             HandwritingState.READY -> AppStrings.text(context, if (isMyanmarMode) "handwriting_ready_my_status" else "handwriting_ready_en_status")
         }
+        modelGateActionLabel = when (state) {
+            HandwritingState.NEEDS_DOWNLOAD -> AppStrings.text(context, "handwriting_download_button")
+            HandwritingState.DOWNLOADING -> AppStrings.text(context, "handwriting_downloading_button")
+            HandwritingState.CHECKING -> AppStrings.text(context, "handwriting_checking_button")
+            HandwritingState.ERROR -> AppStrings.text(context, "handwriting_try_again")
+            HandwritingState.READY -> ""
+        }
+        modelGateTitle = AppStrings.text(context, "handwriting_title")
+        modelGateLayout = null
+        modelGateLayoutWidth = 0
+        rebuildModelGateLayout()
         if (state == HandwritingState.READY) statusHint = modelGateMessage
         invalidate()
     }
@@ -425,6 +437,7 @@ class IosHandwritingView @JvmOverloads constructor(
         this.theme = theme
         backgroundShader = null
         setBackgroundColor(theme.bgColor)
+        rebuildStrokeBitmap()
         invalidate()
     }
 
@@ -453,8 +466,15 @@ class IosHandwritingView @JvmOverloads constructor(
                 }
                 val hitBtn = bottomButtons.find { it.rect.contains(x, y) }
                 if (hitBtn != null) {
+                    backspaceHandler.removeCallbacks(backspaceRepeatRunnable)
                     pressedButton = hitBtn
-                    if (hitBtn.id == 4) startBackspaceRepeat()
+                    if (hitBtn.id == 4) {
+                        markCurrentCandidateCommitted()
+                        clearCanvas()
+                        FeedbackManager.performKeyFeedback(context, this, -5)
+                        onKeyAction?.invoke(-5) ?: onBackspaceClicked?.invoke()
+                        backspaceHandler.postDelayed(backspaceRepeatRunnable, 400L)
+                    }
                     invalidate()
                     return true
                 }
@@ -477,7 +497,11 @@ class IosHandwritingView @JvmOverloads constructor(
             MotionEvent.ACTION_MOVE -> {
                 if (pressedButton == null && pressedCandidateIndex < 0 && strokeBuilder != null && y <= padAreaBottom) {
                     currentMeta?.let { meta ->
-                        meta.totalDistance += hypot(x - meta.endX, y - meta.endY)
+                        val previousX = meta.endX
+                        val previousY = meta.endY
+                        meta.totalDistance += hypot(x - previousX, y - previousY)
+                        strokePaint.color = theme.textColor
+                        strokeCanvas?.drawLine(previousX, previousY, x, y, strokePaint)
                         meta.endX = x
                         meta.endY = y
                     }
@@ -487,6 +511,7 @@ class IosHandwritingView @JvmOverloads constructor(
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                backspaceHandler.removeCallbacks(backspaceRepeatRunnable)
                 if (pressedCandidateIndex >= 0) {
                     val index = pressedCandidateIndex
                     pressedCandidateIndex = -1
@@ -503,19 +528,12 @@ class IosHandwritingView @JvmOverloads constructor(
                 }
                 val btn = pressedButton
                 if (btn != null) {
-                    if (btn.id == 4) {
-                        // The initial delete happened on ACTION_DOWN; never delete again on release.
-                        stopBackspaceRepeat()
-                        pressedButton = null
-                        invalidate()
-                        return true
-                    }
                     if (event.actionMasked == MotionEvent.ACTION_UP && btn.rect.contains(x, y)) {
                         when (btn.id) {
                             1 -> { commitCurrentCandidate(); clearCanvas(); onKeyAction?.invoke(-106) ?: onSwitchToKeyboard?.invoke() }
                             2 -> { FeedbackManager.performKeyFeedback(context, this, 0); onClearButtonClicked() }
                             3 -> { commitCurrentCandidate(); clearCanvas(); onKeyAction?.invoke(32) ?: onSpaceClicked?.invoke() }
-                            4 -> { markCurrentCandidateCommitted(); clearCanvas(); onKeyAction?.invoke(-5) ?: onBackspaceClicked?.invoke() }
+                            4 -> Unit // Backspace was handled immediately on ACTION_DOWN and while held.
                             5 -> { commitCurrentCandidate(); clearCanvas(); onKeyAction?.invoke(10) ?: onEnterClicked?.invoke() }
                             6 -> { FeedbackManager.performKeyFeedback(context, this, -101); onToggleLanguage?.invoke() }
                         }
@@ -531,6 +549,8 @@ class IosHandwritingView @JvmOverloads constructor(
                         if (meta.isDot) {
                             val radius = 3.5f * density
                             drawPath.addCircle(meta.startX, meta.startY, radius, Path.Direction.CW)
+                            dotPaint.color = theme.textColor
+                            strokeCanvas?.drawCircle(meta.startX, meta.startY, radius, dotPaint)
                             sb.addPoint(Ink.Point.create(meta.startX + radius, meta.startY, t + 1))
                             sb.addPoint(Ink.Point.create(meta.startX, meta.startY + radius, t + 2))
                             sb.addPoint(Ink.Point.create(meta.startX - radius, meta.startY, t + 3))
@@ -550,6 +570,12 @@ class IosHandwritingView @JvmOverloads constructor(
             }
         }
         return true
+    }
+
+    override fun onDetachedFromWindow() {
+        backspaceHandler.removeCallbacksAndMessages(null)
+        pressedButton = null
+        super.onDetachedFromWindow()
     }
 
     private fun scheduleRecognition() {
@@ -654,6 +680,7 @@ class IosHandwritingView @JvmOverloads constructor(
             onPartialPreview?.invoke("")
         }
         drawPath.reset()
+        strokeBitmap?.eraseColor(Color.TRANSPARENT)
         inkBuilder = Ink.builder()
         strokeBuilder = null
         currentMeta = null

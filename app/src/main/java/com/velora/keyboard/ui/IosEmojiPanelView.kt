@@ -7,16 +7,16 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
 import android.view.Gravity
-import android.widget.GridLayout
 import android.util.TypedValue
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import com.velora.keyboard.feedback.KeyFeedbackManager
 import com.velora.keyboard.theme.KeyboardTheme
 import com.velora.keyboard.theme.ThemeablePanel
 import com.velora.keyboard.theme.PanelThemeHelper
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 
 class IosEmojiPanelView @JvmOverloads constructor(
     context: Context,
@@ -28,7 +28,7 @@ class IosEmojiPanelView @JvmOverloads constructor(
     var onBackspaceClicked: (() -> Unit)? = null
 
     private val density = resources.displayMetrics.density
-    private val gridLayout: GridLayout
+    private val recyclerView: RecyclerView
     private val btnKeyboardIcon: ImageView
     private val btnBackspaceIcon: ImageView
     private lateinit var bottomBar: LinearLayout
@@ -103,16 +103,14 @@ class IosEmojiPanelView @JvmOverloads constructor(
         orientation = VERTICAL
         layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (240f * density).toInt())
 
-        val scrollView = ScrollView(context).apply {
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
+        recyclerView = RecyclerView(context).apply {
+            layoutManager = GridLayoutManager(context, 8)
+            setHasFixedSize(true)
+            itemAnimator = null
             isVerticalScrollBarEnabled = false
-        }
-
-        gridLayout = GridLayout(context).apply {
-            columnCount = 8
             setPadding((6f * density).toInt(), (6f * density).toInt(), (6f * density).toInt(), (6f * density).toInt())
         }
-        scrollView.addView(gridLayout)
+        recyclerView.adapter = EmojiAdapter()
 
         bottomBar = LinearLayout(context).apply {
             orientation = HORIZONTAL
@@ -157,7 +155,7 @@ class IosEmojiPanelView @JvmOverloads constructor(
         }
         bottomBar.addView(btnBackspaceIcon)
 
-        addView(scrollView)
+        addView(recyclerView)
         addView(bottomBar)
         loadEmojis(categories.values.elementAt(selectedCategoryIndex))
     }
@@ -188,29 +186,51 @@ class IosEmojiPanelView @JvmOverloads constructor(
     }
 
     private fun loadEmojis(emojis: List<String>) {
-        gridLayout.removeAllViews()
-        val cellWidth = (resources.displayMetrics.widthPixels - (12f * density).toInt()) / 8
-        val cellHeight = (42f * density).toInt()
-
         val supported = filterSupportedEmojis(emojis)
-        for (emoji in supported) {
-            val tv = TextView(context).apply {
-                text = emoji
+        (recyclerView.adapter as? EmojiAdapter)?.submitList(supported)
+    }
+
+    private inner class EmojiAdapter : RecyclerView.Adapter<EmojiHolder>() {
+        private var items: List<String> = emptyList()
+
+        fun submitList(next: List<String>) {
+            items = next
+            notifyDataSetChanged()
+        }
+
+        override fun onCreateViewHolder(parent: android.view.ViewGroup, viewType: Int): EmojiHolder {
+            val cell = TextView(context).apply {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 23f)
                 customEmojiTypeface?.let { typeface = it }
                 gravity = Gravity.CENTER
-                layoutParams = GridLayout.LayoutParams().apply {
-                    width = cellWidth
-                    height = cellHeight
-                }
-                setOnClickListener {
-                    KeyFeedbackManager.performFeedback(this, 32)
+                layoutParams = RecyclerView.LayoutParams(
+                    RecyclerView.LayoutParams.MATCH_PARENT,
+                    (42f * density).toInt()
+                )
+                isClickable = true
+                isFocusable = true
+            }
+            return EmojiHolder(cell)
+        }
+
+        override fun onBindViewHolder(holder: EmojiHolder, position: Int) {
+            (holder.itemView as TextView).text = items[position]
+        }
+
+        override fun getItemCount(): Int = items.size
+    }
+
+    private inner class EmojiHolder(view: TextView) : RecyclerView.ViewHolder(view) {
+        init {
+            view.setOnClickListener {
+                val emoji = (it as TextView).text?.toString().orEmpty()
+                if (emoji.isNotEmpty()) {
+                    KeyFeedbackManager.performFeedback(it, 32)
                     if (emoji !in recentEmojis) recentEmojis.add(0, emoji)
                     while (recentEmojis.size > 40) recentEmojis.removeAt(recentEmojis.lastIndex)
                     onEmojiSelected?.invoke(emoji)
                 }
             }
-            gridLayout.addView(tv)
         }
     }
 
@@ -218,7 +238,7 @@ class IosEmojiPanelView @JvmOverloads constructor(
         currentTheme = theme
         PanelThemeHelper.applyPanelBackground(this, theme)
         bottomBar.setBackgroundColor(theme.panelSurfaceColor)
-        gridLayout.setBackgroundColor(theme.bgColor)
+        recyclerView.setBackgroundColor(theme.bgColor)
         for (index in 0 until bottomBar.childCount) {
             (bottomBar.getChildAt(index) as? TextView)?.setTextColor(theme.textColor)
         }

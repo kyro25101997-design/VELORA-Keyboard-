@@ -47,6 +47,7 @@ class MainActivity : Activity() {
     private lateinit var btnOtpAccess: Button
     private lateinit var rowVoiceStatus: TextView
     private var voiceReceiverRegistered = false
+    private var voiceMicPermissionRequestPending = false
     private val voiceProgressReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             refreshAllStatuses()
@@ -244,6 +245,7 @@ class MainActivity : Activity() {
         scroll.addView(content)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+        handleVoiceMicPermissionIntent(intent)
 
         // Keep the existing service-status plumbing alive for the new voice card.
         btnVoiceSetup = Button(this).apply { visibility = View.GONE }
@@ -569,11 +571,35 @@ class MainActivity : Activity() {
             .show()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleVoiceMicPermissionIntent(intent)
+    }
+
+    private fun handleVoiceMicPermissionIntent(intent: Intent?) {
+        if (intent?.action != ACTION_REQUEST_VOICE_MIC_PERMISSION) return
+        voiceMicPermissionRequestPending = true
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            sendVoiceMicPermissionResult(true)
+        } else {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_VOICE_MIC_PERMISSION)
+        }
+    }
+
+    private fun sendVoiceMicPermissionResult(granted: Boolean) {
+        sendBroadcast(Intent(ACTION_VOICE_MIC_PERMISSION_RESULT).setPackage(packageName)
+            .putExtra(EXTRA_VOICE_MIC_GRANTED, granted))
+        voiceMicPermissionRequestPending = false
+        finish()
+    }
+
     override fun onResume() {
         super.onResume()
         refreshKeyboardStatusBadges()
         if (::voiceEngine.isInitialized && ::btnVoiceSetup.isInitialized) {
             refreshAllStatuses()
+            maybeCheckVoiceModelUpdate()
             if (!voiceReceiverRegistered) {
                 val filter = IntentFilter(VoiceDownloadService.ACTION_PROGRESS)
                 ContextCompat.registerReceiver(
@@ -599,6 +625,31 @@ class MainActivity : Activity() {
             voiceReceiverRegistered = false
         }
         super.onPause()
+    }
+
+    private fun maybeCheckVoiceModelUpdate() {
+        if (VoiceDownloadService.isDownloading || !hasStorageAccess() ||
+            !voiceEngine.isModelCachedOnDevice() || !isWifiConnected()
+        ) return
+        val prefs = getSharedPreferences("velora_model_update_checks", MODE_PRIVATE)
+        val lastCheck = prefs.getLong("voice_last_check", 0L)
+        val now = System.currentTimeMillis()
+        if (now - lastCheck < 12L * 60L * 60L * 1000L) return
+        prefs.edit().putLong("voice_last_check", now).apply()
+        try {
+            val intent = Intent(this, VoiceDownloadService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
+            else startService(intent)
+        } catch (error: Exception) {
+            ErrorDiagnosticLogger.logSilent("Automatic Nara SAR model update check could not start", error)
+        }
+    }
+
+    private fun isWifiConnected(): Boolean {
+        val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val network = manager.activeNetwork ?: return false
+        val capabilities = manager.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
     }
 
     private fun refreshAllStatuses() {
@@ -773,6 +824,14 @@ class MainActivity : Activity() {
         when (requestCode) {
             REQUEST_STORAGE_PERMISSION -> refreshVoiceButtonStatus()
             REQUEST_MIC_PERMISSION -> refreshAllStatuses()
+            REQUEST_VOICE_MIC_PERMISSION -> {
+                refreshAllStatuses()
+                if (voiceMicPermissionRequestPending) {
+                    sendVoiceMicPermissionResult(
+                        grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+                    )
+                }
+            }
             REQUEST_NOTIFICATION_PERMISSION -> refreshAllStatuses()
         }
     }
@@ -815,6 +874,9 @@ class MainActivity : Activity() {
         const val REQUEST_MIC_PERMISSION = 1001
         const val REQUEST_NOTIFICATION_PERMISSION = 1002
         const val REQUEST_STORAGE_PERMISSION = 1003
+        const val REQUEST_VOICE_MIC_PERMISSION = 1004
+        const val ACTION_VOICE_MIC_PERMISSION_RESULT = "com.velora.keyboard.ACTION_VOICE_MIC_PERMISSION_RESULT"
+        const val EXTRA_VOICE_MIC_GRANTED = "voice_mic_granted"
         const val KEY_NOTIFICATION_PERMISSION_ASKED = "notification_permission_asked"
     }
 }

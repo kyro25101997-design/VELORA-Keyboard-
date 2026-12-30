@@ -17,7 +17,12 @@ import com.velora.keyboard.diagnostic.ErrorDiagnosticLogger
 import org.json.JSONObject
 import java.io.File
 import java.nio.FloatBuffer
-import kotlin.concurrent.thread
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlin.math.sqrt
 
 /**
@@ -37,6 +42,7 @@ class NaraSarEngine(private val context: Context) {
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     /**
      * Nara SAR files are stored independently from ML Kit's managed handwriting model.
      * Public location: Download/VELORA_Voice_Model/
@@ -56,11 +62,17 @@ class NaraSarEngine(private val context: Context) {
     @Volatile private var inputName: String? = null
 
     @Volatile private var isRecording = false
+    @Volatile private var isTranscribing = false
     @Volatile private var isPreparing = false
     private val sampleLock = Any()
     private val recordedSamples = ArrayList<Float>()
     private var audioRecord: AudioRecord? = null
-    private var recordingThread: Thread? = null
+    private var recordingJob: Job? = null
+
+    fun isRecordingNow(): Boolean = isRecording
+
+    /** Prevent model replacement while the voice engine is recording, loading, or decoding. */
+    fun isBusyForModelUpdate(): Boolean = isRecording || isPreparing || isTranscribing
 
     fun hasStoragePermission(): Boolean {
         val granted = when {
@@ -122,37 +134,56 @@ class NaraSarEngine(private val context: Context) {
         return runInference(floatSamples)
     }
 
+    private data class PrepareCallback(
+        val onProgress: (String) -> Unit,
+        val onReady: () -> Unit,
+        val onError: (String) -> Unit
+    )
+
+    private val prepareCallbacks = mutableListOf<PrepareCallback>()
+
     @Synchronized
     fun ensureModelReady(
         onProgress: (String) -> Unit,
         onReady: () -> Unit,
         onError: (String) -> Unit
     ) {
-        if (isPreparing) {
-            postMain { onProgress("VOICE_MODEL_PREPARED") }
+        if (isModelReady(context)) {
+            postMain { onReady() }
             return
         }
         if (!hasStoragePermission()) {
             postMain { onError("VOICE_MODEL_STORAGE_REQUIRED") }
             return
         }
-        if (!isModelCachedOnDevice()) {
+        if (!isVoiceModelReady()) {
             postMain { onError("VOICE_MODEL_MISSING_DOWNLOAD") }
             return
         }
+        prepareCallbacks += PrepareCallback(onProgress, onReady, onError)
+        if (isPreparing) return
         isPreparing = true
-        thread(name = "NaraSar-ModelLoad") {
+        engineScope.launch(Dispatchers.IO) {
+            var failure: String? = null
             try {
-                postMain { onProgress("VOICE_MODEL_OPENING") }
+                val progressCallbacks = synchronized(this@NaraSarEngine) { prepareCallbacks.toList() }
+                progressCallbacks.forEach { callback ->
+                    postMain { callback.onProgress("VOICE_MODEL_OPENING") }
+                }
                 loadOnnxSession()
                 NaraSarFinalDecoder(sharedModelDir).close()
-                postMain { onReady() }
             } catch (error: Exception) {
                 ErrorDiagnosticLogger.logSilent("Nara SAR model/ONNX preparation error", error)
                 Log.e(TAG, "Unable to prepare Nara SAR", error)
-                postMain { onError("VOICE_MODEL_OPEN_FAILED") }
-            } finally {
+                failure = "VOICE_MODEL_OPEN_FAILED"
+            }
+            val callbacks = synchronized(this@NaraSarEngine) {
                 isPreparing = false
+                prepareCallbacks.toList().also { prepareCallbacks.clear() }
+            }
+            callbacks.forEach { callback ->
+                if (failure == null) postMain { callback.onReady() }
+                else postMain { callback.onError(failure!!) }
             }
         }
     }
@@ -204,7 +235,7 @@ class NaraSarEngine(private val context: Context) {
         recorder.startRecording()
         isRecording = true
 
-        recordingThread = thread(name = "NaraSar-AudioCapture") {
+        recordingJob = engineScope.launch(Dispatchers.IO) {
             val buffer = ShortArray(2048)
             try {
                 while (isRecording) {
@@ -237,22 +268,33 @@ class NaraSarEngine(private val context: Context) {
         context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
 
+    @Synchronized
     fun stopAndTranscribe(
         onResult: (String) -> Unit,
         onError: (String) -> Unit
     ) {
+        // Keep the model-update guard active after microphone capture ends and
+        // until ONNX inference and decoding have fully completed.
+        isTranscribing = true
         stopRecorder()
         val samples = synchronized(sampleLock) { recordedSamples.toFloatArray() }
-        thread(name = "NaraSar-Inference") {
-            try {
-                check(samples.size >= SAMPLE_RATE / 2) { "VOICE_AUDIO_TOO_SHORT" }
-                val transcript = runInference(samples)
-                postMain { onResult(transcript) }
-            } catch (error: Exception) {
-                ErrorDiagnosticLogger.logSilent("Nara SAR ONNX inference error", error)
-                Log.e(TAG, "Transcription failed", error)
-                postMain { onError("VOICE_TRANSCRIPTION_FAILED") }
+        try {
+            engineScope.launch(Dispatchers.Default) {
+                try {
+                    check(samples.size >= SAMPLE_RATE / 2) { "VOICE_AUDIO_TOO_SHORT" }
+                    val transcript = runInference(samples)
+                    postMain { onResult(transcript) }
+                } catch (error: Exception) {
+                    ErrorDiagnosticLogger.logSilent("Nara SAR ONNX inference error", error)
+                    Log.e(TAG, "Transcription failed", error)
+                    postMain { onError("VOICE_TRANSCRIPTION_FAILED") }
+                } finally {
+                    isTranscribing = false
+                }
             }
+        } catch (error: Exception) {
+            isTranscribing = false
+            throw error
         }
     }
 
@@ -275,12 +317,8 @@ class NaraSarEngine(private val context: Context) {
             ErrorDiagnosticLogger.logSilent("Nara SAR AudioRecord release error", error)
             Log.w(TAG, "Error while releasing recorder", error)
         }
-        try {
-            recordingThread?.join(1_000L)
-        } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt()
-        }
-        recordingThread = null
+        recordingJob?.cancel()
+        recordingJob = null
     }
 
     private fun runInference(audio: FloatArray): String {
@@ -374,6 +412,7 @@ class NaraSarEngine(private val context: Context) {
         }
         ortSession = null
         inputName = null
+        engineScope.cancel()
         // OrtEnvironment is process-global; do not close the shared singleton.
     }
 }

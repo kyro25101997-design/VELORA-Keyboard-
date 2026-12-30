@@ -3,6 +3,7 @@ package com.velora.keyboard.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RadialGradient
@@ -19,6 +20,7 @@ import android.util.AttributeSet
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.Choreographer
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -31,7 +33,13 @@ import com.velora.keyboard.diagnostic.ErrorDiagnosticLogger
 import com.velora.keyboard.theme.KeyboardTheme
 import com.velora.keyboard.theme.ThemeablePanel
 import com.velora.keyboard.theme.PanelThemeHelper
-import kotlin.concurrent.thread
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -63,12 +71,14 @@ class IosVoicePanelView @JvmOverloads constructor(
         const val SAMPLE_RATE = 16000
         const val MAX_RECORD_SECONDS = 60
         const val MAX_SAMPLES = SAMPLE_RATE * MAX_RECORD_SECONDS
-        const val VAD_SILENCE_DURATION_MS = 1_500L
+        const val VAD_INITIAL_SPEECH_TIMEOUT_MS = 8_000L
+        const val VAD_SILENCE_DURATION_MS = 2_500L
         const val VAD_SPEECH_THRESHOLD_RMS = 500.0
     }
 
     private val density = resources.displayMetrics.density
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val voiceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val repeatDeleteHandler = Handler(Looper.getMainLooper())
     private val repeatDeleteRunnable = object : Runnable {
         override fun run() {
@@ -79,10 +89,11 @@ class IosVoicePanelView @JvmOverloads constructor(
     private val inferenceLock = Any()
     private val pcmBuffer = VoicePcmBuffer(MAX_SAMPLES)
     private var audioRecord: AudioRecord? = null
-    private var recordingThread: Thread? = null
+    private var recordingJob: Job? = null
     @Volatile private var listening = false
     @Volatile private var finalizing = false
     @Volatile private var paused = false
+    @Volatile private var speechDetectedInCapture = false
     private var recordingStartedAt = 0L
     private var accumulatedRecordingMs = 0L
     private val timerRunnable = object : Runnable {
@@ -125,9 +136,10 @@ class IosVoicePanelView @JvmOverloads constructor(
         }
 
         statusText = TextView(context).apply {
-            text = AppStrings.voiceIdle(context)
+            text = ""
             textSize = 14f
             gravity = Gravity.CENTER
+            visibility = View.GONE
         }
         timerText = TextView(context).apply {
             text = "00:00 / 01:00"
@@ -171,7 +183,7 @@ class IosVoicePanelView @JvmOverloads constructor(
         }
         micContainer.addView(micButton)
         creditText = TextView(context).apply {
-            text = AppStrings.text(context, "powered_nara")
+            text = AppStrings.text(context, "voice_idle_prompt")
             textSize = 11f
             gravity = Gravity.CENTER
             setPadding(0, (6f * density).toInt(), 0, (6f * density).toInt())
@@ -375,7 +387,7 @@ class IosVoicePanelView @JvmOverloads constructor(
     @SuppressLint("MissingPermission")
     private fun startCapture(resetBuffer: Boolean): Boolean {
         if (listening || finalizing) return false
-        check(recordingThread?.isAlive != true) { AppStrings.text(context, "voice_capture_previous") }
+        check(recordingJob?.isActive != true) { AppStrings.text(context, "voice_capture_previous") }
         val minimumBuffer = AudioRecord.getMinBufferSize(
             SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
         )
@@ -391,13 +403,18 @@ class IosVoicePanelView @JvmOverloads constructor(
             recorder.release()
             AppStrings.text(context, "mic_start_error")
         }
-        if (resetBuffer) pcmBuffer.clear()
+        if (resetBuffer) {
+            pcmBuffer.clear()
+            speechDetectedInCapture = false
+        }
         transcriptText.text = ""
         transcriptText.visibility = View.GONE
         val vad = com.velora.keyboard.voice.VoiceActivityDetector(
             sampleRate = SAMPLE_RATE,
+            initialSpeechTimeoutMs = VAD_INITIAL_SPEECH_TIMEOUT_MS,
             silenceDurationMs = VAD_SILENCE_DURATION_MS,
-            speechThresholdRms = VAD_SPEECH_THRESHOLD_RMS
+            speechThresholdRms = VAD_SPEECH_THRESHOLD_RMS,
+            initialSpeechDetected = speechDetectedInCapture
         )
         try {
             recorder.startRecording()
@@ -413,23 +430,25 @@ class IosVoicePanelView @JvmOverloads constructor(
         mainHandler.removeCallbacks(timerRunnable)
         mainHandler.post(timerRunnable)
         setListeningState(true, AppStrings.text(context, "voice_silence"))
-        recordingThread = thread(name = "VELORA-Voice-Capture") {
+        recordingJob = voiceScope.launch(Dispatchers.IO) {
             val buffer = ShortArray(2048)
             try {
                 while (listening) {
                     val count = recorder.read(buffer, 0, buffer.size)
                     if (count <= 0) continue
                     var sumSquares = 0.0
-                    var reachedLimit = false
-                    val acceptedCount = pcmBuffer.append(buffer, count)
-                    for (i in 0 until acceptedCount) {
+                    for (i in 0 until count) {
                         val sample = buffer[i]
                         sumSquares += sample.toDouble() * sample.toDouble()
                     }
-                    reachedLimit = pcmBuffer.size() >= MAX_SAMPLES
                     val rms = sqrt(sumSquares / count)
+                    val shouldStop = vad.shouldStop(rms, count)
+                    speechDetectedInCapture = vad.hasDetectedSpeech
+                    // Ignore leading room noise completely; only speech sessions reach Nara SAR.
+                    if (vad.hasDetectedSpeech) pcmBuffer.append(buffer, count)
+                    val reachedLimit = pcmBuffer.size() >= MAX_SAMPLES
                     mainHandler.post { updateAmplitude((rms / 12000.0).toFloat().coerceIn(0f, 1f)) }
-                    if (reachedLimit || vad.shouldStop(rms, count)) {
+                    if (reachedLimit || shouldStop) {
                         mainHandler.post { onAutoStopDetected?.invoke() }
                         break
                     }
@@ -447,33 +466,33 @@ class IosVoicePanelView @JvmOverloads constructor(
         finalizing = true
         mainHandler.post { setStatusMessage(AppStrings.text(context, "voice_processing")) }
         val samples = pcmBuffer.snapshot()
-        thread(name = "VELORA-Voice-Final") {
+        voiceScope.launch(Dispatchers.Default) {
             var result = ""
+            var failed = false
             try {
                 synchronized(inferenceLock) {
-                    if (samples.size >= SAMPLE_RATE / 4) {
-                        result = com.velora.keyboard.voice.NaraSarRuntime.transcribe(context, samples).trim()
-                    }
+                    result = com.velora.keyboard.voice.NaraSarRuntime.transcribe(context, samples).trim()
                 }
             } catch (error: Exception) {
+                failed = true
                 ErrorDiagnosticLogger.logSilent("Voice ONNX inference error", error)
-                mainHandler.post { setStatusMessage(AppStrings.text(context, "voice_transcription_failed")) }
             }
             pcmBuffer.clear()
             val committed = result.trim()
             mainHandler.post {
                 if (committed.isNotEmpty()) {
-                    // Commit the final Nara SAR result to the editor without leaving
-                    // a duplicate raw-transcript preview in the voice panel.
+                    // Preserve Nara SAR output exactly; do not rewrite its punctuation.
                     onFinalText(committed + " ")
                 }
                 transcriptText.text = ""
                 transcriptText.visibility = View.GONE
                 finalizing = false
-                setStatusMessage(
-                    if (listening) AppStrings.voiceListening(context)
-                    else AppStrings.text(context, "voice_idle_prompt")
-                )
+                when {
+                    failed -> setStatusMessage(AppStrings.text(context, "voice_transcription_failed"))
+                    committed.isEmpty() -> setStatusMessage(AppStrings.text(context, "voice_no_speech_recognized"))
+                    listening -> setStatusMessage(AppStrings.voiceListening(context))
+                    else -> setListeningState(false, AppStrings.voiceIdle(context))
+                }
             }
         }
     }
@@ -503,13 +522,17 @@ class IosVoicePanelView @JvmOverloads constructor(
             return
         }
         timerText.text = formatDuration(accumulatedRecordingMs)
-        if (pcmBuffer.size() >= SAMPLE_RATE / 4 && !finalizing) {
+        if (finalizing) {
+            setStatusMessage(AppStrings.text(context, "voice_processing_wait"))
+        } else if (!speechDetectedInCapture) {
+            pcmBuffer.clear()
+            setStatusMessage(AppStrings.text(context, "voice_no_speech"))
+        } else if (pcmBuffer.size() < SAMPLE_RATE / 4) {
+            pcmBuffer.clear()
+            setStatusMessage(AppStrings.text(context, "voice_audio_too_short"))
+        } else {
             finalizeUtterance()
             setStatusMessage(AppStrings.text(context, "voice_processing"))
-        } else if (finalizing) {
-            setStatusMessage(AppStrings.text(context, "voice_processing_wait"))
-        } else {
-            setListeningState(false, AppStrings.voiceIdle(context))
         }
     }
 
@@ -575,6 +598,7 @@ class IosVoicePanelView @JvmOverloads constructor(
             return
         }
         pcmBuffer.clear()
+        speechDetectedInCapture = false
         accumulatedRecordingMs = 0L
         timerText.text = "00:00 / 01:00"
         transcriptText.text = ""
@@ -605,22 +629,23 @@ class IosVoicePanelView @JvmOverloads constructor(
         } catch (error: Exception) {
             ErrorDiagnosticLogger.logSilent("Voice AudioRecord release error", error)
         }
-        val reader = recordingThread
-        if (reader != null && reader !== Thread.currentThread()) {
-            try {
-                reader.join(2_000L)
-            } catch (_: InterruptedException) {
-                Thread.currentThread().interrupt()
-                return false
+        val reader = recordingJob
+        if (reader != null) {
+            reader.cancel()
+            val stopped = runBlocking {
+                withTimeoutOrNull(2_000L) {
+                    reader.join()
+                    true
+                } ?: false
             }
+            if (!stopped) return false
         }
-        if (reader?.isAlive == true) return false
-        recordingThread = null
+        recordingJob = null
         return true
     }
 
     fun refreshUiLanguage() {
-        creditText.text = AppStrings.text(context, "powered_nara")
+        creditText.text = AppStrings.text(context, "voice_idle_prompt")
         downloadTitleText.text = AppStrings.text(context, "voice_download_title")
         downloadDescriptionText.text = AppStrings.text(context, "voice_download_description")
         downloadStatusText.text = AppStrings.text(
@@ -634,18 +659,23 @@ class IosVoicePanelView @JvmOverloads constructor(
         cancelButton.text = AppStrings.text(context, "voice_cancel")
         pauseButton.text = AppStrings.text(context, if (paused) "voice_resume" else "voice_pause")
         finishButton.text = AppStrings.text(context, "voice_finish")
+        val idle = !paused && !finalizing && !listening
         statusText.text = when {
             paused -> AppStrings.text(context, "voice_paused_hint")
             finalizing -> AppStrings.text(context, "voice_processing")
             listening -> AppStrings.voiceListening(context)
-            else -> AppStrings.voiceIdle(context)
+            else -> ""
         }
+        statusText.visibility = if (idle) View.GONE else View.VISIBLE
         updateMicVisualState()
     }
 
     fun setListeningState(listening: Boolean, message: String) {
         this.listening = listening
-        statusText.text = message
+        val idle = !listening && !paused && !finalizing &&
+            message == AppStrings.voiceIdle(context)
+        statusText.text = if (idle) "" else message
+        statusText.visibility = if (idle) View.GONE else View.VISIBLE
         updateMicVisualState()
         waveView.updateAmplitude(0.08f, listening)
         if (!listening) waveView.reset()
@@ -664,6 +694,7 @@ class IosVoicePanelView @JvmOverloads constructor(
 
     fun setStatusMessage(message: String) {
         statusText.text = message
+        statusText.visibility = View.VISIBLE
         updateMicVisualState()
     }
     fun updateAmplitude(rms: Float) {
@@ -718,13 +749,13 @@ class IosVoicePanelView @JvmOverloads constructor(
         private var phase = 0f
         private var coreShader: RadialGradient? = null
         private var glowShader: RadialGradient? = null
-        private val animator = object : Runnable {
-            override fun run() {
+        private val frameCallback = object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
                 if (!active) return
                 smoothAmplitude += (targetAmplitude - smoothAmplitude) * 0.22f
                 phase += 0.075f + smoothAmplitude * 0.11f
                 invalidate()
-                postDelayed(this, 16L)
+                Choreographer.getInstance().postFrameCallback(this)
             }
         }
 
@@ -740,10 +771,10 @@ class IosVoicePanelView @JvmOverloads constructor(
             paused = isPaused
             processing = isProcessing
             if (active) {
-                removeCallbacks(animator)
-                post(animator)
+                Choreographer.getInstance().removeFrameCallback(frameCallback)
+                Choreographer.getInstance().postFrameCallback(frameCallback)
             } else {
-                removeCallbacks(animator)
+                Choreographer.getInstance().removeFrameCallback(frameCallback)
                 if (paused) {
                     targetAmplitude = smoothAmplitude
                 } else {
@@ -760,7 +791,7 @@ class IosVoicePanelView @JvmOverloads constructor(
 
         fun stopAnimation() {
             active = false
-            removeCallbacks(animator)
+            Choreographer.getInstance().removeFrameCallback(frameCallback)
         }
 
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -863,19 +894,30 @@ class IosVoicePanelView @JvmOverloads constructor(
             Triple(0.68f, 1.45f, 1.8f * density),
             Triple(0.42f, 2.1f, 1.3f * density)
         )
-        private val animator = object : Runnable {
-            override fun run() {
+        private var waveShader: LinearGradient? = null
+        private val frameCallback = object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
                 if (!isActive && smoothAmp <= 0.09f) return
                 phase += 0.16f
                 smoothAmp += (currentAmp - smoothAmp) * 0.25f
                 invalidate()
-                postDelayed(this, 16L)
+                Choreographer.getInstance().postFrameCallback(this)
             }
+        }
+
+        private fun rebuildWaveShader(w: Float) {
+            waveShader = if (w > 0f) LinearGradient(
+                0f, 0f, w, 0f,
+                intArrayOf(activeColor, idleColor, activeColor),
+                null,
+                Shader.TileMode.CLAMP
+            ) else null
         }
 
         fun setBarColor(active: Int, idle: Int) {
             activeColor = active
             idleColor = idle
+            rebuildWaveShader(width.toFloat())
             invalidate()
         }
 
@@ -884,17 +926,21 @@ class IosVoicePanelView @JvmOverloads constructor(
             currentAmp = if (active) amp.coerceIn(0.12f, 1.0f) else 0.08f
             isActive = active
             if (active && wasInactive) {
-                removeCallbacks(animator)
-                post(animator)
+                Choreographer.getInstance().removeFrameCallback(frameCallback)
+                Choreographer.getInstance().postFrameCallback(frameCallback)
             } else if (!active && wasInactive.not()) {
-                removeCallbacks(animator)
-                post(animator)
+                Choreographer.getInstance().removeFrameCallback(frameCallback)
+                Choreographer.getInstance().postFrameCallback(frameCallback)
             }
-            invalidate()
         }
 
         fun reset() {
             updateAmplitude(0.08f, false)
+        }
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            super.onSizeChanged(w, h, oldw, oldh)
+            rebuildWaveShader(w.toFloat())
         }
 
         override fun onDraw(canvas: Canvas) {
@@ -912,14 +958,13 @@ class IosVoicePanelView @JvmOverloads constructor(
                 return
             }
 
-            wavePaint.shader = android.graphics.LinearGradient(
-                0f, 0f, w, 0f,
-                intArrayOf(activeColor, idleColor, activeColor),
-                null,
-                android.graphics.Shader.TileMode.CLAMP
-            )
-            for ((index, layer) in layers.withIndex()) {
-                val (ampScale, freqMult, strokeW) = layer
+            wavePaint.shader = waveShader
+            var index = 0
+            while (index < layers.size) {
+                val layer = layers[index]
+                val ampScale = layer.first
+                val freqMult = layer.second
+                val strokeW = layer.third
                 wavePaint.strokeWidth = strokeW
                 wavePaint.alpha = when (index) { 0 -> 255; 1 -> 170; else -> 105 }
                 wavePath.reset()
@@ -935,12 +980,13 @@ class IosVoicePanelView @JvmOverloads constructor(
                     x += stepPx
                 }
                 canvas.drawPath(wavePath, wavePaint)
+                index++
             }
         }
 
         override fun onDetachedFromWindow() {
             super.onDetachedFromWindow()
-            removeCallbacks(animator)
+            Choreographer.getInstance().removeFrameCallback(frameCallback)
         }
     }
 }

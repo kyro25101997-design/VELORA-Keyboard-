@@ -74,9 +74,14 @@ object MyanmarPredictionEngine {
 
     @Synchronized
     fun getSuggestions(context: Context, ic: InputConnection?, isMyanmar: Boolean): List<String> {
+        val before = ic?.getTextBeforeCursor(48, 0)?.toString().orEmpty()
+        return getSuggestionsForText(context, before, isMyanmar)
+    }
+
+    /** Dictionary-only entry point for background suggestion workers; InputConnection stays on the UI thread. */
+    @Synchronized
+    fun getSuggestionsForText(context: Context, before: String, isMyanmar: Boolean): List<String> {
         init(context)
-        if (ic == null) return if (isMyanmar) defaultStartMy else defaultStartEn
-        val before = ic.getTextBeforeCursor(48, 0)?.toString().orEmpty()
         if (before.isBlank()) return if (isMyanmar) defaultStartMy else defaultStartEn
         return if (isMyanmar) getMyanmarSuggestions(before) else getEnglishSuggestions(before)
     }
