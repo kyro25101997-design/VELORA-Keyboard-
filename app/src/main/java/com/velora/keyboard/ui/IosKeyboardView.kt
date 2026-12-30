@@ -40,7 +40,7 @@ class IosKeyboardView @JvmOverloads constructor(
     var theme: KeyboardTheme = KeyboardTheme.IOS_LIGHT
         set(value) {
             field = value
-            invalidateKeycapCache()
+            invalidateStaticLayer()
             cachedGlassShader = if (height > 0 && value.bgColor != value.bgGradientEndColor) {
                 LinearGradient(0f, 0f, 0f, height.toFloat(), value.bgColor, value.bgGradientEndColor, Shader.TileMode.CLAMP)
             } else null
@@ -94,6 +94,7 @@ class IosKeyboardView @JvmOverloads constructor(
     var showKeyHints: Boolean = false
         set(value) {
             field = value
+            invalidateStaticLayer()
             invalidate()
         }
 
@@ -145,39 +146,114 @@ class IosKeyboardView @JvmOverloads constructor(
     private var popupShaderBottom = Float.NaN
     private var popupFillShader: LinearGradient? = null
     private var popupBorderShader: LinearGradient? = null
-    private var keycapCache: Bitmap? = null
-    private var keycapCacheValid = false
+    private var staticLayerBitmap: Bitmap? = null
+    private var staticLayerValid = false
+    private val cachedTextWidths = HashMap<String, FloatArray>(96)
 
-    private fun invalidateKeycapCache() {
-        keycapCacheValid = false
-        keycapCache?.recycle()
-        keycapCache = null
+    private fun invalidateStaticLayer(rebuildNow: Boolean = true) {
+        staticLayerValid = false
+        staticLayerBitmap?.recycle()
+        staticLayerBitmap = null
+        if (rebuildNow && width > 0 && height > 0) rebuildStaticLayer()
     }
 
-    private fun ensureKeycapCache(rows: List<List<KeySpec>>): Boolean {
-        if (width <= 0 || height <= 0) return false
-        if (keycapCacheValid && keycapCache?.width == width && keycapCache?.height == height) {
-            return true
-        }
-        invalidateKeycapCache()
-        return try {
+    private fun rebuildStaticLayer() {
+        val rows = layoutSpec?.rows ?: return
+        if (width <= 0 || height <= 0) return
+        try {
             val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-            val cacheCanvas = Canvas(bitmap)
-            for (row in rows) {
-                for (key in row) {
-                    if (isShifted && key.hideWhenShifted) continue
-                    drawKeyCap(cacheCanvas, key, key.rect, false, isShifted || isCapsLock)
+            val layerCanvas = Canvas(bitmap)
+            cachedTextWidths.clear()
+            cacheTextMetrics(rows)
+            drawStaticKeyboardLayer(layerCanvas, rows)
+            staticLayerBitmap?.recycle()
+            staticLayerBitmap = bitmap
+            staticLayerValid = true
+        } catch (_: OutOfMemoryError) {
+            staticLayerBitmap?.recycle()
+            staticLayerBitmap = null
+            staticLayerValid = false
+        } catch (_: RuntimeException) {
+            staticLayerBitmap?.recycle()
+            staticLayerBitmap = null
+            staticLayerValid = false
+        }
+    }
+
+    private fun cacheTextMetrics(rows: List<List<KeySpec>>) {
+        fun add(text: String) {
+            val display = formatMyanmarDisplayText(text)
+            if (cachedTextWidths.containsKey(display)) return
+            val widths = FloatArray(4)
+            val sizes = floatArrayOf(14f, 17f, 18f, 28f)
+            textPaint.typeface = keyTypeface
+            for (i in sizes.indices) {
+                textPaint.textSize = sizes[i] * density
+                widths[i] = textPaint.measureText(display)
+            }
+            cachedTextWidths[display] = widths
+        }
+        for (row in rows) for (key in row) {
+            if (!isShifted || !key.hideWhenShifted) {
+                add(getDisplayLabel(key))
+                key.popup.forEach(::add)
+            }
+        }
+    }
+
+    private fun drawStaticKeyboardLayer(canvas: Canvas, rows: List<List<KeySpec>>) {
+        shadowPaint.color = theme.keyShadowColor
+        textPaint.color = theme.textColor
+        hintPaint.color = theme.textColor
+        hintPaint.alpha = 130
+        borderPaint.color = theme.keyBorderColor ?: Color.TRANSPARENT
+        for (row in rows) for (key in row) {
+            if (isShifted && key.hideWhenShifted) continue
+            faceRect.set(key.rect.left, key.rect.top, key.rect.right, key.rect.bottom - shadowOffset)
+            drawKeyCap(canvas, key, key.rect, false, isShifted || isCapsLock)
+            when (key.code) {
+                32 -> {
+                    val label = if (isMyanmarLayout) "မြန်မာ" else "English"
+                    textPaint.color = theme.textColor
+                    textPaint.textSize = 15f * density
+                    textPaint.textAlign = Paint.Align.CENTER
+                    val baseline = faceRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+                    canvas.drawText(label, faceRect.centerX(), baseline, textPaint)
+                }
+                -1 -> {
+                    val iconColor = if (isShifted || isCapsLock) Color.BLACK else theme.iconColor
+                    KeyIconRenderer.drawKeyIcon(canvas, -1, faceRect, iconColor, density, isShifted, isCapsLock)
+                }
+                -3 -> {
+                    val label = if (isShifted) { if (isMyanmarLayout) "၁၂၃" else "123" } else "#+="
+                    textPaint.color = theme.textColor
+                    textPaint.textSize = 15f * density
+                    textPaint.textAlign = Paint.Align.CENTER
+                    val baseline = faceRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+                    canvas.drawText(label, faceRect.centerX(), baseline, textPaint)
+                }
+                10 -> {
+                    val iconColor = if (isActionReturnBlue()) theme.actionReturnTextColor else theme.iconColor
+                    KeyIconRenderer.drawKeyIcon(canvas, 10, faceRect, iconColor, density)
+                }
+                else -> if (KeyIconRenderer.hasVectorIcon(key.code)) {
+                    KeyIconRenderer.drawKeyIcon(canvas, key.code, faceRect, theme.textColor, density, isShifted)
+                } else {
+                    val label = getDisplayLabel(key)
+                    val longLabel = label.length > 2
+                    val size = if (isLandscape) { if (longLabel) 17f else 18f } else { if (longLabel) 14f else 21f }
+                    textPaint.typeface = keyTypeface
+                    textPaint.textSize = size * density
+                    drawKeyLabel(canvas, label, faceRect, theme.textColor, size * density)
                 }
             }
-            keycapCache = bitmap
-            keycapCacheValid = true
-            true
-        } catch (_: OutOfMemoryError) {
-            invalidateKeycapCache()
-            false
-        } catch (_: RuntimeException) {
-            invalidateKeycapCache()
-            false
+            if (showKeyHints && key.popup.isNotEmpty() && !key.isSpecial && !isShifted) {
+                hintPaint.textSize = 8.5f * density
+                hintPaint.color = theme.textColor
+                hintPaint.alpha = 190
+                canvas.drawText(formatMyanmarDisplayText(key.popup.first()),
+                    faceRect.right - 3f * density, faceRect.top + 8.5f * density, hintPaint)
+            }
         }
     }
 
@@ -315,6 +391,7 @@ class IosKeyboardView @JvmOverloads constructor(
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
         computeBounds((right - left).toFloat(), (bottom - top).toFloat())
+        invalidateStaticLayer()
     }
 
     private fun computeBounds(totalW: Float, totalH: Float) {
@@ -327,14 +404,24 @@ class IosKeyboardView @JvmOverloads constructor(
         var currentY = topBarHeight + vGap
 
         for ((rowIndex, row) in rows.withIndex()) {
-            val totalWeight = row.sumOf { it.weight.toDouble() }.toFloat()
-            val sideMargin = if (isLandscape) 10f * density
+            val visibleKeys = if (isShifted) row.filterNot { it.hideWhenShifted } else row
+            if (visibleKeys.isEmpty()) {
+                currentY += rowHeight + vGap
+                continue
+            }
+            val totalWeight = visibleKeys.sumOf {
+                (if (isShifted) it.shiftWeight ?: it.weight else it.weight).toDouble()
+            }.toFloat()
+            val sideMargin = if (isShifted) {
+                if (isLandscape) 10f * density else hGap
+            } else if (isLandscape) 10f * density
                 else if (rowIndex == 2) (totalW / 10f) * 0.52f else hGap
-            val availableW = (totalW - (sideMargin * 2f) - (hGap * (row.size - 1))).coerceAtLeast(0f)
+            val availableW = (totalW - (sideMargin * 2f) - (hGap * (visibleKeys.size - 1))).coerceAtLeast(0f)
             var currentX = sideMargin
-
-            for (key in row) {
-                val keyW = (availableW / totalWeight) * key.weight
+            for (key in row) if (isShifted && key.hideWhenShifted) key.rect.setEmpty()
+            for (key in visibleKeys) {
+                val weight = if (isShifted) key.shiftWeight ?: key.weight else key.weight
+                val keyW = (availableW / totalWeight) * weight
                 key.rect.set(currentX, currentY, currentX + keyW, currentY + rowHeight)
                 currentX += keyW + hGap
             }
@@ -455,36 +542,27 @@ class IosKeyboardView @JvmOverloads constructor(
         paint.textAlign = Paint.Align.LEFT
 
         try {
-            // Fit wide Myanmar glyphs and stacked conjuncts inside every keycap,
-            // floating preview bubble, and long-press popup item.
-            val measuredWidth = paint.measureText(displayText)
-            val maxTextWidth = targetRect.width() * 0.90f
-            var fittedTextWidth = measuredWidth
-            if (measuredWidth > maxTextWidth && measuredWidth > 0f) {
-                val scaleFactor = (maxTextWidth / measuredWidth).coerceAtLeast(0.72f)
-                paint.textSize = prevSize * scaleFactor
-                fittedTextWidth = measuredWidth * scaleFactor
+            val widths = cachedTextWidths[displayText]
+            val widthIndex = when {
+                prevSize >= 27f * density -> 3
+                prevSize >= 17.5f * density -> 2
+                prevSize >= 16f * density -> 1
+                else -> 0
             }
-
-            if (isMark) {
-                paint.getTextBounds(displayText, 0, displayText.length, inkBounds)
-
-                if (!inkBounds.isEmpty) {
-                    val drawX = targetRect.centerX() - inkBounds.exactCenterX()
-                    val bias = getMyanmarMarkVerticalBias(rawText)
-                    val targetCenterY = targetRect.centerY() +
-                        (targetRect.height() * bias)
-                    val drawY = targetCenterY - inkBounds.exactCenterY()
-
-                    canvas.drawText(displayText, drawX, drawY, paint)
-                    return
-                }
+            val measuredWidth = widths?.get(widthIndex) ?: 0f
+            val wideLabel = rawText == "၎င်း" || rawText == "ဏ္ဍ" || rawText == "ဪ"
+            val maxTextWidth = targetRect.width() * if (wideLabel) 0.88f else 0.90f
+            if (measuredWidth > maxTextWidth && measuredWidth > 0f) {
+                val scaleFloor = if (wideLabel) 0.75f else 0.72f
+                paint.textSize = prevSize * (maxTextWidth / measuredWidth).coerceAtLeast(scaleFloor)
             }
 
             paint.getFontMetrics(reusableFontMetrics)
-            val drawX = targetRect.centerX() - (fittedTextWidth / 2f)
-            val drawY = targetRect.centerY() - ((reusableFontMetrics.ascent + reusableFontMetrics.descent) / 2f)
-            canvas.drawText(displayText, drawX, drawY, paint)
+            paint.textAlign = Paint.Align.CENTER
+            val bias = if (isMark) getMyanmarMarkVerticalBias(rawText) * targetRect.height() else 0f
+            val drawY = targetRect.centerY() + bias -
+                ((reusableFontMetrics.ascent + reusableFontMetrics.descent) / 2f)
+            canvas.drawText(displayText, targetRect.centerX(), drawY, paint)
         } finally {
             paint.textSize = prevSize
             paint.textAlign = prevAlign
@@ -503,116 +581,28 @@ class IosKeyboardView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         try {
-        drawKeyboardBackgroundAndHairline(canvas, width.toFloat(), height.toFloat())
-        drawTopBar(canvas)
-
-        val rows = layoutSpec?.rows ?: return
-        val hasKeycapCache = ensureKeycapCache(rows)
-        if (hasKeycapCache) {
-            keycapCache?.let { canvas.drawBitmap(it, 0f, 0f, null) }
-        }
-        shadowPaint.color = theme.keyShadowColor
-        textPaint.color = theme.textColor
-        hintPaint.color = theme.textColor
-        hintPaint.alpha = 130
-        borderPaint.color = theme.keyBorderColor ?: Color.TRANSPARENT
-
-        for (row in rows) {
-            for (key in row) {
-                if (isShifted && key.hideWhenShifted) continue
-                val isPressed = key === pressedKey
-
-                faceRect.set(key.rect.left, key.rect.top, key.rect.right, key.rect.bottom - shadowOffset)
-                if (!hasKeycapCache || isPressed) {
-                    drawKeyCap(canvas, key, key.rect, isPressed, isShifted || isCapsLock)
-                }
-
-                when (key.code) {
-                    32 -> {
-                        val spaceText = when {
-                            isTrackpadMode -> "◀ trackpad ▶"
-                            isMyanmarLayout -> "မြန်မာ"
-                            else -> "English"
-                        }
-                        textPaint.color = theme.textColor
-                        textPaint.textSize = 15f * density
-                        val textY = faceRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
-                        canvas.drawText(spaceText, faceRect.centerX(), textY, textPaint)
-                    }
-                    -1 -> {
-                        val iconColor = if (isShifted || isCapsLock) Color.BLACK else theme.iconColor
-                        KeyIconRenderer.drawKeyIcon(
-                            canvas = canvas,
-                            code = -1,
-                            rect = faceRect,
-                            color = iconColor,
-                            density = density,
-                            isShifted = isShifted,
-                            isCapsLocked = isCapsLock
-                        )
-                    }
-                    -3 -> {
-                        val label = if (isShifted) {
-                            if (isMyanmarLayout) "၁၂၃" else "123"
-                        } else "#+="
-                        textPaint.color = theme.textColor
-                        textPaint.textSize = 15f * density
-                        val textY = faceRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
-                        canvas.drawText(label, faceRect.centerX(), textY, textPaint)
-                    }
-                    10 -> {
-                        val iconColor = if (isActionReturnBlue()) theme.actionReturnTextColor else theme.iconColor
-                        KeyIconRenderer.drawKeyIcon(canvas, 10, faceRect, iconColor, density)
-                    }
-                    else -> {
-                        if (KeyIconRenderer.hasVectorIcon(key.code)) {
-                            KeyIconRenderer.drawKeyIcon(
-                                canvas = canvas,
-                                code = key.code,
-                                rect = faceRect,
-                                color = theme.textColor,
-                                density = density,
-                                isShifted = isShifted
-                            )
-                        } else {
-                            val displayLabel = getDisplayLabel(key)
-                            var targetTextSize = if (displayLabel.length > 2) 14f * density else 21f * density
-                            if (isLandscape) {
-                                targetTextSize = if (displayLabel.length > 2) 17f * density else 18f * density
-                            }
-                            textPaint.typeface = keyTypeface
-                            textPaint.textSize = targetTextSize
-
-                            drawKeyLabel(canvas, displayLabel, faceRect, theme.textColor, targetTextSize)
-                        }
-                    }
-                }
-
-                if (showKeyHints && key.popup.isNotEmpty() && !key.isSpecial && !isShifted) {
-                    hintPaint.textSize = 8.5f * density
-                    // Keep hints readable on dark Liquid Glass and light keycaps.
-                    hintPaint.color = theme.textColor
-                    hintPaint.alpha = 190
-                    val displayHint = formatMyanmarDisplayText(key.popup.first())
-                    canvas.drawText(
-                        displayHint,
-                        faceRect.right - (3f * density),
-                        faceRect.top + (8.5f * density),
-                        hintPaint
-                    )
+            drawKeyboardBackgroundAndHairline(canvas, width.toFloat(), height.toFloat())
+            drawTopBar(canvas)
+            val bitmap = staticLayerBitmap
+            if (staticLayerValid && bitmap != null) {
+                canvas.drawBitmap(bitmap, 0f, 0f, null)
+            } else {
+                // First-frame/OOM fallback only; normal frames use the prebuilt static bitmap.
+                rebuildStaticLayer()
+                staticLayerBitmap?.let { canvas.drawBitmap(it, 0f, 0f, null) }
+            }
+            pressedKey?.let { key ->
+                if (!isShifted || !key.hideWhenShifted) drawKeyCap(canvas, key, key.rect, true, isShifted || isCapsLock)
+            }
+            val popupKey = activePopupKey
+            if (popupKey != null) {
+                drawPopupOverlay(canvas, popupKey)
+            } else {
+                val currentPreview = previewKey
+                if (currentPreview != null && !currentPreview.isSpecial && currentPreview.code != 32) {
+                    drawKeyPreview(canvas, currentPreview)
                 }
             }
-        }
-
-        val popupKey = activePopupKey
-        if (popupKey != null) {
-            drawPopupOverlay(canvas, popupKey)
-        } else {
-            val currentPreview = previewKey
-            if (currentPreview != null && !currentPreview.isSpecial && currentPreview.code != 32) {
-                drawKeyPreview(canvas, currentPreview)
-            }
-        }
         } catch (error: Exception) {
             ErrorDiagnosticLogger.logUi("Canvas draw failure in IosKeyboardView", error)
         }
@@ -849,12 +839,7 @@ class IosKeyboardView @JvmOverloads constructor(
                 val word = currentWords.getOrNull(i).orEmpty()
                 if (word.isNotEmpty()) {
                     val maxWidth = (slotWidth - 10f * density).coerceAtLeast(1f)
-                    val measured = textPaint.measureText(word)
-                    textPaint.textSize = if (measured > maxWidth) {
-                        (15f * density * maxWidth / measured).coerceAtLeast(10f * density)
-                    } else {
-                        15f * density
-                    }
+                    textPaint.textSize = 15f * density
                     canvas.drawText(word, (left + right) / 2f, baseline, textPaint)
                 }
             }
@@ -1034,6 +1019,7 @@ class IosKeyboardView @JvmOverloads constructor(
                 previewKey = if (hit != null && !hit.isSpecial && hit.code != 32) hit else null
                 activePopupKey = null
                 isTrackpadMode = false
+                invalidateStaticLayer()
                 lastTouchX = event.x
                 trackpadRemainder = 0f
                 longPressHandler.removeCallbacks(longPressRunnable)
@@ -1159,6 +1145,7 @@ class IosKeyboardView @JvmOverloads constructor(
                 longPressHandler.removeCallbacks(spaceLongPressRunnable)
                 longPressHandler.removeCallbacks(backspaceRepeatRunnable)
                 isTrackpadMode = false
+                invalidateStaticLayer()
                 pressedKey = null
                 didBackspaceRepeat = false
                 longPressHandler.removeCallbacks(hidePreviewRunnable)
