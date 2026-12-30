@@ -41,10 +41,10 @@ class IosKeyboardView @JvmOverloads constructor(
     var theme: KeyboardTheme = KeyboardTheme.IOS_LIGHT
         set(value) {
             field = value
-            invalidateStaticLayer()
             cachedGlassShader = if (height > 0 && value.bgColor != value.bgGradientEndColor) {
                 LinearGradient(0f, 0f, 0f, height.toFloat(), value.bgColor, value.bgGradientEndColor, Shader.TileMode.CLAMP)
             } else null
+            invalidateStaticLayer()
             pressedKey?.let(::preparePressedKeyShaders)
             previewKey?.let(::preparePreviewBubble)
             activePopupKey?.let(::calculatePopupBounds)
