@@ -291,11 +291,16 @@ object KeyIconRenderer {
     }
 
 
+    private const val PALI_LABEL = "\u100B\u1039\u100C"
+    private const val PALI_BASE_TEXT_SIZE = 100f
     private val paliPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = android.graphics.Typeface.DEFAULT
+        textSize = PALI_BASE_TEXT_SIZE
     }
-    private val paliInkBounds = android.graphics.Rect()
+    private val paliInkBounds = android.graphics.Rect().apply {
+        paliPaint.getTextBounds(PALI_LABEL, 0, PALI_LABEL.length, this)
+    }
 
     private fun drawPaliConjunctIcon(canvas: Canvas, bounds: RectF, color: Int, density: Float) {
         val size = minOf(bounds.width(), bounds.height()) * 0.9676f
@@ -310,14 +315,13 @@ object KeyIconRenderer {
         strokePaint.strokeWidth = 1.75f * density
         canvas.drawRoundRect(iconRectD, 4f * density, 4f * density, strokePaint)
 
-        val label = "\u100B\u1039\u100C"
         paliPaint.color = color
         paliPaint.textSize = size * 0.68f
-        paliPaint.getTextBounds(label, 0, label.length, paliInkBounds)
+        val inkScale = paliPaint.textSize / PALI_BASE_TEXT_SIZE
         canvas.drawText(
-            label,
-            iconRectD.centerX() - paliInkBounds.exactCenterX(),
-            iconRectD.centerY() - paliInkBounds.exactCenterY(),
+            PALI_LABEL,
+            iconRectD.centerX() - paliInkBounds.exactCenterX() * inkScale,
+            iconRectD.centerY() - paliInkBounds.exactCenterY() * inkScale,
             paliPaint
         )
     }
