@@ -88,14 +88,29 @@ class VeloraImeService : InputMethodService() {
     private var voiceDownloadReceiverRegistered = false
     private val voiceDownloadReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action != VoiceDownloadService.ACTION_PROGRESS) return
-            val status = intent.getStringExtra(VoiceDownloadService.EXTRA_STATUS).orEmpty()
-            val done = intent.getBooleanExtra(VoiceDownloadService.EXTRA_DONE, false)
-            val percent = Regex("(\\d{1,3})%").find(status)?.groupValues?.get(1)?.toIntOrNull()
-            if (::voicePanelView.isInitialized) voicePanelView.showDownloadGate(!done, status, percent)
-            if (done && status.startsWith("✓")) {
-                if (::voicePanelView.isInitialized) voicePanelView.showVoiceReadyUi()
-                prepareInstalledVoiceModel()
+            when (intent?.action) {
+                VoiceDownloadService.ACTION_PROGRESS -> {
+                    val status = intent.getStringExtra(VoiceDownloadService.EXTRA_STATUS).orEmpty()
+                    val done = intent.getBooleanExtra(VoiceDownloadService.EXTRA_DONE, false)
+                    val percent = Regex("(\\d{1,3})%").find(status)?.groupValues?.get(1)?.toIntOrNull()
+                    if (::voicePanelView.isInitialized) voicePanelView.showDownloadGate(!done, status, percent)
+                    if (done && status.startsWith("✓")) {
+                        if (::voicePanelView.isInitialized) voicePanelView.showVoiceReadyUi()
+                        prepareInstalledVoiceModel(autoStartAfterReady = true)
+                    }
+                }
+                ACTION_VOICE_MIC_PERMISSION_RESULT -> {
+                    val granted = intent.getBooleanExtra(EXTRA_VOICE_MIC_GRANTED, false)
+                    if (granted && ::voicePanelView.isInitialized && currentPanel == ActivePanel.VOICE) {
+                        if (isVoiceModelLoaded && naraSarEngine.isModelReady(this@VeloraImeService)) {
+                            startVoiceCaptureAfterModelReady()
+                        } else {
+                            prepareInstalledVoiceModel(autoStartAfterReady = true)
+                        }
+                    } else if (!granted && ::voicePanelView.isInitialized) {
+                        voicePanelView.setStatusMessage(com.velora.keyboard.i18n.AppStrings.text(this@VeloraImeService, "voice_mic_permission"))
+                    }
+                }
             }
         }
     }
@@ -239,7 +254,10 @@ class VeloraImeService : InputMethodService() {
         }
         naraSarEngine = NaraSarEngine(this)
         NaraSarRuntime.attach(naraSarEngine)
-        val filter = IntentFilter(VoiceDownloadService.ACTION_PROGRESS)
+        val filter = IntentFilter().apply {
+            addAction(VoiceDownloadService.ACTION_PROGRESS)
+            addAction(ACTION_VOICE_MIC_PERMISSION_RESULT)
+        }
         ContextCompat.registerReceiver(
             this,
             voiceDownloadReceiver,
@@ -622,7 +640,7 @@ class VeloraImeService : InputMethodService() {
             return
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            voicePanelView.setStatusMessage(com.velora.keyboard.i18n.AppStrings.text(this, "voice_mic_permission"))
+            requestVoiceMicPermission()
             return
         }
         if (!naraSarEngine.hasStoragePermission()) {
@@ -695,23 +713,71 @@ class VeloraImeService : InputMethodService() {
         return com.velora.keyboard.i18n.AppStrings.text(this, key)
     }
 
-    private fun prepareInstalledVoiceModel() {
-        if (isVoiceModelLoaded || isVoiceModelLoading) return
+    private fun prepareInstalledVoiceModel(autoStartAfterReady: Boolean = false) {
+        if (isVoiceModelLoaded && naraSarEngine.isModelReady(this)) {
+            if (autoStartAfterReady) startVoiceCaptureAfterModelReady()
+            return
+        }
+        if (isVoiceModelLoading) return
         isVoiceModelLoading = true
         voicePanelView.setStatusMessage(com.velora.keyboard.i18n.AppStrings.text(this, "voice_model_checking"))
         naraSarEngine.ensureModelReady(
-            onProgress = { message -> voicePanelView.post { voicePanelView.setStatusMessage(localizeVoiceStatus(message)) } },
+            onProgress = { message ->
+                if (::voicePanelView.isInitialized) voicePanelView.post {
+                    voicePanelView.setStatusMessage(localizeVoiceStatus(message))
+                }
+            },
             onReady = {
                 isVoiceModelLoading = false
                 isVoiceModelLoaded = true
-                voicePanelView.post { voicePanelView.setStatusMessage(com.velora.keyboard.i18n.AppStrings.text(this, "voice_ready_speak")) }
+                if (::voicePanelView.isInitialized) voicePanelView.post {
+                    if (autoStartAfterReady) startVoiceCaptureAfterModelReady()
+                    else voicePanelView.setStatusMessage(com.velora.keyboard.i18n.AppStrings.text(this, "voice_ready_speak"))
+                }
             },
             onError = { error ->
                 isVoiceModelLoading = false
                 isVoiceModelLoaded = false
-                voicePanelView.post { voicePanelView.setStatusMessage(localizeVoiceStatus(error)) }
+                if (::voicePanelView.isInitialized) voicePanelView.post {
+                    voicePanelView.setStatusMessage(localizeVoiceStatus(error))
+                }
             }
         )
+    }
+
+    private fun requestVoiceMicPermission() {
+        voicePanelView.setStatusMessage(com.velora.keyboard.i18n.AppStrings.text(this, "voice_mic_permission"))
+        val permissionIntent = Intent(this, MainActivity::class.java).apply {
+            action = ACTION_REQUEST_VOICE_MIC_PERMISSION
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        try {
+            startActivity(permissionIntent)
+        } catch (error: Exception) {
+            ErrorDiagnosticLogger.logSilent("Unable to launch microphone permission request", error)
+        }
+    }
+
+    private fun startVoiceCaptureAfterModelReady() {
+        if (!::voicePanelView.isInitialized || currentPanel != ActivePanel.VOICE) return
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestVoiceMicPermission()
+            return
+        }
+        if (!naraSarEngine.isModelReady(this)) {
+            voicePanelView.setStatusMessage(com.velora.keyboard.i18n.AppStrings.text(this, "voice_model_open_failed"))
+            return
+        }
+        try {
+            isVoiceRecording = voicePanelView.startListening()
+            if (!isVoiceRecording) {
+                voicePanelView.setStatusMessage(com.velora.keyboard.i18n.AppStrings.text(this, "voice_wait"))
+            }
+        } catch (error: Exception) {
+            ErrorDiagnosticLogger.logSilent("Voice auto-start AudioRecord error", error)
+            isVoiceRecording = false
+            voicePanelView.setListeningState(false, com.velora.keyboard.i18n.AppStrings.text(this, "mic_start_error"))
+        }
     }
 
     private fun switchPanel(target: ActivePanel) {
@@ -1418,5 +1484,7 @@ class VeloraImeService : InputMethodService() {
     private companion object {
         const val OTP_CANDIDATE_PREFIX = "🔑 "
         const val FRAME_BUDGET_NANOS = 8_333_333L
+        const val ACTION_VOICE_MIC_PERMISSION_RESULT = "com.velora.keyboard.ACTION_VOICE_MIC_PERMISSION_RESULT"
+        const val EXTRA_VOICE_MIC_GRANTED = "voice_mic_granted"
     }
 }
