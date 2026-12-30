@@ -160,6 +160,8 @@ class IosKeyboardView @JvmOverloads constructor(
     private var popupFillShader: LinearGradient? = null
     private var popupBorderShader: LinearGradient? = null
     private var staticLayerBitmap: Bitmap? = null
+    private var staticLayerCanvas: Canvas? = null
+    private var isStaticLayerDirty = true
     private var staticLayerValid = false
     private val cachedTextWidths = HashMap<String, FloatArray>(96)
     private val cachedTextBounds = HashMap<String, Array<Rect>>(96)
@@ -176,7 +178,9 @@ class IosKeyboardView @JvmOverloads constructor(
     private val pressedTextRect = RectF()
 
     private fun invalidateStaticLayer(rebuildNow: Boolean = true) {
+        isStaticLayerDirty = true
         staticLayerValid = false
+        staticLayerCanvas = null
         staticLayerBitmap?.recycle()
         staticLayerBitmap = null
         if (rebuildNow && width > 0 && height > 0) rebuildStaticLayer()
@@ -194,14 +198,20 @@ class IosKeyboardView @JvmOverloads constructor(
             drawStaticKeyboardLayer(layerCanvas, rows)
             staticLayerBitmap?.recycle()
             staticLayerBitmap = bitmap
+            staticLayerCanvas = layerCanvas
+            isStaticLayerDirty = false
             staticLayerValid = true
         } catch (_: OutOfMemoryError) {
             staticLayerBitmap?.recycle()
             staticLayerBitmap = null
+            staticLayerCanvas = null
+            isStaticLayerDirty = true
             staticLayerValid = false
         } catch (_: RuntimeException) {
             staticLayerBitmap?.recycle()
             staticLayerBitmap = null
+            staticLayerCanvas = null
+            isStaticLayerDirty = true
             staticLayerValid = false
         }
     }
@@ -344,7 +354,6 @@ class IosKeyboardView @JvmOverloads constructor(
         if (pressedKey?.code == 32) {
             isTrackpadMode = true
             trackpadRemainder = 0f
-            invalidateStaticLayer()
             invalidate()
         }
     }
@@ -435,7 +444,7 @@ class IosKeyboardView @JvmOverloads constructor(
         pressedKey?.let(::preparePressedKeyTextPlacement)
         previewKey?.let(::preparePreviewBubble)
         activePopupKey?.let(::calculatePopupBounds)
-        invalidateStaticLayer()
+        if (changed) invalidateStaticLayer()
     }
 
     private fun computeBounds(totalW: Float, totalH: Float) {
@@ -677,12 +686,13 @@ class IosKeyboardView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         try {
+            if (isStaticLayerDirty || !staticLayerValid) rebuildStaticLayer()
             drawKeyboardBackgroundAndHairline(canvas, width.toFloat(), height.toFloat())
-            drawTopBar(canvas)
             val bitmap = staticLayerBitmap
             if (staticLayerValid && bitmap != null) {
                 canvas.drawBitmap(bitmap, 0f, 0f, null)
             }
+            drawTopBar(canvas)
             pressedKey?.let { key ->
                 if (!isShifted || !key.hideWhenShifted) {
                     drawKeyCap(canvas, key, key.rect, true, isShifted || isCapsLock)
@@ -1338,7 +1348,6 @@ class IosKeyboardView @JvmOverloads constructor(
                 longPressHandler.removeCallbacks(backspaceRepeatRunnable)
                 val wasTrackpad = isTrackpadMode
                 isTrackpadMode = false
-                if (wasTrackpad) invalidateStaticLayer()
                 val popupKey = activePopupKey
                 if (popupKey != null) {
                     val chosen = popupKey.popup.getOrNull(selectedPopupIndex)
@@ -1390,7 +1399,6 @@ class IosKeyboardView @JvmOverloads constructor(
                 longPressHandler.removeCallbacks(spaceLongPressRunnable)
                 longPressHandler.removeCallbacks(backspaceRepeatRunnable)
                 isTrackpadMode = false
-                invalidateStaticLayer()
                 pressedKey = null
                 pressedTextPlacement = null
                 didBackspaceRepeat = false
