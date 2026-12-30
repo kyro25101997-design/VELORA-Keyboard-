@@ -33,11 +33,16 @@ object MyanmarComposer {
     }
 
     fun commitActiveSyllable(ic: InputConnection?) {
-        if (activeBuffer.isNotEmpty()) {
-            ic?.finishComposingText()
-            activeBuffer.clear()
+        if (ic != null) ic.beginBatchEdit()
+        try {
+            if (activeBuffer.isNotEmpty()) {
+                ic?.finishComposingText()
+                activeBuffer.clear()
+            }
+            expectingStackedConsonant = false
+        } finally {
+            if (ic != null) ic.endBatchEdit()
         }
-        expectingStackedConsonant = false
     }
 
     fun resetState() {
