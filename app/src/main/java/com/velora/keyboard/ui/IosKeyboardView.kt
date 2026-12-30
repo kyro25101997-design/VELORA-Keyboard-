@@ -1342,13 +1342,6 @@ class IosKeyboardView @JvmOverloads constructor(
                 return true
             }
 
-            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-                val hit = findKey(event.x, event.y)
-                ErrorDiagnostic.recordEvent(
-                    context,
-                    "TOUCH_DOWN key=${hit?.label ?: "none"} code=${hit?.code ?: 0}"
-                )
-            }
             when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 val hit = findKey(event.x, event.y)
