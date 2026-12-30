@@ -150,6 +150,7 @@ class IosKeyboardView @JvmOverloads constructor(
     private var staticLayerBitmap: Bitmap? = null
     private var staticLayerValid = false
     private val cachedTextWidths = HashMap<String, FloatArray>(96)
+    private val cachedTextBounds = HashMap<String, Array<Rect>>(96)
 
     private fun invalidateStaticLayer(rebuildNow: Boolean = true) {
         staticLayerValid = false
@@ -165,6 +166,7 @@ class IosKeyboardView @JvmOverloads constructor(
             val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             val layerCanvas = Canvas(bitmap)
             cachedTextWidths.clear()
+            cachedTextBounds.clear()
             cacheTextMetrics(rows)
             drawStaticKeyboardLayer(layerCanvas, rows)
             staticLayerBitmap?.recycle()
@@ -182,21 +184,29 @@ class IosKeyboardView @JvmOverloads constructor(
     }
 
     private fun cacheTextMetrics(rows: List<List<KeySpec>>) {
-        fun add(text: String) {
-            val display = formatMyanmarDisplayText(text)
+        fun add(rawText: String) {
+            val display = formatMyanmarDisplayText(rawText)
             if (cachedTextWidths.containsKey(display)) return
             val widths = FloatArray(5)
+            val bounds = Array(5) { Rect() }
             val sizes = floatArrayOf(14f, 17f, 18f, 21f, 28f)
             textPaint.typeface = keyTypeface
             for (i in sizes.indices) {
                 textPaint.textSize = sizes[i] * density
                 widths[i] = textPaint.measureText(display)
+                textPaint.getTextBounds(display, 0, display.length, bounds[i])
+                if (rawText == "\u103B" || rawText == "\u103C") {
+                    val verticalPadding = (2f * density).toInt().coerceAtLeast(1)
+                    bounds[i].inset(0, -verticalPadding)
+                }
             }
             cachedTextWidths[display] = widths
+            cachedTextBounds[display] = bounds
         }
         for (row in rows) for (key in row) {
             if (!isShifted || !key.hideWhenShifted) {
                 add(getDisplayLabel(key))
+                key.shift?.let(::add)
                 key.popup.forEach(::add)
             }
         }
@@ -225,7 +235,7 @@ class IosKeyboardView @JvmOverloads constructor(
                     val iconColor = if (isShifted || isCapsLock) Color.BLACK else theme.iconColor
                     KeyIconRenderer.drawKeyIcon(canvas, -1, faceRect, iconColor, density, isShifted, isCapsLock)
                 }
-                -3 -> {
+                -4 -> {
                     val label = if (isShifted) { if (isMyanmarLayout) "၁၂၃" else "123" } else "#+="
                     textPaint.color = theme.textColor
                     textPaint.textSize = 15f * density
@@ -457,7 +467,7 @@ class IosKeyboardView @JvmOverloads constructor(
 
     private fun getDisplayLabel(key: KeySpec): String {
         return when {
-            key.code == -3 && currentLoadedLayoutId == "symbols_ios" && isShifted ->
+            key.code == -4 && currentLoadedLayoutId == "symbols_ios" && isShifted ->
                 if (isMyanmarLayout) "၁၂၃" else "123"
             key.isSpecial || key.code == 32 -> key.label
             isShifted && !key.shift.isNullOrEmpty() -> key.shift
@@ -509,17 +519,12 @@ class IosKeyboardView @JvmOverloads constructor(
      * အပေါ်/အောက် နေရာခွဲပေးခြင်း။
      */
     private fun getMyanmarMarkVerticalBias(rawText: String): Float {
-        if (rawText == "\u1004\u103A\u1039") return -0.18f // ကင်းစီး (င်္)
-        if (rawText == "\u1039") return 0.22f             // ဝိရာမ (္)
-
-        if (rawText == "\u103B") return 0f // Medial Ya (ျ) dead-center
-
+        if (rawText == "\u1004\u103A\u1039") return -0.15f
+        if (rawText == "\u1039") return 0.15f
         return when (rawText.firstOrNull()?.code) {
-            // အပေါ်ပိုင်း (ိ, ီ, ဲ, ံ, ်)
-            0x102D, 0x102E, 0x1032, 0x1036, 0x103A -> -0.22f
-            // အောက်ပိုင်း (ု, ူ, ့, ွ, ှ)
-            0x102F, 0x1030, 0x1037, 0x103D, 0x103E -> 0.22f
-            // ကျန်သရနှင့် ဗျည်းတွဲများ
+            0x102D, 0x102E, 0x1032, 0x1036, 0x103A -> -0.15f
+            0x102F, 0x1030, 0x1037, 0x103D, 0x103E, 0x1039 -> 0.15f
+            0x103B, 0x103C, 0x102B, 0x102C, 0x1031, 0x1038 -> 0f
             else -> 0f
         }
     }
@@ -536,15 +541,14 @@ class IosKeyboardView @JvmOverloads constructor(
     ) {
         if (rawText.isEmpty()) return
 
-        val isMark = isMyanmarStandaloneMark(rawText)
         val displayText = formatMyanmarDisplayText(rawText)
-
         val prevAlign = paint.textAlign
         val prevSize = paint.textSize
         paint.textAlign = Paint.Align.LEFT
 
         try {
             val widths = cachedTextWidths[displayText]
+            val boundsBySize = cachedTextBounds[displayText]
             val widthIndex = when {
                 prevSize >= 27f * density -> 4
                 prevSize >= 20f * density -> 3
@@ -553,19 +557,22 @@ class IosKeyboardView @JvmOverloads constructor(
                 else -> 0
             }
             val measuredWidth = widths?.get(widthIndex) ?: 0f
-            val wideLabel = rawText == "၎င်း" || rawText == "ဏ္ဍ" || rawText == "ဪ"
+            val ink = boundsBySize?.get(widthIndex) ?: this.inkBounds
+            val wideLabel = rawText == "၎င်း" || rawText == "ဏ္ဍ" ||
+                rawText == "ဋ္ဌ" || rawText == "ဪ"
             val maxTextWidth = targetRect.width() * if (wideLabel) 0.88f else 0.90f
             if (measuredWidth > maxTextWidth && measuredWidth > 0f) {
                 val scaleFloor = if (wideLabel) 0.75f else 0.72f
-                paint.textSize = prevSize * (maxTextWidth / measuredWidth).coerceAtLeast(scaleFloor)
+                val scaleFactor = (maxTextWidth / measuredWidth).coerceAtLeast(scaleFloor)
+                paint.textSize = prevSize * scaleFactor
             }
 
-            paint.getFontMetrics(reusableFontMetrics)
-            paint.textAlign = Paint.Align.CENTER
-            val bias = if (isMark) getMyanmarMarkVerticalBias(rawText) * targetRect.height() else 0f
-            val drawY = targetRect.centerY() + bias -
-                ((reusableFontMetrics.ascent + reusableFontMetrics.descent) / 2f)
-            canvas.drawText(displayText, targetRect.centerX(), drawY, paint)
+            val bias = if (isMyanmarStandaloneMark(rawText)) {
+                getMyanmarMarkVerticalBias(rawText) * targetRect.height()
+            } else 0f
+            val drawX = targetRect.centerX() - ink.exactCenterX()
+            val drawY = targetRect.centerY() + bias - ink.exactCenterY()
+            canvas.drawText(displayText, drawX, drawY, paint)
         } finally {
             paint.textSize = prevSize
             paint.textAlign = prevAlign
@@ -625,7 +632,7 @@ class IosKeyboardView @JvmOverloads constructor(
                 val iconColor = if (isShifted || isCapsLock) Color.BLACK else theme.iconColor
                 KeyIconRenderer.drawKeyIcon(canvas, -1, faceRect, iconColor, density, isShifted, isCapsLock)
             }
-            -3 -> {
+            -4 -> {
                 val label = if (isShifted) { if (isMyanmarLayout) "၁၂၃" else "123" } else "#+="
                 textPaint.color = theme.textColor
                 textPaint.textSize = 15f * density
@@ -1176,7 +1183,7 @@ class IosKeyboardView @JvmOverloads constructor(
                                     shiftState = if (shiftState == ShiftState.OFF) ShiftState.SHIFTED else ShiftState.OFF
                                 }
                             }
-                            -3 -> {
+                            -4 -> {
                                 if (currentLoadedLayoutId == "symbols_ios") {
                                     shiftState = if (shiftState == ShiftState.OFF) ShiftState.SHIFTED else ShiftState.OFF
                                 } else {
