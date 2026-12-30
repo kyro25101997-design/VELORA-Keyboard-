@@ -130,6 +130,21 @@ class IosKeyboardView @JvmOverloads constructor(
     private var topBarPressedToolbar = true
 
     private var cachedGlassShader: LinearGradient? = null
+    private var pressedKeyShaderKey: KeySpec? = null
+    private var pressedKeyShaderTheme: KeyboardTheme? = null
+    private var pressedKeyShaderTop = Float.NaN
+    private var pressedKeyShaderBottom = Float.NaN
+    private var pressedKeyShaderFillTop = 0
+    private var pressedKeyShaderFillBottom = 0
+    private var pressedKeyShaderBorderTop = 0
+    private var pressedFillShader: LinearGradient? = null
+    private var pressedGlossShader: LinearGradient? = null
+    private var pressedBorderShader: LinearGradient? = null
+    private var popupShaderTheme: KeyboardTheme? = null
+    private var popupShaderTop = Float.NaN
+    private var popupShaderBottom = Float.NaN
+    private var popupFillShader: LinearGradient? = null
+    private var popupBorderShader: LinearGradient? = null
     private var keycapCache: Bitmap? = null
     private var keycapCacheValid = false
 
@@ -644,8 +659,13 @@ class IosKeyboardView @JvmOverloads constructor(
             return
         }
 
-        glassFillPaint.shader = LinearGradient(0f, faceRect.top, 0f, faceRect.bottom,
-            colors.first, colors.second, Shader.TileMode.CLAMP)
+        if (isPressed) {
+            ensurePressedKeyShaders(key, faceRect, colors.first, colors.second)
+            glassFillPaint.shader = pressedFillShader
+        } else {
+            glassFillPaint.shader = LinearGradient(0f, faceRect.top, 0f, faceRect.bottom,
+                colors.first, colors.second, Shader.TileMode.CLAMP)
+        }
         canvas.drawRoundRect(faceRect, radius, radius, glassFillPaint)
         glassFillPaint.shader = null
 
@@ -653,8 +673,12 @@ class IosKeyboardView @JvmOverloads constructor(
             val glossHeight = faceRect.height() * 0.45f
             glassGlossRect.set(faceRect.left + density, faceRect.top + density,
                 faceRect.right - density, faceRect.top + glossHeight)
-            innerGlossPaint.shader = LinearGradient(0f, glassGlossRect.top, 0f, glassGlossRect.bottom,
-                theme.glassInnerGlossColor, 0x00FFFFFF, Shader.TileMode.CLAMP)
+            innerGlossPaint.shader = if (isPressed) {
+                pressedGlossShader
+            } else {
+                LinearGradient(0f, glassGlossRect.top, 0f, glassGlossRect.bottom,
+                    theme.glassInnerGlossColor, 0x00FFFFFF, Shader.TileMode.CLAMP)
+            }
             canvas.drawRoundRect(glassGlossRect, radius, radius, innerGlossPaint)
             innerGlossPaint.shader = null
         }
@@ -664,11 +688,77 @@ class IosKeyboardView @JvmOverloads constructor(
             faceRect.right - stroke / 2f, faceRect.bottom - stroke / 2f)
         val topRim = if (isPressed && theme.isDark) 0xE6FFFFFF.toInt() else theme.glassBorderTopColor
         glassStrokePaint.strokeWidth = stroke
-        glassStrokePaint.shader = LinearGradient(0f, glassBorderRect.top, 0f, glassBorderRect.bottom,
-            intArrayOf(topRim, theme.glassBorderMidColor, theme.glassBorderBottomColor),
-            floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
+        glassStrokePaint.shader = if (isPressed) {
+            pressedBorderShader
+        } else {
+            LinearGradient(0f, glassBorderRect.top, 0f, glassBorderRect.bottom,
+                intArrayOf(topRim, theme.glassBorderMidColor, theme.glassBorderBottomColor),
+                floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
+        }
         canvas.drawRoundRect(glassBorderRect, radius, radius, glassStrokePaint)
         glassStrokePaint.shader = null
+    }
+
+    private fun ensurePressedKeyShaders(
+        key: KeySpec,
+        rect: RectF,
+        fillTop: Int,
+        fillBottom: Int
+    ) {
+        val topRim = if (theme.isDark) 0xE6FFFFFF.toInt() else theme.glassBorderTopColor
+        if (pressedKeyShaderKey === key &&
+            pressedKeyShaderTheme === theme &&
+            pressedKeyShaderTop == rect.top &&
+            pressedKeyShaderBottom == rect.bottom &&
+            pressedKeyShaderFillTop == fillTop &&
+            pressedKeyShaderFillBottom == fillBottom &&
+            pressedKeyShaderBorderTop == topRim
+        ) return
+
+        pressedKeyShaderKey = key
+        pressedKeyShaderTheme = theme
+        pressedKeyShaderTop = rect.top
+        pressedKeyShaderBottom = rect.bottom
+        pressedKeyShaderFillTop = fillTop
+        pressedKeyShaderFillBottom = fillBottom
+        pressedKeyShaderBorderTop = topRim
+
+        pressedFillShader = LinearGradient(
+            0f, rect.top, 0f, rect.bottom, fillTop, fillBottom, Shader.TileMode.CLAMP
+        )
+        val glossTop = rect.top + density
+        val glossBottom = rect.top + rect.height() * 0.45f
+        pressedGlossShader = LinearGradient(
+            0f, glossTop, 0f, glossBottom,
+            theme.glassInnerGlossColor, 0x00FFFFFF, Shader.TileMode.CLAMP
+        )
+        val borderTop = rect.top + density / 2f
+        val borderBottom = rect.bottom - density / 2f
+        pressedBorderShader = LinearGradient(
+            0f, borderTop, 0f, borderBottom,
+            intArrayOf(topRim, theme.glassBorderMidColor, theme.glassBorderBottomColor),
+            floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP
+        )
+    }
+
+    private fun ensurePopupBubbleShaders(rect: RectF) {
+        if (popupShaderTheme === theme &&
+            popupShaderTop == rect.top &&
+            popupShaderBottom == rect.bottom
+        ) return
+
+        popupShaderTheme = theme
+        popupShaderTop = rect.top
+        popupShaderBottom = rect.bottom
+        popupFillShader = LinearGradient(
+            0f, rect.top, 0f, rect.bottom,
+            theme.popupTopBgColor, theme.popupBottomBgColor, Shader.TileMode.CLAMP
+        )
+        popupBorderShader = LinearGradient(
+            0f, rect.top + density / 2f, 0f, rect.bottom - density / 2f,
+            intArrayOf(theme.glassBorderTopColor, theme.glassBorderMidColor, theme.glassBorderBottomColor),
+            floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
+        )
     }
 
     private fun drawPopupBubble(canvas: Canvas, rect: RectF, radius: Float) {
@@ -680,17 +770,15 @@ class IosKeyboardView @JvmOverloads constructor(
             canvas.drawRoundRect(rect, radius, radius, keyPaint)
             return
         }
-        glassFillPaint.shader = LinearGradient(0f, rect.top, 0f, rect.bottom,
-            theme.popupTopBgColor, theme.popupBottomBgColor, Shader.TileMode.CLAMP)
+        ensurePopupBubbleShaders(rect)
+        glassFillPaint.shader = popupFillShader
         canvas.drawRoundRect(rect, radius, radius, glassFillPaint)
         glassFillPaint.shader = null
         val stroke = density
         glassBorderRect.set(rect.left + stroke / 2f, rect.top + stroke / 2f,
             rect.right - stroke / 2f, rect.bottom - stroke / 2f)
         glassStrokePaint.strokeWidth = stroke
-        glassStrokePaint.shader = LinearGradient(0f, glassBorderRect.top, 0f, glassBorderRect.bottom,
-            intArrayOf(theme.glassBorderTopColor, theme.glassBorderMidColor, theme.glassBorderBottomColor),
-            floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+        glassStrokePaint.shader = popupBorderShader
         canvas.drawRoundRect(glassBorderRect, radius, radius, glassStrokePaint)
         glassStrokePaint.shader = null
     }
