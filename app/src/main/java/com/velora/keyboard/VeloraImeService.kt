@@ -1102,7 +1102,7 @@ class VeloraImeService : InputMethodService() {
     }
 
     private fun handleKey(key: KeySpec, shifted: Boolean) {
-        FeedbackManager.performKeyFeedback(this, if (::keyboardView.isInitialized) keyboardView else null, key.code)
+        // IosKeyboardView sends feedback on ACTION_DOWN; do not trigger it again on key commit.
         if (key.code != 32) lastSpaceTapTime = 0L
         val connection = currentInputConnection
         when (key.code) {
