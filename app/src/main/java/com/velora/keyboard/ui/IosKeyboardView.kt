@@ -172,6 +172,17 @@ class IosKeyboardView @JvmOverloads constructor(
         val drawX: Float,
         val drawY: Float
     )
+    private data class CachedKeyMetrics(
+        val displayText: String,
+        val scaledTextSize: Float,
+        val drawX: Float,
+        val drawY: Float,
+        val hintDisplayText: String?,
+        val hintX: Float,
+        val hintY: Float,
+        val placement: TextPlacement?
+    )
+    private val cachedKeyMetrics = java.util.IdentityHashMap<KeySpec, CachedKeyMetrics>()
     private var previewTextPlacement: TextPlacement? = null
     private var pressedTextPlacement: TextPlacement? = null
     private val popupTextPlacements = mutableListOf<TextPlacement>()
@@ -195,6 +206,7 @@ class IosKeyboardView @JvmOverloads constructor(
             cachedTextWidths.clear()
             cachedTextBounds.clear()
             cacheTextMetrics(rows)
+            cacheKeyMetrics(rows)
             drawStaticKeyboardLayer(layerCanvas, rows)
             staticLayerBitmap?.recycle()
             staticLayerBitmap = bitmap
@@ -242,6 +254,43 @@ class IosKeyboardView @JvmOverloads constructor(
                 key.shift?.let(::add)
                 key.popup.forEach(::add)
             }
+        }
+    }
+
+    private fun cacheKeyMetrics(rows: List<List<KeySpec>>) {
+        cachedKeyMetrics.clear()
+        for (row in rows) for (key in row) {
+            if (isShifted && key.hideWhenShifted) continue
+            val label = getDisplayLabel(key)
+            val faceBottom = key.rect.bottom - shadowOffset
+            faceRect.set(key.rect.left, key.rect.top, key.rect.right, faceBottom)
+            val textKey = key.code != 32 && key.code != -1 && key.code != -4 &&
+                key.code != 10 && !KeyIconRenderer.hasVectorIcon(key.code)
+            var placement: TextPlacement? = null
+            if (textKey) {
+                val longLabel = label.length > 2
+                val size = if (isLandscape) {
+                    if (longLabel) 17f else 18f
+                } else {
+                    if (longLabel) 14f else 21f
+                }
+                textPaint.typeface = keyTypeface
+                textPaint.textSize = size * density
+                placement = buildTextPlacement(label, faceRect, textPaint)
+            }
+            val hintText = if (showKeyHints && key.popup.isNotEmpty() && !key.isSpecial && !isShifted) {
+                formatMyanmarDisplayText(key.popup.first())
+            } else null
+            cachedKeyMetrics[key] = CachedKeyMetrics(
+                displayText = placement?.displayText ?: formatMyanmarDisplayText(label),
+                scaledTextSize = placement?.let { it.baseTextSize * it.scaleFactor } ?: 0f,
+                drawX = placement?.drawX ?: 0f,
+                drawY = placement?.drawY ?: 0f,
+                hintDisplayText = hintText,
+                hintX = faceRect.right - 3f * density,
+                hintY = faceRect.top + 8.5f * density,
+                placement = placement
+            )
         }
     }
 
@@ -750,12 +799,13 @@ class IosKeyboardView @JvmOverloads constructor(
                 }
             }
         }
-        if (showKeyHints && key.popup.isNotEmpty() && !key.isSpecial && !isShifted) {
+        val cachedMetrics = cachedKeyMetrics[key]
+        val hintText = cachedMetrics?.hintDisplayText
+        if (showKeyHints && hintText != null) {
             hintPaint.textSize = 8.5f * density
             hintPaint.color = theme.textColor
             hintPaint.alpha = 190
-            canvas.drawText(formatMyanmarDisplayText(key.popup.first()),
-                faceRect.right - 3f * density, faceRect.top + 8.5f * density, hintPaint)
+            canvas.drawText(hintText, cachedMetrics.hintX, cachedMetrics.hintY, hintPaint)
         }
     }
 
@@ -1126,7 +1176,8 @@ class IosKeyboardView @JvmOverloads constructor(
         )
         textPaint.typeface = keyTypeface
         textPaint.textSize = size * density
-        pressedTextPlacement = buildTextPlacement(label, pressedTextRect, textPaint)
+        pressedTextPlacement = cachedKeyMetrics[key]?.placement
+            ?: buildTextPlacement(label, pressedTextRect, textPaint)
     }
 
     private fun drawKeyPreview(canvas: Canvas) {
