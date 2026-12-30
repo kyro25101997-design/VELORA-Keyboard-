@@ -58,6 +58,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal const val ACTION_REQUEST_VOICE_MIC_PERMISSION = "com.velora.keyboard.ACTION_REQUEST_VOICE_MIC_PERMISSION"
+
 class VeloraImeService : InputMethodService() {
 
     private lateinit var keyboardView: IosKeyboardView
