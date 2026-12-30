@@ -201,9 +201,12 @@ class VeloraImeService : InputMethodService() {
                 return ">100"
             }
             val worstMs = String.format(Locale.US, "%.2f", values[3] / 1_000_000.0)
-            ErrorDiagnostic.recordEvent(this,
-                "FRAME_METRICS frames=${values[0]} over8.33ms=${values[1]} droppedReports=${values[2]} " +
-                    "worstMs=$worstMs p50ms<=${percentileBound(0.50)} p95ms<=${percentileBound(0.95)}")
+            val refreshHz = targetWindow.decorView.display?.refreshRate ?: 0f
+            val refreshText = String.format(Locale.US, "%.1f", refreshHz)
+            val summary = "IME frame timing: refreshHz=$refreshText frames=${values[0]} " +
+                "over8.33ms=${values[1]} droppedReports=${values[2]} worstMs=$worstMs " +
+                "p50ms<=${percentileBound(0.50)} p95ms<=${percentileBound(0.95)}"
+            frameMetricsHandler?.post { ErrorDiagnosticLogger.logPerformance(summary) }
         }
     }
 
