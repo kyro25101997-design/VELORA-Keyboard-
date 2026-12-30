@@ -25,6 +25,8 @@ import com.velora.keyboard.i18n.AppStrings
 import com.velora.keyboard.theme.KeyboardTheme
 import kotlin.math.abs
 
+enum class ShiftState { OFF, SHIFTED, CAPS_LOCKED }
+
 class IosKeyboardView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
@@ -65,36 +67,24 @@ class IosKeyboardView @JvmOverloads constructor(
             invalidate()
         }
 
-    var isShifted: Boolean = false
+    var shiftState: ShiftState = ShiftState.OFF
         set(value) {
-            field = value
-            invalidate()
+            if (field != value) {
+                field = value
+                invalidate()
+            }
         }
 
-    var isCapsLock: Boolean = false
-        set(value) {
-            field = value
-            if (value) isShifted = true
-            invalidate()
-        }
+    val isShifted: Boolean get() = shiftState != ShiftState.OFF
+    val isCapsLock: Boolean get() = shiftState == ShiftState.CAPS_LOCKED
 
-    /**
-     * Shift ကို service ဘက်မှ synchronize လုပ်ရာတွင် Caps Lock ဖွင့်ထားပါက
-     * false ဖြင့် override မလုပ်နိုင်စေရန် ကာကွယ်သည်။
-     */
     fun syncShiftedState(shifted: Boolean) {
-        if (!shifted && isCapsLock) return
-        if (isShifted != shifted) {
-            isShifted = shifted
-            invalidate()
-        }
+        if (shiftState == ShiftState.CAPS_LOCKED && !shifted) return
+        shiftState = if (shifted) ShiftState.SHIFTED else ShiftState.OFF
     }
 
     private fun resetShiftAfterKeyPress() {
-        if (isShifted && !isCapsLock) {
-            isShifted = false
-            invalidate()
-        }
+        if (shiftState == ShiftState.SHIFTED) shiftState = ShiftState.OFF
     }
 
     var showKeyHints: Boolean = false
@@ -318,7 +308,7 @@ class IosKeyboardView @JvmOverloads constructor(
 
     private fun getDisplayLabel(key: KeySpec): String {
         return when {
-            key.code == -1 && currentLoadedLayoutId == "symbols_ios" && isShifted ->
+            key.code == -3 && currentLoadedLayoutId == "symbols_ios" && isShifted ->
                 if (isMyanmarLayout) "၁၂၃" else "123"
             key.isSpecial || key.code == 32 -> key.label
             isShifted && !key.shift.isNullOrEmpty() -> key.shift
@@ -465,7 +455,7 @@ class IosKeyboardView @JvmOverloads constructor(
                     32 -> {
                         val spaceText = when {
                             isTrackpadMode -> "◀ trackpad ▶"
-                            AppStrings.isMyanmarUi(context) -> "မြန်မာ"
+                            isMyanmarLayout -> "မြန်မာ"
                             else -> "English"
                         }
                         textPaint.color = theme.textColor
@@ -474,25 +464,25 @@ class IosKeyboardView @JvmOverloads constructor(
                         canvas.drawText(spaceText, faceRect.centerX(), textY, textPaint)
                     }
                     -1 -> {
-                        if (currentLoadedLayoutId == "symbols_ios" && isShifted) {
-                            val label = if (isMyanmarLayout) "၁၂၃" else "123"
-                            textPaint.color = theme.textColor
-                            textPaint.textSize = 15f * density
-                            val textY = faceRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
-                            canvas.drawText(label, faceRect.centerX(), textY, textPaint)
-                        } else {
-                            val isShiftOrCapsActive = isShifted || isCapsLock
-                            val iconColor = if (isShiftOrCapsActive) Color.BLACK else theme.iconColor
-                            KeyIconRenderer.drawKeyIcon(
-                                canvas = canvas,
-                                code = -1,
-                                rect = faceRect,
-                                color = iconColor,
-                                density = density,
-                                isShifted = isShifted,
-                                isCapsLocked = isCapsLock
-                            )
-                        }
+                        val iconColor = if (isShifted || isCapsLock) Color.BLACK else theme.iconColor
+                        KeyIconRenderer.drawKeyIcon(
+                            canvas = canvas,
+                            code = -1,
+                            rect = faceRect,
+                            color = iconColor,
+                            density = density,
+                            isShifted = isShifted,
+                            isCapsLocked = isCapsLock
+                        )
+                    }
+                    -3 -> {
+                        val label = if (isShifted) {
+                            if (isMyanmarLayout) "၁၂၃" else "123"
+                        } else "#+="
+                        textPaint.color = theme.textColor
+                        textPaint.textSize = 15f * density
+                        val textY = faceRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+                        canvas.drawText(label, faceRect.centerX(), textY, textPaint)
                     }
                     10 -> {
                         val iconColor = if (isActionReturnBlue()) theme.actionReturnTextColor else theme.iconColor
@@ -586,7 +576,8 @@ class IosKeyboardView @JvmOverloads constructor(
         val colors = when {
             key.code == 10 && isActionReturnBlue() ->
                 theme.actionReturnBgColor to if (theme.isGlassStyle) theme.actionReturnBottomColor else theme.actionReturnBgColor
-            key.code == -1 && (isShifted || isCapsLock) ->
+            key.code == -1 && currentLoadedLayoutId != "symbols_ios" &&
+                (isShifted || isCapsLock) ->
                 Color.WHITE to Color.WHITE
             isPressed && key.isSpecial -> theme.keySpecialPressedColor to if (theme.isGlassStyle) theme.keyPressedBottomColor else theme.keySpecialPressedColor
             isPressed -> theme.keyPressedColor to if (theme.isGlassStyle) theme.keyPressedBottomColor else theme.keyPressedColor
@@ -988,7 +979,14 @@ class IosKeyboardView @JvmOverloads constructor(
                                 if (onShiftTapped != null) {
                                     onShiftTapped?.invoke()
                                 } else {
-                                    isShifted = !isShifted
+                                    shiftState = if (shiftState == ShiftState.OFF) ShiftState.SHIFTED else ShiftState.OFF
+                                }
+                            }
+                            -3 -> {
+                                if (currentLoadedLayoutId == "symbols_ios") {
+                                    shiftState = if (shiftState == ShiftState.OFF) ShiftState.SHIFTED else ShiftState.OFF
+                                } else {
+                                    onKeyTriggered?.invoke(key, isShifted)
                                 }
                             }
                             -5 -> {

@@ -36,6 +36,7 @@ import com.velora.keyboard.ui.ClipboardPanelView
 import com.velora.keyboard.ui.IosEmojiPanelView
 import com.velora.keyboard.ui.IosHandwritingView
 import com.velora.keyboard.ui.IosKeyboardView
+import com.velora.keyboard.ui.ShiftState
 import com.velora.keyboard.ui.IosVoicePanelView
 import com.velora.keyboard.voice.NaraSarEngine
 import com.velora.keyboard.voice.NaraSarRuntime
@@ -90,8 +91,9 @@ class VeloraImeService : InputMethodService() {
     private var isCommittingMyanmarText = false
     private var lastSpaceTapTime: Long = 0L
     private var isPasswordInput: Boolean = false
-    private var isShifted: Boolean = false
-    private var isCapsLock: Boolean = false
+    private var shiftState: ShiftState = ShiftState.OFF
+    private val isShifted: Boolean get() = shiftState != ShiftState.OFF
+    private val isCapsLock: Boolean get() = shiftState == ShiftState.CAPS_LOCKED
     private var lastShiftTapTime: Long = 0L
     private val capsLockWindowMs = 350L
     private val doubleSpaceWindowMs = 350L
@@ -246,35 +248,29 @@ class VeloraImeService : InputMethodService() {
             }
             onShiftTapped = {
                 val now = System.currentTimeMillis()
-                if (isCapsLock) {
-                    // Caps Lock ဖွင့်ထားလျှင် တစ်ချက်နှိပ်ရုံဖြင့် ပြန်ပိတ်မည်
-                    isCapsLock = false
-                    isShifted = false
-                } else if (isShifted && lastShiftTapTime != 0L &&
-                    now - lastShiftTapTime <= capsLockWindowMs
-                ) {
-                    // သတ်မှတ်ချိန်အတွင်း နှစ်ချက်နှိပ်ပါက Caps Lock ဖွင့်မည်
-                    isCapsLock = true
-                    isShifted = true
-                } else {
-                    isShifted = !isShifted
-                    isCapsLock = false
+                shiftState = when {
+                    shiftState == ShiftState.CAPS_LOCKED -> ShiftState.OFF
+                    shiftState == ShiftState.SHIFTED &&
+                        lastShiftTapTime != 0L &&
+                        now - lastShiftTapTime <= capsLockWindowMs -> ShiftState.CAPS_LOCKED
+                    shiftState == ShiftState.OFF -> ShiftState.SHIFTED
+                    else -> ShiftState.OFF
                 }
                 lastShiftTapTime = now
-                keyboardView.isCapsLock = isCapsLock
-                keyboardView.isShifted = isShifted
+                keyboardView.shiftState = shiftState
             }
             onKeyTriggered = { key, shifted ->
                 lastShiftTapTime = 0L
                 ErrorDiagnostic.recordEvent(this@VeloraImeService, "KEY label=${key.label} code=${key.code} shifted=$shifted")
                 runDiagnostic("KEY label=${key.label} code=${key.code} shifted=$shifted") {
                     handleKey(key, shifted)
+                    if (!key.isSpecial && key.code != 32 && shiftState == ShiftState.SHIFTED) {
+                        shiftState = ShiftState.OFF
+                    }
                     keyboardView.post {
-                        // Caps Lock သည် ဘာသာစကားနှစ်မျိုးလုံးတွင် Shift ကို ဆက်လက်ထိန်းထားရမည်။
-                        isShifted = if (isCapsLock) true else keyboardView.isShifted
-                        keyboardView.isCapsLock = isCapsLock
-                        keyboardView.syncShiftedState(isShifted)
+                        keyboardView.shiftState = shiftState
                         updateEnglishAutoCaps()
+                        keyboardView.shiftState = shiftState
                     }
                     val isPanelAction = key.code in setOf(-100, -102, -103, -104, -105)
                     updateSuggestions(forceSuggestions = !isPanelAction)
@@ -642,12 +638,10 @@ class VeloraImeService : InputMethodService() {
         MyanmarComposer.resetState()
         lastSpaceTapTime = 0L
         lastShiftTapTime = 0L
-        isCapsLock = false
-        isShifted = false
+        shiftState = ShiftState.OFF
         lastShiftTapTime = 0L
         if (::keyboardView.isInitialized) {
-            keyboardView.isCapsLock = false
-            keyboardView.isShifted = false
+            keyboardView.shiftState = shiftState
         }
         val editor = info ?: currentInputEditorInfo
         val inputType = editor?.inputType ?: 0
@@ -879,11 +873,11 @@ class VeloraImeService : InputMethodService() {
         val last = trimmed.lastOrNull()
         val shouldCap = before.isEmpty() || before.endsWith("\n") ||
             (last == '.' || last == '!' || last == '?')
-        if (isShifted != shouldCap) {
-            isShifted = shouldCap
-            keyboardView.isShifted = shouldCap
+        val nextState = if (shouldCap) ShiftState.SHIFTED else ShiftState.OFF
+        if (shiftState != nextState) {
+            shiftState = nextState
+            keyboardView.shiftState = shiftState
         }
-        keyboardView.isCapsLock = false
     }
 
     private fun handleBackspace() {
@@ -911,10 +905,9 @@ class VeloraImeService : InputMethodService() {
             preferredLayoutId = currentLayoutId
             lastLanguageLayoutId = currentLayoutId
         }
-        if (!isCapsLock) isShifted = false
+        if (shiftState != ShiftState.CAPS_LOCKED) shiftState = ShiftState.OFF
         if (::keyboardView.isInitialized) {
-            keyboardView.isCapsLock = isCapsLock
-            keyboardView.syncShiftedState(isShifted)
+            keyboardView.shiftState = shiftState
         }
         ErrorDiagnostic.recordEvent(this, source)
         runDiagnostic(source) {
@@ -981,6 +974,11 @@ class VeloraImeService : InputMethodService() {
             }
             -103 -> switchPanel(ActivePanel.EMOJI)
             -104 -> switchPanel(ActivePanel.CLIPBOARD)
+            -3 -> {
+                shiftState = if (shiftState == ShiftState.OFF) ShiftState.SHIFTED else ShiftState.OFF
+                keyboardView.shiftState = shiftState
+                lastShiftTapTime = 0L
+            }
             -2 -> {
                 MyanmarComposer.commitActiveSyllable(connection)
                 if (isSymbolsActive) {
@@ -1087,6 +1085,11 @@ class VeloraImeService : InputMethodService() {
         if (code != 32) lastSpaceTapTime = 0L
         when (code) {
             -106 -> switchPanel(ActivePanel.KEYBOARD)
+            -3 -> {
+                shiftState = if (shiftState == ShiftState.OFF) ShiftState.SHIFTED else ShiftState.OFF
+                if (::keyboardView.isInitialized) keyboardView.shiftState = shiftState
+                lastShiftTapTime = 0L
+            }
             -2 -> {
                 val ic = currentInputConnection
                 MyanmarComposer.commitActiveSyllable(ic)
