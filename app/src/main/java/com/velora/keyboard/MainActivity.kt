@@ -93,6 +93,14 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(8), 0, dp(16))
         }
+        val appLogo = ImageView(this).apply {
+            setImageResource(R.drawable.velora_logo)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = AppStrings.text(this@MainActivity, "app_title")
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply {
+                marginEnd = dp(10)
+            }
+        }
         val titleColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
@@ -119,6 +127,7 @@ class MainActivity : Activity() {
             contentDescription = AppStrings.text(this@MainActivity, "open_picker")
             setOnClickListener { showInputPicker() }
         }
+        topBar.addView(appLogo)
         topBar.addView(titleColumn)
         topBar.addView(pickerButton)
         content.addView(topBar)
