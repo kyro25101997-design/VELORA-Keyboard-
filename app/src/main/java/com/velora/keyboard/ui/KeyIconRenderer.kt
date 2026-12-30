@@ -60,7 +60,9 @@ object KeyIconRenderer {
     ) {
         val cx = rect.centerX()
         val cy = rect.centerY()
-        val s = minOf(9.5f * density, minOf(rect.width(), rect.height()) * 0.38f)
+        val toolbarIcon = code == -100 || code == -102 || code == -104 || code == -108
+        val s = if (toolbarIcon) minOf(10f * density, minOf(rect.width(), rect.height()) * 0.5f)
+            else minOf(9.5f * density, minOf(rect.width(), rect.height()) * 0.38f)
 
         strokePaint.color = color
         strokePaint.strokeWidth = 1.75f * density
@@ -189,10 +191,17 @@ object KeyIconRenderer {
     }
 
     private fun drawThemeIcon(canvas: Canvas, cx: Float, cy: Float, s: Float) {
-        val r = s * 0.88f
-        canvas.drawCircle(cx, cy, r, strokePaint)
+        val r = s * 0.92f
         iconRectA.set(cx - r, cy - r, cx + r, cy + r)
+        fillPaint.style = Paint.Style.FILL
         canvas.drawArc(iconRectA, -90f, 180f, true, fillPaint)
+        strokePaint.style = Paint.Style.STROKE
+        strokePaint.strokeWidth = 1.75f * (s / 10f)
+        strokePaint.strokeCap = Paint.Cap.ROUND
+        strokePaint.strokeJoin = Paint.Join.ROUND
+        canvas.drawCircle(cx, cy, r, strokePaint)
+        canvas.drawLine(cx, cy - r + strokePaint.strokeWidth * 0.5f,
+            cx, cy + r - strokePaint.strokeWidth * 0.5f, strokePaint)
     }
 
     private fun drawGlobeIcon(canvas: Canvas, cx: Float, cy: Float, s: Float) {
@@ -213,30 +222,30 @@ object KeyIconRenderer {
     }
 
     private fun drawClipboardIcon(canvas: Canvas, cx: Float, cy: Float, s: Float) {
-        val w = s * 0.72f
+        val w = s * 0.70f
         val h = s * 0.92f
-        iconRectA.set(cx - w, cy - h * 0.8f, cx + w, cy + h)
-        canvas.drawRoundRect(iconRectA, s * 0.22f, s * 0.22f, strokePaint)
-        iconRectB.set(cx - w * 0.45f, cy - h, cx + w * 0.45f, cy - h * 0.58f)
-        canvas.drawRoundRect(iconRectB, s * 0.12f, s * 0.12f, strokePaint)
-        canvas.drawLine(cx - w * 0.45f, cy + h * 0.05f, cx + w * 0.45f, cy + h * 0.05f, strokePaint)
-        canvas.drawLine(cx - w * 0.45f, cy + h * 0.45f, cx + w * 0.25f, cy + h * 0.45f, strokePaint)
+        iconRectA.set(cx - w, cy - h, cx + w, cy + h)
+        canvas.drawRoundRect(iconRectA, s * 0.20f, s * 0.20f, strokePaint)
+        iconRectB.set(cx - w * 0.42f, cy - h - s * 0.04f, cx + w * 0.42f, cy - h * 0.52f)
+        canvas.drawRoundRect(iconRectB, s * 0.16f, s * 0.16f, strokePaint)
+        canvas.drawLine(cx - w * 0.43f, cy + h * 0.08f, cx + w * 0.43f, cy + h * 0.08f, strokePaint)
+        canvas.drawLine(cx - w * 0.43f, cy + h * 0.48f, cx + w * 0.22f, cy + h * 0.48f, strokePaint)
     }
 
     private fun drawHandwritingIcon(canvas: Canvas, cx: Float, cy: Float, s: Float) {
         path.reset()
-        path.moveTo(cx - s * 0.85f, cy + s * 0.75f)
+        path.moveTo(cx - s * 0.85f, cy + s * 0.82f)
         path.cubicTo(
-            cx - s * 0.4f, cy + s * 0.25f,
-            cx - s * 0.1f, cy + s * 0.95f,
-            cx + s * 0.35f, cy + s * 0.55f
+            cx - s * 0.4f, cy + s * 0.30f,
+            cx - s * 0.1f, cy + s * 0.98f,
+            cx + s * 0.35f, cy + s * 0.72f
         )
         canvas.drawPath(path, strokePaint)
         path.reset()
         path.moveTo(cx - s * 0.2f, cy + s * 0.25f)
-        path.lineTo(cx + s * 0.55f, cy - s * 0.85f)
-        path.lineTo(cx + s * 0.85f, cy - s * 0.55f)
-        path.lineTo(cx + s * 0.1f, cy + s * 0.55f)
+        path.lineTo(cx + s * 0.55f, cy - s * 0.95f)
+        path.lineTo(cx + s * 0.85f, cy - s * 0.65f)
+        path.lineTo(cx + s * 0.1f, cy + s * 0.75f)
         path.close()
         canvas.drawPath(path, strokePaint)
     }
