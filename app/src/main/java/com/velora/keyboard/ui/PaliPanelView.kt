@@ -10,6 +10,7 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.SoundEffectConstants
+import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -17,6 +18,7 @@ import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.widget.TextViewCompat
 import com.velora.keyboard.feedback.KeyFeedbackManager
 import com.velora.keyboard.i18n.AppStrings
 import com.velora.keyboard.theme.KeyboardTheme
@@ -115,14 +117,29 @@ class PaliPanelView(
                 useDefaultMargins = false
             }
             group.keys.forEachIndexed { index, value ->
-                val key = TextView(context).apply {
+                val key = object : TextView(context) {
+                    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+                        super.onSizeChanged(w, h, oldw, oldh)
+                        if (columns == 4) {
+                            val inset = (w * 0.05f).toInt()
+                            setPadding(inset, 0, inset, 0)
+                        }
+                    }
+                }.apply {
                     text = value
                     textSize = if (columns == 4) 17f else 19f
                     typeface = keyTypeface
                     gravity = Gravity.CENTER
                     includeFontPadding = false
+                    maxLines = 1
+                    isSingleLine = true
                     isClickable = true
                     isFocusable = true
+                    if (columns == 4) {
+                        TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                            this, 10, 17, 1, TypedValue.COMPLEX_UNIT_SP
+                        )
+                    }
                     setOnClickListener {
                         KeyFeedbackManager.performFeedback(this, 0)
                         playSoundEffect(SoundEffectConstants.CLICK)
