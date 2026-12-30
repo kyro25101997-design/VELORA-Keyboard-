@@ -60,7 +60,9 @@ class HandwritingRecognizerManager {
         manager.isModelDownloaded(model)
             .addOnSuccessListener { downloaded ->
                 if (request != requestId) return@addOnSuccessListener
-                if (!downloaded) {
+                if (downloaded) {
+                    if (isMyanmar) myModel = model else enModel = model
+                } else {
                     onStatusChanged("DOWNLOADING:$normalizedTag", false)
                 }
                 manager.download(model, DownloadConditions.Builder().requireWifi().build())
