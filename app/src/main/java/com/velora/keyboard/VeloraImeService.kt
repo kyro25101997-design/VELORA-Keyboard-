@@ -945,7 +945,7 @@ class VeloraImeService : InputMethodService() {
         val row4 = sourceRows[3].map { key ->
             when (key.code) {
                 -2 -> key.copy(label = if (isMyanmarContext) "ကခဂ" else "ABC")
-                32 -> key.copy(label = if (isMyanmarContext) "မြန်မာ" else "space")
+                32 -> key.copy(label = if (isMyanmarContext) "မြန်မာ" else "English")
                 else -> key
             }
         }
