@@ -128,37 +128,56 @@ class NaraSarEngine(private val context: Context) {
         return runInference(floatSamples)
     }
 
+    private data class PrepareCallback(
+        val onProgress: (String) -> Unit,
+        val onReady: () -> Unit,
+        val onError: (String) -> Unit
+    )
+
+    private val prepareCallbacks = mutableListOf<PrepareCallback>()
+
     @Synchronized
     fun ensureModelReady(
         onProgress: (String) -> Unit,
         onReady: () -> Unit,
         onError: (String) -> Unit
     ) {
-        if (isPreparing) {
-            postMain { onProgress("VOICE_MODEL_PREPARED") }
+        if (isModelReady(context)) {
+            postMain { onReady() }
             return
         }
         if (!hasStoragePermission()) {
             postMain { onError("VOICE_MODEL_STORAGE_REQUIRED") }
             return
         }
-        if (!isModelCachedOnDevice()) {
+        if (!isVoiceModelReady()) {
             postMain { onError("VOICE_MODEL_MISSING_DOWNLOAD") }
             return
         }
+        prepareCallbacks += PrepareCallback(onProgress, onReady, onError)
+        if (isPreparing) return
         isPreparing = true
         engineScope.launch(Dispatchers.IO) {
+            var failure: String? = null
             try {
-                postMain { onProgress("VOICE_MODEL_OPENING") }
+                val progressCallbacks = synchronized(this@NaraSarEngine) { prepareCallbacks.toList() }
+                progressCallbacks.forEach { callback ->
+                    postMain { callback.onProgress("VOICE_MODEL_OPENING") }
+                }
                 loadOnnxSession()
                 NaraSarFinalDecoder(sharedModelDir).close()
-                postMain { onReady() }
             } catch (error: Exception) {
                 ErrorDiagnosticLogger.logSilent("Nara SAR model/ONNX preparation error", error)
                 Log.e(TAG, "Unable to prepare Nara SAR", error)
-                postMain { onError("VOICE_MODEL_OPEN_FAILED") }
-            } finally {
+                failure = "VOICE_MODEL_OPEN_FAILED"
+            }
+            val callbacks = synchronized(this@NaraSarEngine) {
                 isPreparing = false
+                prepareCallbacks.toList().also { prepareCallbacks.clear() }
+            }
+            callbacks.forEach { callback ->
+                if (failure == null) postMain { callback.onReady() }
+                else postMain { callback.onError(failure!!) }
             }
         }
     }
