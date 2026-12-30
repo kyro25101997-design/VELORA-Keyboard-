@@ -380,7 +380,7 @@ class VeloraImeService : InputMethodService() {
                 suggestionsScheduledDuringKeyHandling = false
                 autoCapsUpdatedDuringKeyHandling = false
                 try {
-                    runDiagnostic("KEY label=${key.label} code=${key.code} shifted=$shifted") {
+                    runDiagnostic("KEY_INPUT") {
                         handleKey(key, shifted)
                         if (!key.isSpecial && key.code != 32 && shiftState == ShiftState.SHIFTED) {
                             shiftState = ShiftState.OFF
@@ -388,7 +388,9 @@ class VeloraImeService : InputMethodService() {
                         // Already on the IME main thread: avoid queueing another UI task per key.
                         keyboardView.shiftState = shiftState
                         if (!autoCapsUpdatedDuringKeyHandling) updateEnglishAutoCaps()
-                        val isPanelAction = key.code in setOf(-100, -102, -103, -104, -105, -108)
+                        val code = key.code
+                        val isPanelAction = code == -100 || code == -102 || code == -103 ||
+                            code == -104 || code == -105 || code == -108
                         if (!suggestionsScheduledDuringKeyHandling) {
                             updateSuggestions(forceSuggestions = !isPanelAction)
                         }
