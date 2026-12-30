@@ -376,6 +376,7 @@ class NaraSarEngine(private val context: Context) {
         }
         ortSession = null
         inputName = null
+        engineScope.cancel()
         // OrtEnvironment is process-global; do not close the shared singleton.
     }
 }
