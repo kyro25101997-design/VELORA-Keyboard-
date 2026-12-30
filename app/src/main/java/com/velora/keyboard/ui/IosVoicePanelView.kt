@@ -71,7 +71,7 @@ class IosVoicePanelView @JvmOverloads constructor(
         const val SAMPLE_RATE = 16000
         const val MAX_RECORD_SECONDS = 60
         const val MAX_SAMPLES = SAMPLE_RATE * MAX_RECORD_SECONDS
-        const val VAD_SILENCE_DURATION_MS = 1_500L
+        const val VAD_SILENCE_DURATION_MS = 2_500L
         const val VAD_SPEECH_THRESHOLD_RMS = 500.0
     }
 
