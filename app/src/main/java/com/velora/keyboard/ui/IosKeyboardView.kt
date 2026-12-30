@@ -449,6 +449,7 @@ class IosKeyboardView @JvmOverloads constructor(
 
         for (row in rows) {
             for (key in row) {
+                if (isShifted && key.hideWhenShifted) continue
                 val isPressed = key === pressedKey
                 val isActiveShift = key.code == -1 && (isShifted || isCapsLock)
 
@@ -1052,6 +1053,7 @@ class IosKeyboardView @JvmOverloads constructor(
         val rows = layoutSpec?.rows ?: return null
         for (row in rows) {
             for (key in row) {
+                if (isShifted && key.hideWhenShifted) continue
                 if (key.rect.contains(x, y)) return key
             }
         }
