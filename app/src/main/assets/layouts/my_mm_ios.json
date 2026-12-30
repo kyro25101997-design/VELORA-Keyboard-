@@ -20,7 +20,7 @@
         "label": "တ",
         "commit": "တ",
         "code": 4112,
-        "shift": "ဋ",
+        "shift": "ဋ္ဌ",
         "shiftCode": 4107,
         "popup": [
           "ဋ",
@@ -74,7 +74,7 @@
         "label": "ပ",
         "commit": "ပ",
         "code": 4117,
-        "shift": "ဍ",
+        "shift": "ဤ",
         "shiftCode": 4109,
         "popup": [
           "ဍ",
@@ -103,7 +103,7 @@
         "label": "င",
         "commit": "င",
         "code": 4100,
-        "shift": "င်္",
+        "shift": "ဦ",
         "shiftCode": -201,
         "popup": [
           "င်္",
@@ -129,7 +129,7 @@
         "label": "စ",
         "commit": "စ",
         "code": 4101,
-        "shift": "ဎ",
+        "shift": "ဗ",
         "shiftCode": 4110,
         "popup": [
           "ဎ",
@@ -145,7 +145,7 @@
         "label": "ေ",
         "commit": "ေ",
         "code": 4145,
-        "shift": "ဗ",
+        "shift": "၎င်း",
         "shiftCode": 4120,
         "popup": [
           "ဗ",
@@ -158,7 +158,7 @@
         "label": "ျ",
         "commit": "ျ",
         "code": 4155,
-        "shift": "၎င်း",
+        "shift": "ီ",
         "weight": 1,
         "isSpecial": false
       },
@@ -166,7 +166,7 @@
         "label": "ိ",
         "commit": "ိ",
         "code": 4141,
-        "shift": "ီ",
+        "shift": "ဲ",
         "shiftCode": 4142,
         "popup": [
           "ိ",
@@ -180,7 +180,7 @@
         "label": "်",
         "commit": "်",
         "code": 4154,
-        "shift": "္",
+        "shift": "ှ",
         "shiftCode": 4153,
         "popup": [
           "်",
@@ -194,7 +194,7 @@
         "label": "ာ",
         "commit": "ာ",
         "code": 4140,
-        "shift": "ါ",
+        "shift": "ံ",
         "shiftCode": 4139,
         "popup": [
           "ာ",
@@ -209,7 +209,7 @@
         "label": "့",
         "commit": "့",
         "code": 4151,
-        "shift": "ဲ",
+        "shift": "ွ",
         "shiftCode": 4146,
         "popup": [
           "့",
@@ -223,7 +223,7 @@
         "label": "ြ",
         "commit": "ြ",
         "code": 4156,
-        "shift": "ွ",
+        "shift": "ဏ္ဍ",
         "shiftCode": 4157,
         "popup": [
           "ြ",
@@ -238,7 +238,7 @@
         "commit": "ု",
         "code": 4143,
         "shiftCode": 4144,
-        "shift": "ဏ္ဍ",
+        "shift": "ဧ",
         "popup": [
           "ု",
           "ူ",
@@ -328,7 +328,7 @@
         "label": "ဘ",
         "commit": "ဘ",
         "code": 4119,
-        "shift": "ည",
+        "shift": "ဉ",
         "shiftCode": 4106,
         "popup": [
           "ည",
@@ -377,7 +377,8 @@
           "ဝှ"
         ],
         "weight": 1,
-        "isSpecial": false
+        "isSpecial": false,
+        "hideWhenShifted": true
       },
       {
         "label": "ဂ",
@@ -390,7 +391,8 @@
           "ဂ္ဂ"
         ],
         "weight": 1,
-        "isSpecial": false
+        "isSpecial": false,
+        "hideWhenShifted": true
       }
     ],
     [
@@ -398,7 +400,8 @@
         "label": "SHIFT",
         "code": -1,
         "weight": 1.35,
-        "isSpecial": true
+        "isSpecial": true,
+        "shiftWeight": 1.5
       },
       {
         "label": "ဒ",
@@ -496,7 +499,8 @@
         "label": "BACKSPACE",
         "code": -5,
         "weight": 1.35,
-        "isSpecial": true
+        "isSpecial": true,
+        "shiftWeight": 1.5
       }
     ],
     [
