@@ -68,6 +68,8 @@ class NaraSarEngine(private val context: Context) {
     private var audioRecord: AudioRecord? = null
     private var recordingJob: Job? = null
 
+    fun isRecordingNow(): Boolean = isRecording
+
     fun hasStoragePermission(): Boolean {
         val granted = when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->
