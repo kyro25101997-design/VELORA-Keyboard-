@@ -9,10 +9,7 @@
         "code": 4102,
         "shift": "ဈ",
         "shiftCode": 4104,
-        "popup": [
-          "ဈ",
-          "ဆ္ဆ"
-        ],
+        "popup": ["ဈ", "ဆ္ဆ"],
         "weight": 1,
         "isSpecial": false
       },
@@ -22,11 +19,7 @@
         "code": 4112,
         "shift": "ဋ္ဌ",
         "shiftCode": 4107,
-        "popup": [
-          "ဋ",
-          "တ္တ",
-          "တ်"
-        ],
+        "popup": ["ဋ", "တ္တ", "တ်"],
         "weight": 1,
         "isSpecial": false
       },
@@ -36,11 +29,7 @@
         "code": 4116,
         "shift": "ဏ",
         "shiftCode": 4111,
-        "popup": [
-          "ဏ",
-          "န္န",
-          "န်"
-        ],
+        "popup": ["ဏ", "န္န", "န်"],
         "weight": 1,
         "isSpecial": false
       },
@@ -58,15 +47,7 @@
         "code": 4129,
         "shift": "ဣ",
         "shiftCode": 4131,
-        "popup": [
-          "ဣ",
-          "ဤ",
-          "ဥ",
-          "ဦ",
-          "ဧ",
-          "ဩ",
-          "ဪ"
-        ],
+        "popup": ["ဣ", "ဤ", "ဥ", "ဦ", "ဧ", "ဩ", "ဪ"],
         "weight": 1,
         "isSpecial": false
       },
@@ -76,11 +57,7 @@
         "code": 4117,
         "shift": "ဤ",
         "shiftCode": 4109,
-        "popup": [
-          "ဍ",
-          "ပ္ပ",
-          "ပ်"
-        ],
+        "popup": ["ဍ", "ပ္ပ", "ပ်"],
         "weight": 1,
         "isSpecial": false
       },
@@ -90,12 +67,7 @@
         "code": 4096,
         "shift": "ဥ",
         "shiftCode": 4133,
-        "popup": [
-          "က္က",
-          "က်",
-          "ကျ",
-          "ကြ"
-        ],
+        "popup": ["က္က", "က်", "ကျ", "ကြ"],
         "weight": 1,
         "isSpecial": false
       },
@@ -105,10 +77,7 @@
         "code": 4100,
         "shift": "ဦ",
         "shiftCode": -201,
-        "popup": [
-          "င်္",
-          "င်"
-        ],
+        "popup": ["င်္", "င်"],
         "weight": 1,
         "isSpecial": false
       },
@@ -118,10 +87,7 @@
         "code": 4126,
         "shift": "ဿ",
         "shiftCode": 4159,
-        "popup": [
-          "ဿ",
-          "သ္သ"
-        ],
+        "popup": ["ဿ", "သ္သ"],
         "weight": 1,
         "isSpecial": false
       },
@@ -131,11 +97,7 @@
         "code": 4101,
         "shift": "ဗ",
         "shiftCode": 4110,
-        "popup": [
-          "ဎ",
-          "စ္စ",
-          "စ်"
-        ],
+        "popup": ["ဎ", "စ္စ", "စ်"],
         "weight": 1,
         "isSpecial": false
       }
@@ -147,10 +109,7 @@
         "code": 4145,
         "shift": "၎င်း",
         "shiftCode": 4120,
-        "popup": [
-          "ဗ",
-          "ဗ္ဗ"
-        ],
+        "popup": ["ဗ", "ဗ္ဗ"],
         "weight": 1,
         "isSpecial": false
       },
@@ -168,11 +127,7 @@
         "code": 4141,
         "shift": "ဲ",
         "shiftCode": 4142,
-        "popup": [
-          "ိ",
-          "ီ",
-          "ဲ"
-        ],
+        "popup": ["ိ", "ီ", "ဲ"],
         "weight": 1,
         "isSpecial": false
       },
@@ -182,11 +137,7 @@
         "code": 4154,
         "shift": "ှ",
         "shiftCode": 4153,
-        "popup": [
-          "်",
-          "္",
-          "့"
-        ],
+        "popup": ["်", "္", "့"],
         "weight": 1,
         "isSpecial": false
       },
@@ -196,12 +147,7 @@
         "code": 4140,
         "shift": "ံ",
         "shiftCode": 4139,
-        "popup": [
-          "ာ",
-          "ါ",
-          "ား",
-          "ါး"
-        ],
+        "popup": ["ာ", "ါ", "ား", "ါး"],
         "weight": 1,
         "isSpecial": false
       },
@@ -211,11 +157,7 @@
         "code": 4151,
         "shift": "ွ",
         "shiftCode": 4146,
-        "popup": [
-          "့",
-          "း",
-          "ဲ"
-        ],
+        "popup": ["့", "း", "ဲ"],
         "weight": 1,
         "isSpecial": false
       },
@@ -225,11 +167,7 @@
         "code": 4156,
         "shift": "ဏ္ဍ",
         "shiftCode": 4157,
-        "popup": [
-          "ြ",
-          "ွ",
-          "ျ"
-        ],
+        "popup": ["ြ", "ွ", "ျ"],
         "weight": 1,
         "isSpecial": false
       },
@@ -239,11 +177,7 @@
         "code": 4143,
         "shiftCode": 4144,
         "shift": "ဧ",
-        "popup": [
-          "ု",
-          "ူ",
-          "ို့"
-        ],
+        "popup": ["ု", "ူ", "ို့"],
         "weight": 1,
         "isSpecial": false
       },
@@ -261,11 +195,7 @@
         "code": 4152,
         "shift": "ဩ",
         "shiftCode": 4137,
-        "popup": [
-          "း",
-          "ဩ",
-          "ဪ"
-        ],
+        "popup": ["း", "ဩ", "ဪ"],
         "weight": 1,
         "isSpecial": false
       }
@@ -277,10 +207,7 @@
         "code": 4118,
         "shift": "ဇ",
         "shiftCode": 4103,
-        "popup": [
-          "ဇ",
-          "ဇ္ဇ"
-        ],
+        "popup": ["ဇ", "ဇ္ဇ"],
         "weight": 1,
         "isSpecial": false
       },
@@ -290,10 +217,7 @@
         "code": 4113,
         "shift": "ဌ",
         "shiftCode": 4108,
-        "popup": [
-          "ဌ",
-          "ထ္ထ"
-        ],
+        "popup": ["ဌ", "ထ္ထ"],
         "weight": 1,
         "isSpecial": false
       },
@@ -303,10 +227,7 @@
         "code": 4097,
         "shift": "ဃ",
         "shiftCode": 4099,
-        "popup": [
-          "ဃ",
-          "ခ္ခ"
-        ],
+        "popup": ["ဃ", "ခ္ခ"],
         "weight": 1,
         "isSpecial": false
       },
@@ -316,11 +237,7 @@
         "code": 4124,
         "shift": "ဠ",
         "shiftCode": 4128,
-        "popup": [
-          "ဠ",
-          "လ္လ",
-          "လျှ"
-        ],
+        "popup": ["ဠ", "လ္လ", "လျှ"],
         "weight": 1,
         "isSpecial": false
       },
@@ -329,12 +246,8 @@
         "commit": "ဘ",
         "code": 4119,
         "shift": "ဉ",
-        "shiftCode": 4106,
-        "popup": [
-          "ည",
-          "ဉ",
-          "ဘ္ဘ"
-        ],
+        "shiftCode": 4105,
+        "popup": ["ည", "ဉ", "ဘ္ဘ"],
         "weight": 1,
         "isSpecial": false
       },
@@ -344,12 +257,7 @@
         "code": 4122,
         "shift": "၌",
         "shiftCode": 4172,
-        "popup": [
-          "၌",
-          "၍",
-          "၎",
-          "၏"
-        ],
+        "popup": ["၌", "၍", "၎", "၏"],
         "weight": 1,
         "isSpecial": false
       },
@@ -359,10 +267,7 @@
         "code": 4123,
         "shift": "၍",
         "shiftCode": 4173,
-        "popup": [
-          "၍",
-          "ရွှ"
-        ],
+        "popup": ["၍", "ရွှ"],
         "weight": 1,
         "isSpecial": false
       },
@@ -370,12 +275,7 @@
         "label": "ဝ",
         "commit": "ဝ",
         "code": 4125,
-        "shift": "၀",
-        "shiftCode": 4160,
-        "popup": [
-          "၀",
-          "ဝှ"
-        ],
+        "popup": ["၀", "ဝှ"],
         "weight": 1,
         "isSpecial": false,
         "hideWhenShifted": true
@@ -386,10 +286,7 @@
         "code": 4098,
         "shift": "ဟ",
         "shiftCode": 4127,
-        "popup": [
-          "ဟ",
-          "ဂ္ဂ"
-        ],
+        "popup": ["ဟ", "ဂ္ဂ"],
         "weight": 1,
         "isSpecial": false,
         "hideWhenShifted": true
@@ -409,11 +306,7 @@
         "code": 4114,
         "shift": "ဓ",
         "shiftCode": 4115,
-        "popup": [
-          "ဓ",
-          "ဒ္ဒ",
-          "ဒ္ဓ"
-        ],
+        "popup": ["ဓ", "ဒ္ဒ", "ဒ္ဓ"],
         "weight": 1,
         "isSpecial": false
       },
@@ -423,10 +316,7 @@
         "code": 4115,
         "shift": "ဧ",
         "shiftCode": 4135,
-        "popup": [
-          "ဧ",
-          "ဓ္ဓ"
-        ],
+        "popup": ["ဧ", "ဓ္ဓ"],
         "weight": 1,
         "isSpecial": false,
         "hideWhenShifted": true
@@ -437,10 +327,7 @@
         "code": 4106,
         "shift": "ဉ",
         "shiftCode": 4105,
-        "popup": [
-          "ဉ",
-          "ည္ည"
-        ],
+        "popup": ["ဉ", "ည္ည"],
         "weight": 1,
         "isSpecial": false,
         "hideWhenShifted": true
@@ -451,10 +338,7 @@
         "code": 4127,
         "shift": "ှ",
         "shiftCode": 4158,
-        "popup": [
-          "ှ",
-          "ဟှ"
-        ],
+        "popup": ["ှ", "ဟှ"],
         "weight": 1,
         "isSpecial": false,
         "hideWhenShifted": true
@@ -465,11 +349,7 @@
         "code": 4150,
         "shift": "၎",
         "shiftCode": 4174,
-        "popup": [
-          "ံ",
-          "ုံ",
-          "၎"
-        ],
+        "popup": ["ံ", "ုံ", "၎"],
         "weight": 1,
         "isSpecial": false
       },
@@ -479,11 +359,7 @@
         "code": 4175,
         "shift": "၊",
         "shiftCode": 4170,
-        "popup": [
-          "၏",
-          "၊",
-          "။"
-        ],
+        "popup": ["၏", "၊", "။"],
         "weight": 1,
         "isSpecial": false
       },
