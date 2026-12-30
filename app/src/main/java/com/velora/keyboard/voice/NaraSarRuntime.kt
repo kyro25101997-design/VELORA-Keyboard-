@@ -15,6 +15,7 @@ object NaraSarRuntime {
     }
     fun isReady(context: Context): Boolean = engine?.isModelReady(context) == true
     fun isRecording(): Boolean = engine?.isRecordingNow() == true
+    fun isBusy(): Boolean = engine?.isBusyForModelUpdate() == true
     fun transcribe(context: Context, pcm16k: ShortArray): String =
         checkNotNull(engine) { "Nara SAR Engine မချိတ်ဆက်ရသေးပါ" }.transcribePcm(context, pcm16k)
 }
