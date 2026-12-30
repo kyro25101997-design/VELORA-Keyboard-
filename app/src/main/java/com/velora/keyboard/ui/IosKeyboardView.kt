@@ -424,10 +424,7 @@ class IosKeyboardView @JvmOverloads constructor(
             val totalWeight = visibleKeys.sumOf {
                 (if (isShifted) it.shiftWeight ?: it.weight else it.weight).toDouble()
             }.toFloat()
-            val sideMargin = if (isShifted) {
-                if (isLandscape) 10f * density else hGap
-            } else if (isLandscape) 10f * density
-                else if (rowIndex == 2) (totalW / 10f) * 0.52f else hGap
+            val sideMargin = if (isLandscape) 10f * density else hGap
             val availableW = (totalW - (sideMargin * 2f) - (hGap * (visibleKeys.size - 1))).coerceAtLeast(0f)
             var currentX = sideMargin
             for (key in row) if (isShifted && key.hideWhenShifted) key.rect.setEmpty()
@@ -561,17 +558,17 @@ class IosKeyboardView @JvmOverloads constructor(
             val wideLabel = rawText == "၎င်း" || rawText == "ဏ္ဍ" ||
                 rawText == "ဋ္ဌ" || rawText == "ဪ"
             val maxTextWidth = targetRect.width() * if (wideLabel) 0.88f else 0.90f
-            if (measuredWidth > maxTextWidth && measuredWidth > 0f) {
-                val scaleFloor = if (wideLabel) 0.75f else 0.72f
-                val scaleFactor = (maxTextWidth / measuredWidth).coerceAtLeast(scaleFloor)
-                paint.textSize = prevSize * scaleFactor
-            }
+            val scaleFloor = if (wideLabel) 0.75f else 0.72f
+            val scaleFactor = if (measuredWidth > maxTextWidth && measuredWidth > 0f) {
+                (maxTextWidth / measuredWidth).coerceAtLeast(scaleFloor)
+            } else 1f
+            if (scaleFactor != 1f) paint.textSize = prevSize * scaleFactor
 
             val bias = if (isMyanmarStandaloneMark(rawText)) {
                 getMyanmarMarkVerticalBias(rawText) * targetRect.height()
             } else 0f
-            val drawX = targetRect.centerX() - ink.exactCenterX()
-            val drawY = targetRect.centerY() + bias - ink.exactCenterY()
+            val drawX = targetRect.centerX() - ink.exactCenterX() * scaleFactor
+            val drawY = targetRect.centerY() + bias - ink.exactCenterY() * scaleFactor
             canvas.drawText(displayText, drawX, drawY, paint)
         } finally {
             paint.textSize = prevSize
