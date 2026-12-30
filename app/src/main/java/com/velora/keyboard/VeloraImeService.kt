@@ -160,16 +160,14 @@ class VeloraImeService : InputMethodService() {
         val targetWindow = window?.window ?: return
         if (frameMetricsWindow !== targetWindow) {
             stopFrameMetricsCollection()
-            val thread = HandlerThread("VELORA-FrameMetrics").apply { start() }
-            frameMetricsThread = thread
-            frameMetricsHandler = Handler(thread.looper)
+            val handler = frameMetricsHandler ?: run {
+                val thread = HandlerThread("VELORA-FrameMetrics").apply { start() }
+                frameMetricsThread = thread
+                Handler(thread.looper).also { frameMetricsHandler = it }
+            }
             runCatching {
-                targetWindow.addOnFrameMetricsAvailableListener(frameMetricsListener, frameMetricsHandler)
+                targetWindow.addOnFrameMetricsAvailableListener(frameMetricsListener, handler)
                 frameMetricsWindow = targetWindow
-            }.onFailure {
-                thread.quitSafely()
-                frameMetricsThread = null
-                frameMetricsHandler = null
             }
         }
         synchronized(frameMetricsLock) {
