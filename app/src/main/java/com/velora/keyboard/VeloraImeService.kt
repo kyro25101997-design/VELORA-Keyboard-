@@ -43,6 +43,14 @@ import com.velora.keyboard.voice.NaraSarEngine
 import com.velora.keyboard.voice.NaraSarRuntime
 import com.velora.keyboard.voice.VoiceDownloadService
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class VeloraImeService : InputMethodService() {
 
@@ -103,6 +111,8 @@ class VeloraImeService : InputMethodService() {
     private enum class ActivePanel { KEYBOARD, HANDWRITING, EMOJI, CLIPBOARD, VOICE, PALI }
     private var currentPanel = ActivePanel.KEYBOARD
     private var lastKeyboardHeight = 0
+    private val suggestionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var suggestionJob: Job? = null
 
     private val otpCallback: (String?) -> Unit = {
         if (::keyboardView.isInitialized) {
@@ -169,6 +179,7 @@ class VeloraImeService : InputMethodService() {
         }
 
         keyboardView = IosKeyboardView(this).apply {
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
             theme = savedTheme
             heightScale = savedScale
             showKeyHints = KeyboardPrefs.isShowHintsEnabled(this@VeloraImeService)
@@ -1167,60 +1178,77 @@ class VeloraImeService : InputMethodService() {
     }
 
     private fun updateSuggestions(forceSuggestions: Boolean = false) {
-        refreshTopBarChips(forceSuggestions)
+        scheduleTopBarSuggestions(forceSuggestions)
     }
 
     private fun onKeyTypedUpdateBar() {
         clipboardManager.dismissQuickPaste()
-        refreshTopBarChips(forceSuggestions = true)
+        scheduleTopBarSuggestions(forceSuggestions = true)
     }
 
     private fun refreshTopBarChips(forceSuggestions: Boolean = false) {
-        try {
-        if (currentPanel != ActivePanel.KEYBOARD || !::keyboardView.isInitialized) return
-        if (isPasswordInput) {
-            keyboardView.showSuggestions(emptyList(), hasActiveTyping = false, forceSuggestions = true)
-            return
-        }
+        scheduleTopBarSuggestions(forceSuggestions)
+    }
 
-        val validOtp = OtpRepository.getValidOtp()
-        val validClip = clipboardManager.getValidQuickPaste()
-        val before = currentInputConnection?.getTextBeforeCursor(32, 0)?.toString().orEmpty()
-        val currentPrefix = suggestionEngine.extractCurrentWord(before)
-        val barItems = mutableListOf<String>()
+    /**
+     * InputConnection access and UI state snapshots stay on Main.
+     * Dictionary filtering/sorting runs on Dispatchers.Default and stale jobs are cancelled.
+     */
+    private fun scheduleTopBarSuggestions(forceSuggestions: Boolean = false) {
+        suggestionJob?.cancel()
+        suggestionJob = suggestionScope.launch {
+            try {
+                if (currentPanel != ActivePanel.KEYBOARD || !::keyboardView.isInitialized) return@launch
+                if (isPasswordInput) {
+                    keyboardView.showSuggestions(emptyList(), hasActiveTyping = false, forceSuggestions = true)
+                    return@launch
+                }
 
-        when {
-            validOtp != null -> barItems.add("🔑 $validOtp")
-            validClip != null -> {
-                val preview = if (validClip.length > 14) validClip.take(14) + "…" else validClip
-                barItems.add("📋 $preview")
+                val validOtp = OtpRepository.getValidOtp()
+                val validClip = clipboardManager.getValidQuickPaste()
+                val before = currentInputConnection?.getTextBeforeCursor(48, 0)?.toString().orEmpty()
+                val currentPrefix = suggestionEngine.extractCurrentWord(before)
+                val myanmarSnapshot = isMyanmarActive
+                val symbolsSnapshot = isSymbolsActive
+
+                val dynamicSuggestions = withContext(Dispatchers.Default) {
+                    if (!symbolsSnapshot) {
+                        MyanmarPredictionEngine.getSuggestionsForText(
+                            applicationContext, before, myanmarSnapshot
+                        )
+                    } else {
+                        suggestionEngine.getSuggestions(currentPrefix, false)
+                    }
+                }
+                if (!isActive || currentPanel != ActivePanel.KEYBOARD || !::keyboardView.isInitialized) {
+                    return@launch
+                }
+
+                val barItems = ArrayList<String>(3)
+                when {
+                    validOtp != null -> barItems.add("🔑 $validOtp")
+                    validClip != null -> {
+                        val preview = if (validClip.length > 14) validClip.take(14) + "…" else validClip
+                        barItems.add("📋 $preview")
+                    }
+                }
+                val remainingSlots = (3 - barItems.size).coerceAtLeast(0)
+                barItems.addAll(dynamicSuggestions.take(remainingSlots))
+
+                val hasActiveTyping = forceSuggestions || currentPrefix.isNotEmpty() ||
+                    validOtp != null || validClip != null
+                ErrorDiagnostic.recordEvent(
+                    this@VeloraImeService,
+                    "TOP_BAR items=${barItems.size} otpAvailable=${validOtp != null} clipboardAvailable=${validClip != null} typing=$hasActiveTyping"
+                )
+                keyboardView.showSuggestions(
+                    barItems.take(3),
+                    hasActiveTyping = hasActiveTyping,
+                    forceSuggestions = hasActiveTyping
+                )
+            } catch (error: Exception) {
+                ErrorDiagnosticLogger.logCandidate("TopBar suggestion update failed", error)
             }
-        }
-
-        val remainingSlots = (3 - barItems.size).coerceAtLeast(0)
-        val dynamicSuggestions = if (!isSymbolsActive) {
-            MyanmarPredictionEngine.getSuggestions(
-                this, currentInputConnection, isMyanmarActive
-            )
-        } else {
-            suggestionEngine.getSuggestions(currentPrefix, false)
-        }
-        barItems.addAll(dynamicSuggestions.take(remainingSlots))
-
-        val hasActiveTyping = forceSuggestions || currentPrefix.isNotEmpty() ||
-            validOtp != null || validClip != null
-        ErrorDiagnostic.recordEvent(
-            this,
-            "TOP_BAR items=${barItems.size} otpAvailable=${validOtp != null} clipboardAvailable=${validClip != null} typing=$hasActiveTyping"
-        )
-        keyboardView.showSuggestions(
-            barItems.take(3),
-            hasActiveTyping = hasActiveTyping,
-            forceSuggestions = hasActiveTyping
-        )
-    
-        } catch (error: Exception) {
-            ErrorDiagnosticLogger.logCandidate("TopBar suggestion update failed", error)
         }
     }
 
@@ -1240,6 +1268,8 @@ class VeloraImeService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        suggestionJob?.cancel()
+        suggestionScope.cancel()
         getSharedPreferences("velora_keyboard_prefs", MODE_PRIVATE)
             .unregisterOnSharedPreferenceChangeListener(uiLanguageListener)
         if (OtpRepository.onOtpChanged === otpCallback) {
