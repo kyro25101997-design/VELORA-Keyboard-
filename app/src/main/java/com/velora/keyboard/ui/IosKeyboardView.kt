@@ -610,10 +610,10 @@ class IosKeyboardView @JvmOverloads constructor(
         }
         val measuredWidth = widths?.get(widthIndex) ?: 0f
         val ink = boundsBySize?.get(widthIndex) ?: this.inkBounds
-        val wideLabel = rawText == "၎င်း" || rawText == "ဏ္ဍ" ||
-            rawText == "ဋ္ဌ" || rawText == "ဪ"
-        val maxTextWidth = targetRect.width() * if (wideLabel) 0.88f else 0.90f
-        val scaleFloor = if (wideLabel) 0.75f else 0.72f
+        val prominentLabel = rawText == "၎င်း" || rawText == "ဏ္ဍ" || rawText == "ဋ္ဌ"
+        val wideLabel = prominentLabel || rawText == "ဪ"
+        val maxTextWidth = targetRect.width() * if (prominentLabel) 0.94f else if (wideLabel) 0.88f else 0.90f
+        val scaleFloor = if (prominentLabel) 0.85f else if (wideLabel) 0.75f else 0.72f
         val widthScale = if (measuredWidth > maxTextWidth && measuredWidth > 0f) {
             (maxTextWidth / measuredWidth).coerceAtLeast(scaleFloor)
         } else 1f
@@ -628,7 +628,11 @@ class IosKeyboardView @JvmOverloads constructor(
         val previousSize = paint.textSize
         paint.textSize = baseTextSize * scaleFactor
         val fm = paint.fontMetrics
-        val drawY = targetRect.centerY() - ((fm.ascent + fm.descent) / 2f)
+        val drawY = if (rawText == "\\u102A") {
+            targetRect.centerY() - ink.exactCenterY() * scaleFactor
+        } else {
+            targetRect.centerY() - ((fm.ascent + fm.descent) / 2f)
+        }
         paint.textSize = previousSize
         return TextPlacement(displayText, baseTextSize, scaleFactor, drawX, drawY)
     }
