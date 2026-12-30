@@ -33,16 +33,25 @@ object MyanmarComposer {
     }
 
     fun commitActiveSyllable(ic: InputConnection?) {
+        if (activeBuffer.isEmpty()) {
+            expectingStackedConsonant = false
+            return
+        }
         if (ic != null) ic.beginBatchEdit()
         try {
-            if (activeBuffer.isNotEmpty()) {
-                ic?.finishComposingText()
-                activeBuffer.clear()
-            }
-            expectingStackedConsonant = false
+            commitActiveSyllableInternal(ic)
         } finally {
             if (ic != null) ic.endBatchEdit()
         }
+    }
+
+    // The caller already owns a batch edit while processing a single key.
+    private fun commitActiveSyllableInternal(ic: InputConnection?) {
+        if (activeBuffer.isNotEmpty()) {
+            ic?.finishComposingText()
+            activeBuffer.clear()
+        }
+        expectingStackedConsonant = false
     }
 
     fun resetState() {
