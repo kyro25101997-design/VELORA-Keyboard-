@@ -2,6 +2,7 @@ package com.velora.keyboard.ui
 
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -39,6 +40,7 @@ class IosKeyboardView @JvmOverloads constructor(
     var theme: KeyboardTheme = KeyboardTheme.IOS_LIGHT
         set(value) {
             field = value
+            invalidateKeycapCache()
             cachedGlassShader = if (height > 0 && value.bgColor != value.bgGradientEndColor) {
                 LinearGradient(0f, 0f, 0f, height.toFloat(), value.bgColor, value.bgGradientEndColor, Shader.TileMode.CLAMP)
             } else null
@@ -60,6 +62,7 @@ class IosKeyboardView @JvmOverloads constructor(
     var layoutSpec: KeyboardLayoutSpec? = null
         set(value) {
             field = value
+            invalidateKeycapCache()
             currentLoadedLayoutId = value?.id ?: currentLoadedLayoutId
             pressedKey = null
             activePopupKey = null
@@ -71,6 +74,7 @@ class IosKeyboardView @JvmOverloads constructor(
         set(value) {
             if (field != value) {
                 field = value
+                invalidateKeycapCache()
                 invalidate()
             }
         }
@@ -126,6 +130,41 @@ class IosKeyboardView @JvmOverloads constructor(
     private var topBarPressedToolbar = true
 
     private var cachedGlassShader: LinearGradient? = null
+    private var keycapCache: Bitmap? = null
+    private var keycapCacheValid = false
+
+    private fun invalidateKeycapCache() {
+        keycapCacheValid = false
+        keycapCache?.recycle()
+        keycapCache = null
+    }
+
+    private fun ensureKeycapCache(rows: List<List<KeySpec>>): Boolean {
+        if (width <= 0 || height <= 0) return false
+        if (keycapCacheValid && keycapCache?.width == width && keycapCache?.height == height) {
+            return true
+        }
+        invalidateKeycapCache()
+        return try {
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val cacheCanvas = Canvas(bitmap)
+            for (row in rows) {
+                for (key in row) {
+                    if (isShifted && key.hideWhenShifted) continue
+                    drawKeyCap(cacheCanvas, key, key.rect, false, isShifted || isCapsLock)
+                }
+            }
+            keycapCache = bitmap
+            keycapCacheValid = true
+            true
+        } catch (_: OutOfMemoryError) {
+            invalidateKeycapCache()
+            false
+        } catch (_: RuntimeException) {
+            invalidateKeycapCache()
+            false
+        }
+    }
 
     // Keep background, key fills and glass highlights on separate Paint instances.
     // Sharing a shader Paint across these layers can cause stale shader/alpha state during rapid redraws.
@@ -241,6 +280,7 @@ class IosKeyboardView @JvmOverloads constructor(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         computeBounds(w.toFloat(), h.toFloat())
+        invalidateKeycapCache()
         cachedGlassShader = if (h > 0) {
             LinearGradient(
                 0f, 0f, 0f, h.toFloat(),
@@ -286,6 +326,7 @@ class IosKeyboardView @JvmOverloads constructor(
     fun setImeActionType(action: Int, isMyanmar: Boolean) {
         imeActionType = action
         isMyanmarLayout = isMyanmar
+        invalidateKeycapCache()
         invalidate()
     }
 
@@ -394,9 +435,11 @@ class IosKeyboardView @JvmOverloads constructor(
             // floating preview bubble, and long-press popup item.
             val measuredWidth = paint.measureText(displayText)
             val maxTextWidth = targetRect.width() * 0.90f
+            var fittedTextWidth = measuredWidth
             if (measuredWidth > maxTextWidth && measuredWidth > 0f) {
                 val scaleFactor = (maxTextWidth / measuredWidth).coerceAtLeast(0.72f)
                 paint.textSize = prevSize * scaleFactor
+                fittedTextWidth = measuredWidth * scaleFactor
             }
 
             if (isMark) {
@@ -414,9 +457,8 @@ class IosKeyboardView @JvmOverloads constructor(
                 }
             }
 
-            val textWidth = paint.measureText(displayText)
             val fm = paint.fontMetrics
-            val drawX = targetRect.centerX() - (textWidth / 2f)
+            val drawX = targetRect.centerX() - (fittedTextWidth / 2f)
             val drawY = targetRect.centerY() - ((fm.ascent + fm.descent) / 2f)
             canvas.drawText(displayText, drawX, drawY, paint)
         } finally {
@@ -441,6 +483,10 @@ class IosKeyboardView @JvmOverloads constructor(
         drawTopBar(canvas)
 
         val rows = layoutSpec?.rows ?: return
+        val hasKeycapCache = ensureKeycapCache(rows)
+        if (hasKeycapCache) {
+            keycapCache?.let { canvas.drawBitmap(it, 0f, 0f, null) }
+        }
         shadowPaint.color = theme.keyShadowColor
         textPaint.color = theme.textColor
         hintPaint.color = theme.textColor
@@ -454,7 +500,9 @@ class IosKeyboardView @JvmOverloads constructor(
                 val isActiveShift = key.code == -1 && (isShifted || isCapsLock)
 
                 faceRect.set(key.rect.left, key.rect.top, key.rect.right, key.rect.bottom - shadowOffset)
-                drawKeyCap(canvas, key, key.rect, isPressed, isShifted || isCapsLock)
+                if (!hasKeycapCache || isPressed) {
+                    drawKeyCap(canvas, key, key.rect, isPressed, isShifted || isCapsLock)
+                }
 
                 when (key.code) {
                     32 -> {
@@ -511,13 +559,6 @@ class IosKeyboardView @JvmOverloads constructor(
                             }
                             textPaint.typeface = keyTypeface
                             textPaint.textSize = targetTextSize
-
-                            val maxTextWidth = faceRect.width() - (6f * density)
-                            val measuredLabel = formatMyanmarDisplayText(displayLabel)
-                            val measuredWidth = textPaint.measureText(measuredLabel)
-                            if (measuredWidth > maxTextWidth && maxTextWidth > 0f) {
-                                targetTextSize *= (maxTextWidth / measuredWidth)
-                            }
 
                             drawKeyLabel(canvas, displayLabel, faceRect, theme.textColor, targetTextSize)
                         }
