@@ -2,6 +2,7 @@ package com.velora.keyboard.ui
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Bitmap
 import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
 import android.graphics.Paint
@@ -72,6 +73,12 @@ class IosHandwritingView @JvmOverloads constructor(
     private var modelGateMessage: String = AppStrings.text(context, "handwriting_checking")
     private val modelGatePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val gateButtonRect = RectF()
+    private val padRect = RectF()
+    private val buttonFaceRect = RectF()
+    private val toolbarIconRect = RectF()
+    private val modelGateCardRect = RectF()
+    private var strokeBitmap: Bitmap? = null
+    private var strokeCanvas: Canvas? = null
 
     private val density = resources.displayMetrics.density
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -121,6 +128,20 @@ class IosHandwritingView @JvmOverloads constructor(
 
     private val recognizeRunnable = Runnable { runHandwritingRecognition() }
 
+    private fun rebuildStrokeBitmap() {
+        if (width <= 0 || height <= 0) return
+        val old = strokeBitmap
+        if (old == null || old.isRecycled || old.width != width || old.height != height) {
+            old?.recycle()
+            strokeBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            strokeCanvas = Canvas(strokeBitmap!!)
+        } else {
+            old.eraseColor(Color.TRANSPARENT)
+        }
+        strokePaint.color = theme.textColor
+        if (!drawPath.isEmpty) strokeCanvas?.drawPath(drawPath, strokePaint)
+    }
+
     private data class PadButton(
         var label: String,
         val id: Int,
@@ -163,6 +184,7 @@ class IosHandwritingView @JvmOverloads constructor(
             btn.rect.set(curX, topY, curX + bw, topY + btnHeight)
             curX += bw + margin
         }
+        rebuildStrokeBitmap()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -175,7 +197,7 @@ class IosHandwritingView @JvmOverloads constructor(
             canvas.drawColor(theme.bgColor)
         }
 
-        val padRect = RectF(6f * density, 4f * density, width - 6f * density, padAreaBottom)
+        padRect.set(6f * density, 4f * density, width - 6f * density, padAreaBottom)
         btnPaint.color = theme.panelSurfaceColor
         canvas.drawRoundRect(padRect, 8f * density, 8f * density, btnPaint)
         if (theme.isGlass) {
@@ -202,12 +224,7 @@ class IosHandwritingView @JvmOverloads constructor(
             textPaint.alpha = 255
         }
 
-        strokePaint.color = theme.textColor
-        canvas.drawPath(drawPath, strokePaint)
-        dotPaint.color = theme.textColor
-        strokeMetas.filter { it.isDot }.forEach { meta ->
-            canvas.drawCircle(meta.startX, meta.startY, 3.5f * density, dotPaint)
-        }
+        strokeBitmap?.let { canvas.drawBitmap(it, 0f, 0f, null) }
 
         if (candidateOptions.isNotEmpty()) {
             textPaint.color = theme.textColor
@@ -233,7 +250,8 @@ class IosHandwritingView @JvmOverloads constructor(
                 btn.id == 3 -> theme.keyNormalColor
                 else -> theme.keySpecialColor
             }
-            val face = RectF(btn.rect.left, btn.rect.top, btn.rect.right, btn.rect.bottom - 1f * density)
+            buttonFaceRect.set(btn.rect.left, btn.rect.top, btn.rect.right, btn.rect.bottom - 1f * density)
+            val face = buttonFaceRect
             val buttonRadius = if (btn.id == 1 || btn.id == 4) 6f * density else 5f * density
             canvas.drawRoundRect(face, buttonRadius, buttonRadius, btnPaint)
             if (theme.isGlass) {
@@ -248,12 +266,10 @@ class IosHandwritingView @JvmOverloads constructor(
                 KeyIconRenderer.drawKeyIcon(
                     canvas,
                     btn.iconCode,
-                    RectF(
-                        face.centerX() - 12f * density,
-                        face.centerY() - 12f * density,
-                        face.centerX() + 12f * density,
-                        face.centerY() + 12f * density
-                    ),
+                    toolbarIconRect.apply {
+                        set(face.centerX() - 12f * density, face.centerY() - 12f * density,
+                            face.centerX() + 12f * density, face.centerY() + 12f * density)
+                    },
                     if (btn.id == 1 || btn.id == 4) theme.iconColor else theme.textColor,
                     density
                 )
@@ -267,7 +283,8 @@ class IosHandwritingView @JvmOverloads constructor(
             modelGatePaint.color = Color.rgb(10, 17, 29)
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), modelGatePaint)
 
-            val card = RectF(14f * density, 12f * density, width - 14f * density, height - 12f * density)
+            modelGateCardRect.set(14f * density, 12f * density, width - 14f * density, height - 12f * density)
+            val card = modelGateCardRect
             modelGatePaint.color = Color.rgb(23, 36, 54)
             canvas.drawRoundRect(card, 20f * density, 20f * density, modelGatePaint)
             borderPaint.color = Color.argb(150, 112, 164, 220)
@@ -446,7 +463,11 @@ class IosHandwritingView @JvmOverloads constructor(
             MotionEvent.ACTION_MOVE -> {
                 if (pressedButton == null && pressedCandidateIndex < 0 && strokeBuilder != null && y <= padAreaBottom) {
                     currentMeta?.let { meta ->
-                        meta.totalDistance += hypot(x - meta.endX, y - meta.endY)
+                        val previousX = meta.endX
+                        val previousY = meta.endY
+                        meta.totalDistance += hypot(x - previousX, y - previousY)
+                        strokePaint.color = theme.textColor
+                        strokeCanvas?.drawLine(previousX, previousY, x, y, strokePaint)
                         meta.endX = x
                         meta.endY = y
                     }
@@ -493,6 +514,8 @@ class IosHandwritingView @JvmOverloads constructor(
                         if (meta.isDot) {
                             val radius = 3.5f * density
                             drawPath.addCircle(meta.startX, meta.startY, radius, Path.Direction.CW)
+                            dotPaint.color = theme.textColor
+                            strokeCanvas?.drawCircle(meta.startX, meta.startY, radius, dotPaint)
                             sb.addPoint(Ink.Point.create(meta.startX + radius, meta.startY, t + 1))
                             sb.addPoint(Ink.Point.create(meta.startX, meta.startY + radius, t + 2))
                             sb.addPoint(Ink.Point.create(meta.startX - radius, meta.startY, t + 3))
@@ -616,6 +639,7 @@ class IosHandwritingView @JvmOverloads constructor(
             onPartialPreview?.invoke("")
         }
         drawPath.reset()
+        strokeBitmap?.eraseColor(Color.TRANSPARENT)
         inkBuilder = Ink.builder()
         strokeBuilder = null
         currentMeta = null
