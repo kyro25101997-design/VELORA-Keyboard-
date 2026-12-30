@@ -269,7 +269,8 @@ class IosKeyboardView @JvmOverloads constructor(
                 key.code != 10 && !KeyIconRenderer.hasVectorIcon(key.code)
             var placement: TextPlacement? = null
             if (textKey) {
-                val longLabel = label.length > 2
+                val wideGlyph = label == "ဋ္ဌ" || label == "၎င်း" || label == "ဏ္ဍ"
+                val longLabel = label.length > 2 && !wideGlyph
                 val size = if (isLandscape) {
                     if (longLabel) 17f else 18f
                 } else {
@@ -335,7 +336,8 @@ class IosKeyboardView @JvmOverloads constructor(
                     KeyIconRenderer.drawKeyIcon(canvas, key.code, faceRect, theme.textColor, density, isShifted)
                 } else {
                     val label = getDisplayLabel(key)
-                    val longLabel = label.length > 2
+                    val wideGlyph = label == "ဋ္ဌ" || label == "၎င်း" || label == "ဏ္ဍ"
+                    val longLabel = label.length > 2 && !wideGlyph
                     val size = if (isLandscape) { if (longLabel) 17f else 18f } else { if (longLabel) 14f else 21f }
                     textPaint.typeface = keyTypeface
                     textPaint.textSize = size * density
@@ -1080,16 +1082,16 @@ class IosKeyboardView @JvmOverloads constructor(
             for (i in toolCodes.indices) {
                 val centerX = horizontalPadding + itemWidth * i + itemWidth / 2f
                 topBarIconRect.set(
-                    centerX - 12f * density,
-                    barH / 2f - 12f * density,
-                    centerX + 12f * density,
-                    barH / 2f + 12f * density
+                    centerX - 10f * density,
+                    barH / 2f - 10f * density,
+                    centerX + 10f * density,
+                    barH / 2f + 10f * density
                 )
                 KeyIconRenderer.drawKeyIcon(
                     canvas = canvas,
                     code = toolCodes[i],
                     rect = topBarIconRect,
-                    color = theme.textColor,
+                    color = theme.iconColor,
                     density = density
                 )
             }
