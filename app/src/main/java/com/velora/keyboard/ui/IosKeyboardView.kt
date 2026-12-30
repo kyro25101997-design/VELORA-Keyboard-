@@ -1180,13 +1180,7 @@ class IosKeyboardView @JvmOverloads constructor(
                                     shiftState = if (shiftState == ShiftState.OFF) ShiftState.SHIFTED else ShiftState.OFF
                                 }
                             }
-                            -4 -> {
-                                if (currentLoadedLayoutId == "symbols_ios") {
-                                    shiftState = if (shiftState == ShiftState.OFF) ShiftState.SHIFTED else ShiftState.OFF
-                                } else {
-                                    onKeyTriggered?.invoke(key, isShifted)
-                                }
-                            }
+                            -4 -> onKeyTriggered?.invoke(key, isShifted)
                             -5 -> {
                                 if (!didBackspaceRepeat) {
                                     onKeyTriggered?.invoke(key, isShifted)
