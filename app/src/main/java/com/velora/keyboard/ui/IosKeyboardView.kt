@@ -67,6 +67,10 @@ class IosKeyboardView @JvmOverloads constructor(
             currentLoadedLayoutId = value?.id ?: currentLoadedLayoutId
             pressedKey = null
             activePopupKey = null
+            previewKey = null
+            pressedTextPlacement = null
+            previewTextPlacement = null
+            popupTextPlacements.clear()
             requestLayout()
             invalidate()
         }
@@ -76,6 +80,9 @@ class IosKeyboardView @JvmOverloads constructor(
             if (field != value) {
                 field = value
                 computeBounds(width.toFloat(), height.toFloat())
+                pressedKey?.let(::preparePressedKeyTextPlacement)
+                previewKey?.let(::preparePreviewBubble)
+                activePopupKey?.let(::calculatePopupBounds)
                 invalidateStaticLayer()
                 invalidate()
             }
@@ -152,6 +159,17 @@ class IosKeyboardView @JvmOverloads constructor(
     private var staticLayerValid = false
     private val cachedTextWidths = HashMap<String, FloatArray>(96)
     private val cachedTextBounds = HashMap<String, Array<Rect>>(96)
+    private data class TextPlacement(
+        val displayText: String,
+        val baseTextSize: Float,
+        val scaleFactor: Float,
+        val drawX: Float,
+        val drawY: Float
+    )
+    private var previewTextPlacement: TextPlacement? = null
+    private var pressedTextPlacement: TextPlacement? = null
+    private val popupTextPlacements = mutableListOf<TextPlacement>()
+    private val pressedTextRect = RectF()
 
     private fun invalidateStaticLayer(rebuildNow: Boolean = true) {
         staticLayerValid = false
@@ -251,12 +269,11 @@ class IosKeyboardView @JvmOverloads constructor(
                 else -> if (KeyIconRenderer.hasVectorIcon(key.code)) {
                     KeyIconRenderer.drawKeyIcon(canvas, key.code, faceRect, theme.textColor, density, isShifted)
                 } else {
-                    val label = getDisplayLabel(key)
-                    val longLabel = label.length > 2
-                    val size = if (isLandscape) { if (longLabel) 17f else 18f } else { if (longLabel) 14f else 21f }
                     textPaint.typeface = keyTypeface
-                    textPaint.textSize = size * density
-                    drawKeyLabel(canvas, label, faceRect, theme.textColor, size * density)
+                    textPaint.color = theme.textColor
+                    pressedTextPlacement?.let { placement ->
+                        drawPrecomputedMyanmarText(canvas, placement, textPaint)
+                    }
                 }
             }
             if (showKeyHints && key.popup.isNotEmpty() && !key.isSpecial && !isShifted) {
@@ -332,6 +349,7 @@ class IosKeyboardView @JvmOverloads constructor(
     private var previewKey: KeySpec? = null
     private val hidePreviewRunnable = Runnable {
         previewKey = null
+        previewTextPlacement = null
         invalidate()
     }
     private var selectedPopupIndex: Int = 0
@@ -388,6 +406,9 @@ class IosKeyboardView @JvmOverloads constructor(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         computeBounds(w.toFloat(), h.toFloat())
+        pressedKey?.let(::preparePressedKeyTextPlacement)
+        previewKey?.let(::preparePreviewBubble)
+        activePopupKey?.let(::calculatePopupBounds)
         invalidateStaticLayer()
         cachedGlassShader = if (h > 0 && theme.bgColor != theme.bgGradientEndColor) {
             LinearGradient(
@@ -404,6 +425,9 @@ class IosKeyboardView @JvmOverloads constructor(
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
         computeBounds((right - left).toFloat(), (bottom - top).toFloat())
+        pressedKey?.let(::preparePressedKeyTextPlacement)
+        previewKey?.let(::preparePreviewBubble)
+        activePopupKey?.let(::calculatePopupBounds)
         invalidateStaticLayer()
     }
 
@@ -533,6 +557,61 @@ class IosKeyboardView @JvmOverloads constructor(
      * Keycap၊ Floating Preview Bubble နှင့် Long-Press Popup အတွက်
      * မြန်မာစာသားကို အလယ်တည့်တည့်နှင့် သတ်မှတ်ထားသော ဒေါင်လိုက်နေရာတွင် ဆွဲပေးသည်။
      */
+    private fun buildTextPlacement(
+        rawText: String,
+        targetRect: RectF,
+        paint: Paint
+    ): TextPlacement {
+        val displayText = formatMyanmarDisplayText(rawText)
+        val baseTextSize = paint.textSize
+        val widths = cachedTextWidths[displayText]
+        val boundsBySize = cachedTextBounds[displayText]
+        val widthIndex = when {
+            baseTextSize >= 27f * density -> 4
+            baseTextSize >= 20f * density -> 3
+            baseTextSize >= 17.5f * density -> 2
+            baseTextSize >= 16f * density -> 1
+            else -> 0
+        }
+        val measuredWidth = widths?.get(widthIndex) ?: 0f
+        val ink = boundsBySize?.get(widthIndex) ?: this.inkBounds
+        val wideLabel = rawText == "၎င်း" || rawText == "ဏ္ဍ" ||
+            rawText == "ဋ္ဌ" || rawText == "ဪ"
+        val maxTextWidth = targetRect.width() * if (wideLabel) 0.88f else 0.90f
+        val scaleFloor = if (wideLabel) 0.75f else 0.72f
+        val widthScale = if (measuredWidth > maxTextWidth && measuredWidth > 0f) {
+            (maxTextWidth / measuredWidth).coerceAtLeast(scaleFloor)
+        } else 1f
+        val isTallMedial = rawText == "\u103B" || rawText == "\u103C"
+        val maxMarkInkHeight = targetRect.height() * 0.52f
+        val heightScale = if (isTallMedial &&
+            ink.height() > maxMarkInkHeight && ink.height() > 0
+        ) {
+            maxMarkInkHeight / ink.height().toFloat()
+        } else 1f
+        val scaleFactor = min(widthScale, heightScale)
+        val bias = if (isMyanmarStandaloneMark(rawText)) {
+            getMyanmarMarkVerticalBias(rawText) * targetRect.height()
+        } else 0f
+        val drawX = targetRect.centerX() - ink.exactCenterX() * scaleFactor
+        val drawY = targetRect.centerY() + bias - ink.exactCenterY() * scaleFactor
+        return TextPlacement(displayText, baseTextSize, scaleFactor, drawX, drawY)
+    }
+
+    private fun drawPrecomputedMyanmarText(
+        canvas: Canvas,
+        placement: TextPlacement,
+        paint: Paint
+    ) {
+        val previousAlign = paint.textAlign
+        val previousSize = paint.textSize
+        paint.textAlign = Paint.Align.LEFT
+        paint.textSize = placement.baseTextSize * placement.scaleFactor
+        canvas.drawText(placement.displayText, placement.drawX, placement.drawY, paint)
+        paint.textSize = previousSize
+        paint.textAlign = previousAlign
+    }
+
     private fun drawCenteredMyanmarText(
         canvas: Canvas,
         rawText: String,
@@ -540,51 +619,8 @@ class IosKeyboardView @JvmOverloads constructor(
         paint: Paint
     ) {
         if (rawText.isEmpty()) return
-
-        val displayText = formatMyanmarDisplayText(rawText)
-        val prevAlign = paint.textAlign
-        val prevSize = paint.textSize
-        paint.textAlign = Paint.Align.LEFT
-
-        try {
-            val widths = cachedTextWidths[displayText]
-            val boundsBySize = cachedTextBounds[displayText]
-            val widthIndex = when {
-                prevSize >= 27f * density -> 4
-                prevSize >= 20f * density -> 3
-                prevSize >= 17.5f * density -> 2
-                prevSize >= 16f * density -> 1
-                else -> 0
-            }
-            val measuredWidth = widths?.get(widthIndex) ?: 0f
-            val ink = boundsBySize?.get(widthIndex) ?: this.inkBounds
-            val wideLabel = rawText == "၎င်း" || rawText == "ဏ္ဍ" ||
-                rawText == "ဋ္ဌ" || rawText == "ဪ"
-            val maxTextWidth = targetRect.width() * if (wideLabel) 0.88f else 0.90f
-            val scaleFloor = if (wideLabel) 0.75f else 0.72f
-            val widthScale = if (measuredWidth > maxTextWidth && measuredWidth > 0f) {
-                (maxTextWidth / measuredWidth).coerceAtLeast(scaleFloor)
-            } else 1f
-            val isTallMedial = rawText == "\u103B" || rawText == "\u103C"
-            val maxMarkInkHeight = targetRect.height() * 0.52f
-            val heightScale = if (isTallMedial &&
-                ink.height() > maxMarkInkHeight && ink.height() > 0
-            ) {
-                maxMarkInkHeight / ink.height().toFloat()
-            } else 1f
-            val scaleFactor = min(widthScale, heightScale)
-            if (scaleFactor != 1f) paint.textSize = prevSize * scaleFactor
-
-            val bias = if (isMyanmarStandaloneMark(rawText)) {
-                getMyanmarMarkVerticalBias(rawText) * targetRect.height()
-            } else 0f
-            val drawX = targetRect.centerX() - ink.exactCenterX() * scaleFactor
-            val drawY = targetRect.centerY() + bias - ink.exactCenterY() * scaleFactor
-            canvas.drawText(displayText, drawX, drawY, paint)
-        } finally {
-            paint.textSize = prevSize
-            paint.textAlign = prevAlign
-        }
+        val placement = buildTextPlacement(rawText, targetRect, paint)
+        drawPrecomputedMyanmarText(canvas, placement, paint)
     }
 
     private fun drawKeyLabel(canvas: Canvas, label: String, rect: RectF, color: Int, textSizePx: Float) {
@@ -1010,11 +1046,37 @@ class IosKeyboardView @JvmOverloads constructor(
 
     private fun preparePreviewBubble(key: KeySpec) {
         updatePreviewRect(key)
+        textPaint.typeface = keyTypeface
+        textPaint.textSize = 28f * density
+        previewTextPlacement = buildTextPlacement(getDisplayLabel(key), previewRect, textPaint)
         if (theme.isGlassStyle) ensurePopupBubbleShaders(previewRect)
     }
 
+    private fun preparePressedKeyTextPlacement(key: KeySpec) {
+        if (key.isSpecial || key.code == 32) {
+            pressedTextPlacement = null
+            return
+        }
+        val label = getDisplayLabel(key)
+        val longLabel = label.length > 2
+        val size = if (isLandscape) {
+            if (longLabel) 17f else 18f
+        } else {
+            if (longLabel) 14f else 21f
+        }
+        pressedTextRect.set(
+            key.rect.left,
+            key.rect.top,
+            key.rect.right,
+            key.rect.bottom - shadowOffset
+        )
+        textPaint.typeface = keyTypeface
+        textPaint.textSize = size * density
+        pressedTextPlacement = buildTextPlacement(label, pressedTextRect, textPaint)
+    }
+
     private fun drawKeyPreview(canvas: Canvas, key: KeySpec) {
-        updatePreviewRect(key)
+        val placement = previewTextPlacement ?: return
         previewShadowRect.set(
             previewRect.left,
             previewRect.top + 2f * density,
@@ -1026,15 +1088,14 @@ class IosKeyboardView @JvmOverloads constructor(
 
         drawPopupBubble(canvas, previewRect, 8f * density)
 
-        val label = getDisplayLabel(key)
         textPaint.typeface = keyTypeface
         textPaint.color = theme.textColor
-        textPaint.textSize = 28f * density
-        drawCenteredMyanmarText(canvas, label, previewRect, textPaint)
+        drawPrecomputedMyanmarText(canvas, placement, textPaint)
     }
 
     private fun calculatePopupBounds(key: KeySpec) {
         popupItemRects.clear()
+        popupTextPlacements.clear()
         val count = key.popup.size
         if (count == 0 || width <= 0 || height <= 0) {
             popupRect.setEmpty()
@@ -1064,7 +1125,11 @@ class IosKeyboardView @JvmOverloads constructor(
         val actualItemHeight = ((bottom - top) - padding * 2f).coerceAtLeast(1f)
         for (i in 0 until count) {
             val itemLeft = left + padding + i * itemW
-            popupItemRects.add(RectF(itemLeft, top + padding, itemLeft + itemW, top + padding + actualItemHeight))
+            val itemRect = RectF(itemLeft, top + padding, itemLeft + itemW, top + padding + actualItemHeight)
+            popupItemRects.add(itemRect)
+            textPaint.typeface = keyTypeface
+            textPaint.textSize = 18f * density
+            popupTextPlacements.add(buildTextPlacement(key.popup[i], itemRect, textPaint))
         }
     }
 
@@ -1093,8 +1158,8 @@ class IosKeyboardView @JvmOverloads constructor(
             }
 
             textPaint.typeface = keyTypeface
-            textPaint.textSize = 18f * density
-            drawCenteredMyanmarText(canvas, key.popup[i], itemRect, textPaint)
+            val placement = popupTextPlacements.getOrNull(i) ?: continue
+            drawPrecomputedMyanmarText(canvas, placement, textPaint)
         }
     }
 
@@ -1144,8 +1209,13 @@ class IosKeyboardView @JvmOverloads constructor(
                 pressedKey = hit
                 longPressHandler.removeCallbacks(hidePreviewRunnable)
                 previewKey = if (hit != null && !hit.isSpecial && hit.code != 32) hit else null
-                if (hit != null) preparePressedKeyShaders(hit)
-                previewKey?.let(::preparePreviewBubble)
+                if (hit != null) {
+                    preparePressedKeyShaders(hit)
+                    preparePressedKeyTextPlacement(hit)
+                } else {
+                    pressedTextPlacement = null
+                }
+                previewKey?.let(::preparePreviewBubble) ?: run { previewTextPlacement = null }
                 activePopupKey = null
                 isTrackpadMode = false
                 lastTouchX = event.x
@@ -1203,8 +1273,13 @@ class IosKeyboardView @JvmOverloads constructor(
                         longPressHandler.removeCallbacks(longPressRunnable)
                         previewKey = if (hit != null && !hit.isSpecial && hit.code != 32) hit else null
                         pressedKey = hit
-                        if (hit != null) preparePressedKeyShaders(hit)
-                        previewKey?.let(::preparePreviewBubble)
+                        if (hit != null) {
+                            preparePressedKeyShaders(hit)
+                            preparePressedKeyTextPlacement(hit)
+                        } else {
+                            pressedTextPlacement = null
+                        }
+                        previewKey?.let(::preparePreviewBubble) ?: run { previewTextPlacement = null }
                         if (hit != null && hit.popup.isNotEmpty()) {
                             longPressHandler.postDelayed(longPressRunnable, 260L)
                         }
@@ -1258,6 +1333,7 @@ class IosKeyboardView @JvmOverloads constructor(
                     }
                 }
                 pressedKey = null
+                pressedTextPlacement = null
                 didBackspaceRepeat = false
                 longPressHandler.removeCallbacks(hidePreviewRunnable)
                 longPressHandler.postDelayed(hidePreviewRunnable, 90L)
@@ -1272,6 +1348,7 @@ class IosKeyboardView @JvmOverloads constructor(
                 isTrackpadMode = false
                 invalidateStaticLayer()
                 pressedKey = null
+                pressedTextPlacement = null
                 didBackspaceRepeat = false
                 longPressHandler.removeCallbacks(hidePreviewRunnable)
                 longPressHandler.postDelayed(hidePreviewRunnable, 90L)
