@@ -1018,6 +1018,10 @@ class VeloraImeService : InputMethodService() {
             expectedComposerSelection = extracted.selectionStart to extracted.selectionEnd
         }
         onKeyTypedUpdateBar()
+        // Non-keyboard input (for example handwriting candidates) has no outer key callback.
+        if (!isHandlingKeyboardKey && currentLayoutId == "en_us_ios") {
+            keyboardView.post { updateEnglishAutoCaps() }
+        }
     }
 
 
