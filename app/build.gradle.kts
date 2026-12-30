@@ -17,6 +17,9 @@ android {
 
     buildTypes {
         release {
+            // Produces an installable release-variant APK for CI/testing.
+            // Replace with a private release keystore before public distribution.
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = false
         }
     }
