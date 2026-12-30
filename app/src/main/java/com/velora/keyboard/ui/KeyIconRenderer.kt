@@ -297,7 +297,7 @@ object KeyIconRenderer {
     }
 
     private fun drawPaliConjunctIcon(canvas: Canvas, bounds: RectF, color: Int, density: Float) {
-        val size = minOf(bounds.width(), bounds.height()) * 0.82f
+        val size = minOf(bounds.width(), bounds.height()) * 0.9676f
         iconRectD.set(
             bounds.centerX() - size / 2f,
             bounds.centerY() - size / 2f,
@@ -311,7 +311,7 @@ object KeyIconRenderer {
 
         val label = "\u100B\u1039\u100C"
         paliPaint.color = color
-        paliPaint.textSize = size * 0.43f
+        paliPaint.textSize = size * 0.68f
         val ink = android.graphics.Rect()
         paliPaint.getTextBounds(label, 0, label.length, ink)
         canvas.drawText(
