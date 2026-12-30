@@ -88,7 +88,10 @@ class VoiceDownloadService : Service() {
                 check(!NaraSarRuntime.isRecording()) { "Voice model update deferred while Nara SAR is recording" }
                 val manifest = fetchManifest()
                 val installedVersion = getSharedPreferences(VERSION_PREFS, MODE_PRIVATE).getString(VERSION_KEY, null)
-                if (installedVersion == manifest.first && isModelComplete(activeModelDirectory, manifest.second)) {
+                if (isModelComplete(activeModelDirectory, manifest.second)) {
+                    if (installedVersion != manifest.first) {
+                        getSharedPreferences(VERSION_PREFS, MODE_PRIVATE).edit().putString(VERSION_KEY, manifest.first).apply()
+                    }
                     success = true
                     updateStatus(com.velora.keyboard.i18n.AppStrings.text(this, "voice_service_existing"), true)
                 } else {
@@ -97,6 +100,11 @@ class VoiceDownloadService : Service() {
                     check(staging.mkdirs()) { "Cannot create staging directory" }
                     stagingDirectory = staging
                     manifest.second.forEachIndexed { index, asset ->
+                        val oldFile = File(activeModelDirectory, asset.name)
+                        val stagedFile = File(staging, asset.name)
+                        if (oldFile.isFile && sha256(oldFile).equals(asset.hash, true)) {
+                            oldFile.copyTo(stagedFile, overwrite = true)
+                        }
                         val label = com.velora.keyboard.i18n.AppStrings.text(this, asset.labelKey)
                         downloadIfNeeded(asset.url, asset.name, asset.hash, label, reportStatus = index == 0 || asset.name == "sar.json")
                     }
