@@ -875,7 +875,6 @@ class MainActivity : Activity() {
         const val REQUEST_NOTIFICATION_PERMISSION = 1002
         const val REQUEST_STORAGE_PERMISSION = 1003
         const val REQUEST_VOICE_MIC_PERMISSION = 1004
-        const val ACTION_REQUEST_VOICE_MIC_PERMISSION = "com.velora.keyboard.ACTION_REQUEST_VOICE_MIC_PERMISSION"
         const val ACTION_VOICE_MIC_PERMISSION_RESULT = "com.velora.keyboard.ACTION_VOICE_MIC_PERMISSION_RESULT"
         const val EXTRA_VOICE_MIC_GRANTED = "voice_mic_granted"
         const val KEY_NOTIFICATION_PERMISSION_ASKED = "notification_permission_asked"
