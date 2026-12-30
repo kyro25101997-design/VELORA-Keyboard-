@@ -85,6 +85,7 @@ class VoiceDownloadService : Service() {
             var success = false
             var staging: File? = null
             try {
+                check(!NaraSarRuntime.isRecording()) { "Voice model update deferred while Nara SAR is recording" }
                 val manifest = fetchManifest()
                 val installedVersion = getSharedPreferences(VERSION_PREFS, MODE_PRIVATE).getString(VERSION_KEY, null)
                 if (installedVersion == manifest.first && isModelComplete(activeModelDirectory, manifest.second)) {
