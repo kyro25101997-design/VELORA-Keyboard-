@@ -52,7 +52,33 @@ class MyanmarLayoutValidationTest {
             )
         }.toSet()
         assertTrue("Missing stacked/special forms", visibleValues.containsAll(expectedSpecial))
+
+        val allPrimaryValues = keys.flatMap { key ->
+            listOfNotNull(
+                key.optString("commit").takeIf { it.isNotEmpty() },
+                key.optString("shift").takeIf { it.isNotEmpty() }
+            )
+        }
+        val duplicateValues = allPrimaryValues.groupingBy { it }.eachCount().filterValues { it > 1 }
+        assertTrue("Duplicate primary values across layers: ${duplicateValues.keys}", duplicateValues.isEmpty())
         assertTrue("No empty key labels", keys.all { it.optString("label").isNotBlank() })
+
+        val rows = layout.getJSONArray("rows")
+        val expectedNormalCounts = listOf(10, 10, 9, 9)
+        val expectedShiftedCounts = listOf(9, 8, 8, 8)
+        for (rowIndex in 0..3) {
+            val row = rows.getJSONArray(rowIndex)
+            assertEquals("Normal row $rowIndex key count", expectedNormalCounts[rowIndex], row.length())
+            val shiftedCount = (0 until row.length()).count { index ->
+                !row.getJSONObject(index).optBoolean("hideWhenShifted", false)
+            }
+            assertEquals("Shifted row $rowIndex key count", expectedShiftedCounts[rowIndex], shiftedCount)
+            for (keyIndex in 0 until row.length()) {
+                val key = row.getJSONObject(keyIndex)
+                val expectedWeight = if (key.optInt("code") == -1 || key.optInt("code") == -5) 1.5 else 1.0
+                assertEquals("Row $rowIndex key $keyIndex weight", expectedWeight, key.optDouble("weight"), 0.001)
+            }
+        }
     }
 
     @Test
