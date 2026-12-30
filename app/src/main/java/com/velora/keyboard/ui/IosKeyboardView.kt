@@ -352,6 +352,7 @@ class IosKeyboardView @JvmOverloads constructor(
                     faceRect.right - 3f * density, faceRect.top + 8.5f * density, hintPaint)
             }
         }
+        if (isToolbarVisible) drawTopBar(canvas)
     }
 
     // Keep background, key fills and glass highlights on separate Paint instances.
@@ -746,7 +747,7 @@ class IosKeyboardView @JvmOverloads constructor(
             if (staticLayerValid && bitmap != null) {
                 canvas.drawBitmap(bitmap, 0f, 0f, null)
             }
-            drawTopBar(canvas)
+            if (!isToolbarVisible) drawTopBar(canvas)
             pressedKey?.let { key ->
                 if (!isShifted || !key.hideWhenShifted) {
                     drawKeyCap(canvas, key, key.rect, true, isShifted || isCapsLock)
@@ -1136,7 +1137,10 @@ class IosKeyboardView @JvmOverloads constructor(
 
     fun showToolbar() {
         isToolbarForced = true
-        isToolbarVisible = true
+        if (!isToolbarVisible) {
+            isToolbarVisible = true
+            invalidateStaticLayer()
+        }
         invalidate()
     }
 
@@ -1147,7 +1151,11 @@ class IosKeyboardView @JvmOverloads constructor(
     ) {
         currentWords = words.take(3)
         if (forceSuggestions) isToolbarForced = false
-        isToolbarVisible = !(hasActiveTyping || forceSuggestions) || isToolbarForced
+        val nextToolbarVisible = !(hasActiveTyping || forceSuggestions) || isToolbarForced
+        if (isToolbarVisible != nextToolbarVisible) {
+            isToolbarVisible = nextToolbarVisible
+            invalidateStaticLayer()
+        }
         invalidate()
     }
 
