@@ -974,7 +974,7 @@ class VeloraImeService : InputMethodService() {
             }
             -103 -> switchPanel(ActivePanel.EMOJI)
             -104 -> switchPanel(ActivePanel.CLIPBOARD)
-            -3 -> {
+            -4 -> {
                 shiftState = if (shiftState == ShiftState.OFF) ShiftState.SHIFTED else ShiftState.OFF
                 keyboardView.shiftState = shiftState
                 lastShiftTapTime = 0L
@@ -1085,7 +1085,7 @@ class VeloraImeService : InputMethodService() {
         if (code != 32) lastSpaceTapTime = 0L
         when (code) {
             -106 -> switchPanel(ActivePanel.KEYBOARD)
-            -3 -> {
+            -4 -> {
                 shiftState = if (shiftState == ShiftState.OFF) ShiftState.SHIFTED else ShiftState.OFF
                 if (::keyboardView.isInitialized) keyboardView.shiftState = shiftState
                 lastShiftTapTime = 0L
