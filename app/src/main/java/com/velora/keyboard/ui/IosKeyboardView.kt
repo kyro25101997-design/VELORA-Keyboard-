@@ -122,13 +122,13 @@ class IosKeyboardView @JvmOverloads constructor(
     private val isLandscape: Boolean
         get() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     private val topBarHeight: Float
-        get() = (if (isLandscape) 38f else 46f) * density
+        get() = (if (isLandscape) 34f else 46f) * density
     private val cornerRadius = 5.5f * density
     private val shadowOffset = 1f * density
     private val hGap: Float
         get() = 5f * density
     private val vGap: Float
-        get() = 8f * density
+        get() = (if (isLandscape) 4.5f else 8f) * density
 
     // Integrated top bar state. The same geometry is used for drawing and hit testing.
     private var isToolbarVisible = true
@@ -454,7 +454,7 @@ class IosKeyboardView @JvmOverloads constructor(
             val screenHeight = resources.displayMetrics.heightPixels
 
             if (isLandscape && screenHeight > 0) {
-                val targetTotalHeight = (screenHeight * 0.58f).toInt()
+                val targetTotalHeight = (screenHeight * 0.68f).toInt()
                 totalHeight = (targetTotalHeight - topBarHeight.toInt()).coerceAtLeast(1)
             } else {
                 val maxAllowedKeyboardHeight = (screenHeight * 0.44f).toInt()
