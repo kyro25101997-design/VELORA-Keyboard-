@@ -690,7 +690,7 @@ class IosKeyboardView @JvmOverloads constructor(
         val previousSize = paint.textSize
         paint.textSize = baseTextSize * scaleFactor
         val fm = paint.fontMetrics
-        val drawY = if (rawText == "\\u102A") {
+        val drawY = if (rawText == "ဪ") {
             targetRect.centerY() - ink.exactCenterY() * scaleFactor
         } else {
             targetRect.centerY() - ((fm.ascent + fm.descent) / 2f)
