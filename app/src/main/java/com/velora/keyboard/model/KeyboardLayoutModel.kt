@@ -13,7 +13,8 @@ data class KeySpec(
     val weight: Float,
     val isSpecial: Boolean,
     val rect: RectF = RectF(),
-    val hideWhenShifted: Boolean = false
+    val hideWhenShifted: Boolean = false,
+    val shiftWeight: Float? = null
 )
 
 data class KeyboardLayoutSpec(
@@ -69,7 +70,13 @@ object LayoutJsonLoader {
                 require(weight > 0f) { "Key weight must be positive" }
                 val isSpecial = keyObj.optBoolean("isSpecial", false)
 
-                keys.add(KeySpec(label, commit, shift, popupList, code, weight, isSpecial, hideWhenShifted = keyObj.optBoolean("hideWhenShifted", false)))
+                val shiftWeight = if (keyObj.has("shiftWeight") && !keyObj.isNull("shiftWeight")) {
+                    keyObj.optDouble("shiftWeight").toFloat()
+                } else null
+                require(shiftWeight == null || shiftWeight > 0f) { "Shift key weight must be positive" }
+                keys.add(KeySpec(label, commit, shift, popupList, code, weight, isSpecial,
+                    hideWhenShifted = keyObj.optBoolean("hideWhenShifted", false),
+                    shiftWeight = shiftWeight))
             }
             rows.add(keys)
         }
