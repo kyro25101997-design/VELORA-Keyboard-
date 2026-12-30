@@ -676,6 +676,33 @@ class IosKeyboardView @JvmOverloads constructor(
         }
     }
 
+    private fun preparePressedKeyShaders(key: KeySpec) {
+        if (!theme.isGlassStyle) return
+        val offset = 1.5f * density
+        faceRect.set(key.rect.left, key.rect.top, key.rect.right, key.rect.bottom - offset)
+        val fillTop: Int
+        val fillBottom: Int
+        when {
+            key.code == 10 && isActionReturnBlue() -> {
+                fillTop = theme.actionReturnBgColor
+                fillBottom = theme.actionReturnBottomColor
+            }
+            key.code == -1 && currentLoadedLayoutId != "symbols_ios" && (isShifted || isCapsLock) -> {
+                fillTop = Color.WHITE
+                fillBottom = Color.WHITE
+            }
+            key.isSpecial -> {
+                fillTop = theme.keySpecialPressedColor
+                fillBottom = theme.keyPressedBottomColor
+            }
+            else -> {
+                fillTop = theme.keyPressedColor
+                fillBottom = theme.keyPressedBottomColor
+            }
+        }
+        ensurePressedKeyShaders(key, faceRect, fillTop, fillBottom)
+    }
+
     private fun drawKeyCap(canvas: Canvas, key: KeySpec, rect: RectF, isPressed: Boolean, isShifted: Boolean) {
         val radius = (if (theme.isGlassStyle) 6f else 5f) * density
         val offset = (if (theme.isGlassStyle) 1.5f else 1f) * density
@@ -949,7 +976,7 @@ class IosKeyboardView @JvmOverloads constructor(
         return (((x - backWidth) / slotWidth).toInt() + 1).coerceIn(1, 3)
     }
 
-    private fun drawKeyPreview(canvas: Canvas, key: KeySpec) {
+    private fun updatePreviewRect(key: KeySpec) {
         val previewW = (key.rect.width() * 1.45f).coerceAtMost((width - 4f * density).coerceAtLeast(1f))
         val previewH = (key.rect.height() * 1.15f).coerceAtMost((height - 4f * density).coerceAtLeast(1f))
         val margin = 3f * density
@@ -958,7 +985,15 @@ class IosKeyboardView @JvmOverloads constructor(
         val left = previewX.coerceIn(2f * density, (width - previewW - 2f * density).coerceAtLeast(2f * density))
         val top = previewY.coerceIn(2f * density, (height - previewH - 2f * density).coerceAtLeast(2f * density))
         previewRect.set(left, top, left + previewW, top + previewH)
+    }
 
+    private fun preparePreviewBubble(key: KeySpec) {
+        updatePreviewRect(key)
+        if (theme.isGlassStyle) ensurePopupBubbleShaders(previewRect)
+    }
+
+    private fun drawKeyPreview(canvas: Canvas, key: KeySpec) {
+        updatePreviewRect(key)
         previewShadowRect.set(
             previewRect.left,
             previewRect.top + 2f * density,
@@ -1003,6 +1038,7 @@ class IosKeyboardView @JvmOverloads constructor(
         val top = proposedTop.coerceIn(edge, (height - totalH - edge).coerceAtLeast(edge))
         val bottom = (top + totalH).coerceAtMost(height - edge)
         popupRect.set(left, top, left + totalW, bottom)
+        if (theme.isGlassStyle) ensurePopupBubbleShaders(popupRect)
 
         val actualItemHeight = ((bottom - top) - padding * 2f).coerceAtLeast(1f)
         for (i in 0 until count) {
@@ -1087,9 +1123,10 @@ class IosKeyboardView @JvmOverloads constructor(
                 pressedKey = hit
                 longPressHandler.removeCallbacks(hidePreviewRunnable)
                 previewKey = if (hit != null && !hit.isSpecial && hit.code != 32) hit else null
+                if (hit != null) preparePressedKeyShaders(hit)
+                previewKey?.let(::preparePreviewBubble)
                 activePopupKey = null
                 isTrackpadMode = false
-                invalidateStaticLayer()
                 lastTouchX = event.x
                 trackpadRemainder = 0f
                 longPressHandler.removeCallbacks(longPressRunnable)
@@ -1145,6 +1182,8 @@ class IosKeyboardView @JvmOverloads constructor(
                         longPressHandler.removeCallbacks(longPressRunnable)
                         previewKey = if (hit != null && !hit.isSpecial && hit.code != 32) hit else null
                         pressedKey = hit
+                        if (hit != null) preparePressedKeyShaders(hit)
+                        previewKey?.let(::preparePreviewBubble)
                         if (hit != null && hit.popup.isNotEmpty()) {
                             longPressHandler.postDelayed(longPressRunnable, 260L)
                         }
