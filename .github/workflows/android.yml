@@ -2,9 +2,13 @@ name: Build VELORA Keyboard APK
 
 on:
   push:
-    branches: [ main ]
+    branches:
+      - main
+      - fix/ios-clean-myanmar-diacritic-keycaps
   pull_request:
-    branches: [ main ]
+    branches:
+      - main
+  workflow_dispatch:
 
 permissions:
   contents: read
