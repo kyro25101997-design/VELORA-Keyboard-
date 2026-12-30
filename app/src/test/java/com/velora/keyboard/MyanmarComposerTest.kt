@@ -14,13 +14,16 @@ class MyanmarComposerTest {
         val buffer = StringBuilder()
         var composingStart = -1
         var composingEnd = -1
+        var batchBegins = 0
+        var batchEnds = 0
 
         val fakeIc = Proxy.newProxyInstance(
             InputConnection::class.java.classLoader,
             arrayOf(InputConnection::class.java)
         ) { _, method, args ->
             when (method.name) {
-                "beginBatchEdit", "endBatchEdit" -> true
+                "beginBatchEdit" -> { batchBegins++; true }
+                "endBatchEdit" -> { batchEnds++; true }
                 "setComposingText" -> {
                     val replacement = args?.get(0)?.toString().orEmpty()
                     val start = if (composingStart >= 0) composingStart else buffer.length
@@ -69,6 +72,12 @@ class MyanmarComposerTest {
         MyanmarComposer.commitMyanmarText(fakeIc, "\u1031")
         MyanmarComposer.commitMyanmarText(fakeIc, "\u1000")
         assertEquals("\u1000\u1031", buffer.toString())
+
+        // Starting a new consonant flushes the previous syllable inside the same batch.
+        MyanmarComposer.commitMyanmarText(fakeIc, "\u1001")
+        assertEquals(3, batchBegins)
+        assertEquals(3, batchEnds)
+
         MyanmarComposer.resetState()
     }
 }
