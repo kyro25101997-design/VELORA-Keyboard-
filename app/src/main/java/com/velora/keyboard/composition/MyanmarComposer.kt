@@ -47,6 +47,15 @@ object MyanmarComposer {
 
     fun commitMyanmarText(ic: InputConnection?, input: String) {
         if (ic == null || input.isEmpty()) return
+        ic.beginBatchEdit()
+        try {
+            commitMyanmarTextInternal(ic, input)
+        } finally {
+            ic.endBatchEdit()
+        }
+    }
+
+    private fun commitMyanmarTextInternal(ic: InputConnection, input: String) {
 
         if (input == "\u1004\u103A\u1039") {
             commitActiveSyllable(ic)
@@ -199,6 +208,15 @@ object MyanmarComposer {
 
     fun smartDelete(ic: InputConnection?) {
         if (ic == null) return
+        ic.beginBatchEdit()
+        try {
+            smartDeleteInternal(ic)
+        } finally {
+            ic.endBatchEdit()
+        }
+    }
+
+    private fun smartDeleteInternal(ic: InputConnection) {
         expectingStackedConsonant = false
 
         if (activeBuffer.isNotEmpty()) {
