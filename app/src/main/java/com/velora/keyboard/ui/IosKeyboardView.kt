@@ -1117,8 +1117,7 @@ class IosKeyboardView @JvmOverloads constructor(
             val slotWidth = contentWidth / 3f
             textPaint.color = theme.textColor
             textPaint.alpha = 255
-            textPaint.textSize = 15f * density
-            val baseline = barH / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
+            val baseTextSize = 15f * density
             for (i in 0 until 3) {
                 val left = backWidth + slotWidth * i
                 val right = left + slotWidth
@@ -1128,8 +1127,22 @@ class IosKeyboardView @JvmOverloads constructor(
                 val word = currentWords.getOrNull(i).orEmpty()
                 if (word.isNotEmpty()) {
                     val maxWidth = (slotWidth - 10f * density).coerceAtLeast(1f)
-                    textPaint.textSize = 15f * density
+                    textPaint.textSize = baseTextSize
+                    val measuredWidth = textPaint.measureText(word)
+                    if (measuredWidth > maxWidth) {
+                        textPaint.textSize = (baseTextSize * (maxWidth / measuredWidth))
+                            .coerceAtLeast(10.5f * density)
+                    }
+                    val baseline = barH / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
+                    canvas.save()
+                    canvas.clipRect(
+                        left + 4f * density,
+                        0f,
+                        right - 4f * density,
+                        barH
+                    )
                     canvas.drawText(word, (left + right) / 2f, baseline, textPaint)
+                    canvas.restore()
                 }
             }
         }
