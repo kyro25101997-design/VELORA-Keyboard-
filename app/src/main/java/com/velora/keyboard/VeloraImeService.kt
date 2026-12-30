@@ -995,10 +995,11 @@ class VeloraImeService : InputMethodService() {
                 expectedComposerSelection = null
             } else {
                 expectedComposerSelection = null
-                if (oldSelStart != newSelStart &&
-                    candidatesEnd >= 0 &&
-                    newSelStart != candidatesEnd
-                ) {
+                // Any unexpected selection movement is external to our key commit.
+                // Finish the editor's composing span before clearing our local buffer,
+                // including editors that report no candidate range (-1, -1).
+                if (oldSelStart != newSelStart || oldSelEnd != newSelEnd) {
+                    currentInputConnection?.finishComposingText()
                     MyanmarComposer.resetState()
                 }
             }
