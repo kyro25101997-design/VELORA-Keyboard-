@@ -591,7 +591,10 @@ class IosKeyboardView @JvmOverloads constructor(
                 canvas.drawBitmap(bitmap, 0f, 0f, null)
             }
             pressedKey?.let { key ->
-                if (!isShifted || !key.hideWhenShifted) drawKeyCap(canvas, key, key.rect, true, isShifted || isCapsLock)
+                if (!isShifted || !key.hideWhenShifted) {
+                    drawKeyCap(canvas, key, key.rect, true, isShifted || isCapsLock)
+                    drawPressedKeyContent(canvas, key)
+                }
             }
             val popupKey = activePopupKey
             if (popupKey != null) {
@@ -604,6 +607,53 @@ class IosKeyboardView @JvmOverloads constructor(
             }
         } catch (error: Exception) {
             ErrorDiagnosticLogger.logUi("Canvas draw failure in IosKeyboardView", error)
+        }
+    }
+
+    private fun drawPressedKeyContent(canvas: Canvas, key: KeySpec) {
+        faceRect.set(key.rect.left, key.rect.top, key.rect.right, key.rect.bottom - shadowOffset)
+        when (key.code) {
+            32 -> {
+                val label = if (isTrackpadMode) "◀ trackpad ▶" else if (isMyanmarLayout) "မြန်မာ" else "English"
+                textPaint.color = theme.textColor
+                textPaint.textSize = 15f * density
+                textPaint.textAlign = Paint.Align.CENTER
+                val baseline = faceRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+                canvas.drawText(label, faceRect.centerX(), baseline, textPaint)
+            }
+            -1 -> {
+                val iconColor = if (isShifted || isCapsLock) Color.BLACK else theme.iconColor
+                KeyIconRenderer.drawKeyIcon(canvas, -1, faceRect, iconColor, density, isShifted, isCapsLock)
+            }
+            -3 -> {
+                val label = if (isShifted) { if (isMyanmarLayout) "၁၂၃" else "123" } else "#+="
+                textPaint.color = theme.textColor
+                textPaint.textSize = 15f * density
+                textPaint.textAlign = Paint.Align.CENTER
+                val baseline = faceRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+                canvas.drawText(label, faceRect.centerX(), baseline, textPaint)
+            }
+            10 -> {
+                val iconColor = if (isActionReturnBlue()) theme.actionReturnTextColor else theme.iconColor
+                KeyIconRenderer.drawKeyIcon(canvas, 10, faceRect, iconColor, density)
+            }
+            else -> if (KeyIconRenderer.hasVectorIcon(key.code)) {
+                KeyIconRenderer.drawKeyIcon(canvas, key.code, faceRect, theme.textColor, density, isShifted)
+            } else {
+                val label = getDisplayLabel(key)
+                val longLabel = label.length > 2
+                val size = if (isLandscape) { if (longLabel) 17f else 18f } else { if (longLabel) 14f else 21f }
+                textPaint.typeface = keyTypeface
+                textPaint.textSize = size * density
+                drawKeyLabel(canvas, label, faceRect, theme.textColor, size * density)
+            }
+        }
+        if (showKeyHints && key.popup.isNotEmpty() && !key.isSpecial && !isShifted) {
+            hintPaint.textSize = 8.5f * density
+            hintPaint.color = theme.textColor
+            hintPaint.alpha = 190
+            canvas.drawText(formatMyanmarDisplayText(key.popup.first()),
+                faceRect.right - 3f * density, faceRect.top + 8.5f * density, hintPaint)
         }
     }
 
