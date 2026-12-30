@@ -1,0 +1,206 @@
+package com.velora.keyboard.ui
+
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.widget.GridLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import com.velora.keyboard.feedback.KeyFeedbackManager
+import com.velora.keyboard.i18n.AppStrings
+import com.velora.keyboard.theme.KeyboardTheme
+
+/** Fully programmatic, vertically scrollable Pali conjunct picker. */
+class PaliPanelView(
+    context: Context,
+    private val onConjunctSelected: (String) -> Unit,
+    private val onBackspace: () -> Unit,
+    private val onBackToKeyboard: () -> Unit
+) : LinearLayout(context) {
+    private val density = resources.displayMetrics.density
+    private var activeTheme = KeyboardTheme.IOS_LIGHT
+    private val scroll = ScrollView(context)
+    private val content = LinearLayout(context).apply { orientation = VERTICAL }
+    private val repeatHandler = Handler(Looper.getMainLooper())
+    private var repeatingDelete = false
+    private val repeatDelete = object : Runnable {
+        override fun run() {
+            if (!repeatingDelete) return
+            onBackspace()
+            repeatHandler.postDelayed(this, 55L)
+        }
+    }
+    private val keyTypeface: Typeface by lazy(LazyThreadSafetyMode.NONE) {
+        try { Typeface.createFromAsset(context.assets, "fonts/Pyidaungsu.ttf") }
+        catch (_: Exception) { Typeface.DEFAULT }
+    }
+    private data class Group(val my: String, val en: String, val keys: List<String>)
+    private val groups = listOf(
+        Group("ကဝဂ်", "Ka-varga", listOf("က္က", "က္ခ", "ဂ္ဂ", "ဂ္ဃ", "င်္က", "င်္ခ", "င်္ဂ", "င်္ဃ")),
+        Group("စဝဂ်", "Ca-varga", listOf("စ္စ", "စ္ဆ", "ဇ္ဇ", "ဇ္ဈ", "ဉ္စ", "ဉ္ဆ", "ဉ္ဇ", "ဉ္ဈ")),
+        Group("ဋဝဂ်", "Ta-varga 1", listOf("ဋ္ဋ", "ဋ္ဌ", "ဍ္ဍ", "ဍ္ဎ", "ဏ္ဋ", "ဏ္ဌ", "ဏ္ဍ", "ဏ္ဎ", "ဏှ")),
+        Group("တဝဂ်", "Ta-varga 2", listOf("တ္တ", "တ္ထ", "ဒ္ဒ", "ဒ္ဓ", "န္တ", "န္ထ", "န္ဒ", "န္ဓ", "န္န")),
+        Group("ပဝဂ်", "Pa-varga", listOf("ပ္ပ", "ပ္ဖ", "ဗ္ဗ", "ဗ္ဘ", "မ္ပ", "မ္ဖ", "မ္ဗ", "မ္ဘ", "မ္မ")),
+        Group("အဝဂ်နှင့် အထူးအဆင့်များ", "A-varga & Special Conjuncts", listOf("ယျ", "လ္လ", "ဝှ", "ဿ", "သ္မ", "ဠှ", "က္ကျ", "တ္တြ", "ဒ္ဒြ", "န္ဒြ", "ပ္ပျ", "မ္မျ")),
+        Group("စာပေသုံး အထူးစာလုံးဆင့်များ", "Extended Literary Conjuncts", listOf("ဟ္မ", "ဟ္န", "ဟ္လ", "ဟ္ဝ", "သ္သ", "သ္န", "သ္ပ", "သ္ယ", "သ္ဝ", "လ္ယ", "လ္ဟ", "ယှ", "က္ခြ", "ဂ္ဂြ", "တ္ထြ", "ဒ္ဓြ", "န္တြ", "ပ္ပြ", "ဗ္ဗြ", "မ္ဘြ"))
+    )
+    private val actionBar: LinearLayout
+
+    init {
+        orientation = VERTICAL
+        clipChildren = false
+        clipToPadding = false
+        scroll.isFillViewport = false
+        scroll.isVerticalScrollBarEnabled = false
+        scroll.overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        scroll.addView(content, ScrollView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        actionBar = buildBottomBar()
+        addView(actionBar, LayoutParams(LayoutParams.MATCH_PARENT, dp(48)))
+        buildGroups()
+        applyTheme(activeTheme)
+    }
+
+    private fun buildGroups() {
+        content.removeAllViews()
+        val myanmarUi = AppStrings.isMyanmarUi(context)
+        groups.forEach { group ->
+            val header = TextView(context).apply {
+                text = if (myanmarUi) group.my else group.en
+                textSize = 13f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(10), dp(12), dp(4))
+                isSingleLine = true
+            }
+            content.addView(header, LayoutParams(LayoutParams.MATCH_PARENT, dp(34)))
+            val grid = GridLayout(context).apply {
+                columnCount = 5
+                rowCount = (group.keys.size + 4) / 5
+                alignmentMode = GridLayout.ALIGN_BOUNDS
+                useDefaultMargins = false
+            }
+            group.keys.forEachIndexed { index, value ->
+                val key = TextView(context).apply {
+                    text = value
+                    textSize = 19f
+                    typeface = keyTypeface
+                    gravity = Gravity.CENTER
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        KeyFeedbackManager.performFeedback(this, 0)
+                        onConjunctSelected(value)
+                    }
+                }
+                val lp = GridLayout.LayoutParams(
+                    GridLayout.spec(index / 5, 1f),
+                    GridLayout.spec(index % 5, 1f)
+                ).apply {
+                    width = 0
+                    height = dp(43)
+                    setMargins(dp(3), dp(3), dp(3), dp(3))
+                }
+                grid.addView(key, lp)
+            }
+            content.addView(grid, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        }
+    }
+
+    private fun buildBottomBar(): LinearLayout {
+        val bar = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+        }
+        val abc = TextView(context).apply {
+            text = "ABC"
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            isClickable = true
+            setOnClickListener { onBackToKeyboard() }
+        }
+        val spacer = View(context)
+        val delete = TextView(context).apply {
+            text = "⌫"
+            textSize = 23f
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            setOnTouchListener { v, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        repeatingDelete = true
+                        KeyFeedbackManager.performFeedback(v, -5)
+                        onBackspace()
+                        repeatHandler.postDelayed(repeatDelete, 420L)
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        repeatingDelete = false
+                        repeatHandler.removeCallbacks(repeatDelete)
+                        true
+                    }
+                    else -> true
+                }
+            }
+        }
+        bar.addView(abc, LayoutParams(dp(76), LayoutParams.MATCH_PARENT))
+        bar.addView(spacer, LayoutParams(0, 1, 1f))
+        bar.addView(delete, LayoutParams(dp(76), LayoutParams.MATCH_PARENT))
+        bar.tag = listOf(abc, delete)
+        return bar
+    }
+
+    fun applyTheme(theme: KeyboardTheme) {
+        activeTheme = theme
+        setBackgroundColor(theme.bgColor)
+        for (i in 0 until content.childCount) {
+            when (val child = content.getChildAt(i)) {
+                is TextView -> child.setTextColor(theme.textColor)
+                is GridLayout -> for (j in 0 until child.childCount) {
+                    val key = child.getChildAt(j) as? TextView ?: continue
+                    key.setTextColor(theme.textColor)
+                    val fill = GradientDrawable().apply {
+                        cornerRadius = dp(5.5f).toFloat()
+                        setColor(theme.keyNormalColor)
+                        if (theme.isGlassStyle) setStroke(dp(1), theme.glassBorderMidColor)
+                    }
+                    key.background = RippleDrawable(ColorStateList.valueOf(theme.keyPressedColor), fill, null)
+                    key.elevation = dp(1).toFloat()
+                }
+            }
+        }
+        actionBar.setBackgroundColor(theme.panelSurfaceColor)
+        val actions = actionBar.tag as? List<*> ?: return
+        (actions.getOrNull(0) as? TextView)?.apply {
+            setTextColor(theme.textColor)
+            background = actionBackground(theme)
+        }
+        (actions.getOrNull(1) as? TextView)?.apply {
+            setTextColor(theme.iconColor)
+            background = actionBackground(theme)
+        }
+    }
+
+    private fun actionBackground(theme: KeyboardTheme): RippleDrawable {
+        val base = GradientDrawable().apply {
+            cornerRadius = dp(8).toFloat()
+            setColor(theme.keySpecialColor)
+            if (theme.isGlassStyle) setStroke(dp(1), theme.glassBorderMidColor)
+        }
+        return RippleDrawable(ColorStateList.valueOf(theme.keyPressedColor), base, null)
+    }
+
+    private fun dp(value: Int) = (value * density).toInt()
+    private fun dp(value: Float) = (value * density).toInt()
+}
