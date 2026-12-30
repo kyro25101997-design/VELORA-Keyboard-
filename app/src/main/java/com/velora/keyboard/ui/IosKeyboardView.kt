@@ -232,7 +232,11 @@ class IosKeyboardView @JvmOverloads constructor(
     }
     private var selectedPopupIndex: Int = 0
     private val previewRect = RectF()
+    private val previewShadowRect = RectF()
     private val popupRect = RectF()
+    private val popupShadowRect = RectF()
+    private val formattedMarkCache = HashMap<String, String>(32)
+    private val uppercaseLabelCache = HashMap<String, String>(32)
     private val popupItemRects = mutableListOf<RectF>()
     private val faceRect = RectF()
     private val glassSheenRect = RectF()
@@ -353,7 +357,12 @@ class IosKeyboardView @JvmOverloads constructor(
                 if (isMyanmarLayout) "၁၂၃" else "123"
             key.isSpecial || key.code == 32 -> key.label
             isShifted && !key.shift.isNullOrEmpty() -> key.shift
-            isShifted && key.commit != null -> key.commit.uppercase()
+            isShifted && key.commit != null -> {
+                val source = key.commit
+                uppercaseLabelCache[source] ?: source.uppercase().also {
+                    uppercaseLabelCache[source] = it
+                }
+            }
             else -> key.label
         }
     }
@@ -378,17 +387,16 @@ class IosKeyboardView @JvmOverloads constructor(
      * Dotted circle (◌) မပေါ်စေရန် Non-Breaking Space (\u00A0) ခံပေးခြင်း (Display Only)
      */
     private fun formatMyanmarDisplayText(rawText: String): String {
-        // Medial Ya (ျ) နှင့် medial Ra (ြ) ကို NBSP ဖြင့် display-only ခံပေးပြီး
-        // HarfBuzz dotted-circle fallback ကိုတားသည်။ Commit text ကို မပြောင်းပါ။
+        // Display-only shaping is cached so the draw loop does not create new strings.
         if (!isMyanmarStandaloneMark(rawText)) return rawText
-        return when {
-            // ္ တစ်လုံးတည်းဖြစ်ပါက အရှေ့ရော အနောက်ပါ NBSP ခံပေးမည်
+        formattedMarkCache[rawText]?.let { return it }
+        val formatted = when {
             rawText == "\u1039" -> "\u00A0\u1039\u00A0"
-            // ကင်းစီးကဲ့သို့ ဗျည်းပါပြီး ္ ဖြင့်ဆုံးသော စာလုံးများ
-            rawText.endsWith("\u1039") -> "$rawText\u00A0"
-            // ကျန်သရနှင့် ဗျည်းတွဲများ
-            else -> "\u00A0$rawText"
+            rawText.endsWith("\u1039") -> rawText + "\u00A0"
+            else -> "\u00A0" + rawText
         }
+        formattedMarkCache[rawText] = formatted
+        return formatted
     }
 
     /**
@@ -497,7 +505,6 @@ class IosKeyboardView @JvmOverloads constructor(
             for (key in row) {
                 if (isShifted && key.hideWhenShifted) continue
                 val isPressed = key === pressedKey
-                val isActiveShift = key.code == -1 && (isShifted || isCapsLock)
 
                 faceRect.set(key.rect.left, key.rect.top, key.rect.right, key.rect.bottom - shadowOffset)
                 if (!hasKeycapCache || isPressed) {
@@ -808,14 +815,14 @@ class IosKeyboardView @JvmOverloads constructor(
         val top = previewY.coerceIn(2f * density, (height - previewH - 2f * density).coerceAtLeast(2f * density))
         previewRect.set(left, top, left + previewW, top + previewH)
 
-        val shadowShift = RectF(
+        previewShadowRect.set(
             previewRect.left,
             previewRect.top + 2f * density,
             previewRect.right,
             previewRect.bottom + 2f * density
         )
         shadowPaint.color = 0x55000000
-        canvas.drawRoundRect(shadowShift, 8f * density, 8f * density, shadowPaint)
+        canvas.drawRoundRect(previewShadowRect, 8f * density, 8f * density, shadowPaint)
 
         drawPopupBubble(canvas, previewRect, 8f * density)
 
@@ -861,14 +868,14 @@ class IosKeyboardView @JvmOverloads constructor(
     }
 
     private fun drawPopupOverlay(canvas: Canvas, key: KeySpec) {
-        val shadowShift = RectF(
+        popupShadowRect.set(
             popupRect.left,
             popupRect.top + 2f * density,
             popupRect.right,
             popupRect.bottom + 2f * density
         )
         shadowPaint.color = 0x66000000
-        canvas.drawRoundRect(shadowShift, 8f * density, 8f * density, shadowPaint)
+        canvas.drawRoundRect(popupShadowRect, 8f * density, 8f * density, shadowPaint)
 
         drawPopupBubble(canvas, popupRect, 8f * density)
 
