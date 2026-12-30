@@ -111,12 +111,12 @@ class IosKeyboardView @JvmOverloads constructor(
         get() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     private val topBarHeight: Float
         get() = (if (isLandscape) 38f else 46f) * density
-    private val cornerRadius = 5f * density
+    private val cornerRadius = 5.5f * density
     private val shadowOffset = 1f * density
     private val hGap: Float
-        get() = (if (isLandscape) 3f else 3.5f) * density
+        get() = 5f * density
     private val vGap: Float
-        get() = (if (isLandscape) 2.5f else 7f) * density
+        get() = 8f * density
 
     // Integrated top bar state. The same geometry is used for drawing and hit testing.
     private var isToolbarVisible = true
@@ -425,7 +425,7 @@ class IosKeyboardView @JvmOverloads constructor(
             val totalWeight = visibleKeys.sumOf {
                 (if (isShifted) it.shiftWeight ?: it.weight else it.weight).toDouble()
             }.toFloat()
-            val sideMargin = if (isLandscape) 10f * density else hGap
+            val sideMargin = hGap
             val availableW = (totalW - (sideMargin * 2f) - (hGap * (visibleKeys.size - 1))).coerceAtLeast(0f)
             var currentX = sideMargin
             for (key in row) if (isShifted && key.hideWhenShifted) key.rect.setEmpty()
@@ -565,8 +565,9 @@ class IosKeyboardView @JvmOverloads constructor(
             val widthScale = if (measuredWidth > maxTextWidth && measuredWidth > 0f) {
                 (maxTextWidth / measuredWidth).coerceAtLeast(scaleFloor)
             } else 1f
+            val isTallMedial = rawText == "\u103B" || rawText == "\u103C"
             val maxMarkInkHeight = targetRect.height() * 0.52f
-            val heightScale = if (isMyanmarStandaloneMark(rawText) &&
+            val heightScale = if (isTallMedial &&
                 ink.height() > maxMarkInkHeight && ink.height() > 0
             ) {
                 maxMarkInkHeight / ink.height().toFloat()
@@ -688,7 +689,7 @@ class IosKeyboardView @JvmOverloads constructor(
 
     private fun preparePressedKeyShaders(key: KeySpec) {
         if (!theme.isGlassStyle) return
-        val offset = 1.5f * density
+        val offset = 1f * density
         faceRect.set(key.rect.left, key.rect.top, key.rect.right, key.rect.bottom - offset)
         val fillTop: Int
         val fillBottom: Int
@@ -702,20 +703,28 @@ class IosKeyboardView @JvmOverloads constructor(
                 fillBottom = Color.WHITE
             }
             key.isSpecial -> {
-                fillTop = theme.keySpecialPressedColor
-                fillBottom = theme.keyPressedBottomColor
+                val pressedColor = pressedHighlightColor()
+                fillTop = pressedColor
+                fillBottom = pressedColor
             }
             else -> {
-                fillTop = theme.keyPressedColor
-                fillBottom = theme.keyPressedBottomColor
+                val pressedColor = pressedHighlightColor()
+                fillTop = pressedColor
+                fillBottom = pressedColor
             }
         }
         ensurePressedKeyShaders(key, faceRect, fillTop, fillBottom)
     }
 
+    private fun pressedHighlightColor(): Int = when {
+        theme.isGlassStyle -> 0x55FFFFFF
+        theme.isDark -> 0xFF5A5A5E.toInt()
+        else -> 0xFFE5E5EA.toInt()
+    }
+
     private fun drawKeyCap(canvas: Canvas, key: KeySpec, rect: RectF, isPressed: Boolean, isShifted: Boolean) {
-        val radius = (if (theme.isGlassStyle) 6f else 5f) * density
-        val offset = (if (theme.isGlassStyle) 1.5f else 1f) * density
+        val radius = 5.5f * density
+        val offset = 1f * density
         shadowRect.set(rect.left, rect.top + offset, rect.right, rect.bottom + offset)
         keyPaint.shader = null
         keyPaint.color = theme.keyShadowColor
@@ -733,12 +742,14 @@ class IosKeyboardView @JvmOverloads constructor(
                 fillBottom = Color.WHITE
             }
             isPressed && key.isSpecial -> {
-                fillTop = theme.keySpecialPressedColor
-                fillBottom = if (theme.isGlassStyle) theme.keyPressedBottomColor else theme.keySpecialPressedColor
+                val pressedColor = pressedHighlightColor()
+                fillTop = pressedColor
+                fillBottom = pressedColor
             }
             isPressed -> {
-                fillTop = theme.keyPressedColor
-                fillBottom = if (theme.isGlassStyle) theme.keyPressedBottomColor else theme.keyPressedColor
+                val pressedColor = pressedHighlightColor()
+                fillTop = pressedColor
+                fillBottom = pressedColor
             }
             key.isSpecial -> {
                 fillTop = theme.keySpecialColor
@@ -780,7 +791,7 @@ class IosKeyboardView @JvmOverloads constructor(
             innerGlossPaint.shader = null
         }
 
-        val stroke = density
+        val stroke = 0.75f * density
         glassBorderRect.set(faceRect.left + stroke / 2f, faceRect.top + stroke / 2f,
             faceRect.right - stroke / 2f, faceRect.bottom - stroke / 2f)
         val topRim = if (isPressed && theme.isDark) 0xE6FFFFFF.toInt() else theme.glassBorderTopColor
