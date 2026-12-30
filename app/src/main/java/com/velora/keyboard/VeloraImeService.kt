@@ -215,10 +215,6 @@ class VeloraImeService : InputMethodService() {
         frameMetricsHandler = null
     }
 
-    private companion object {
-        const val FRAME_BUDGET_NANOS = 8_333_333L
-    }
-
     private val otpCallback: (String?) -> Unit = {
         if (::keyboardView.isInitialized) {
             keyboardView.post { refreshTopBarChips() }
@@ -1404,5 +1400,6 @@ class VeloraImeService : InputMethodService() {
 
     private companion object {
         const val OTP_CANDIDATE_PREFIX = "🔑 "
+        const val FRAME_BUDGET_NANOS = 8_333_333L
     }
 }
