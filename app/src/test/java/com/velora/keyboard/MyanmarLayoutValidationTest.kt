@@ -80,7 +80,11 @@ class MyanmarLayoutValidationTest {
             assertEquals("Shifted row $rowIndex key count", expectedShiftedCounts[rowIndex], shiftedCount)
             for (keyIndex in 0 until row.length()) {
                 val key = row.getJSONObject(keyIndex)
-                val expectedWeight = if (key.optInt("code") == -1 || key.optInt("code") == -5) 1.5 else 1.0
+                val expectedWeight = when {
+                    key.optString("shift") == "ဪ" -> 1.35
+                    key.optInt("code") == -1 || key.optInt("code") == -5 -> 1.5
+                    else -> 1.0
+                }
                 assertEquals("Row $rowIndex key $keyIndex weight", expectedWeight, key.optDouble("weight"), 0.001)
             }
         }
