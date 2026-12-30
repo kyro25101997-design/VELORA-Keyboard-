@@ -25,6 +25,7 @@ import com.velora.keyboard.prefs.KeyboardPrefs
 import com.velora.keyboard.i18n.AppStrings
 import com.velora.keyboard.theme.KeyboardTheme
 import kotlin.math.abs
+import kotlin.math.min
 
 enum class ShiftState { OFF, SHIFTED, CAPS_LOCKED }
 
@@ -516,12 +517,14 @@ class IosKeyboardView @JvmOverloads constructor(
      * အပေါ်/အောက် နေရာခွဲပေးခြင်း။
      */
     private fun getMyanmarMarkVerticalBias(rawText: String): Float {
-        if (rawText == "\u1004\u103A\u1039") return -0.15f
-        if (rawText == "\u1039") return 0.15f
+        if (rawText == "\u1004\u103A\u1039") return -0.08f
         return when (rawText.firstOrNull()?.code) {
-            0x102D, 0x102E, 0x1032, 0x1036, 0x103A -> -0.15f
-            0x102F, 0x1030, 0x1037, 0x103D, 0x103E, 0x1039 -> 0.15f
-            0x103B, 0x103C, 0x102B, 0x102C, 0x1031, 0x1038 -> 0f
+            // Top marks: keep them just slightly above the keycap center.
+            0x102D, 0x102E, 0x1032, 0x1036, 0x103A -> -0.08f
+            // Bottom marks: keep them just slightly below the keycap center.
+            0x102F, 0x1030, 0x1037, 0x103D, 0x103E, 0x1039 -> 0.08f
+            // Full-height marks remain centered.
+            0x102B, 0x102C, 0x1031, 0x1038, 0x103B, 0x103C -> 0f
             else -> 0f
         }
     }
@@ -559,9 +562,16 @@ class IosKeyboardView @JvmOverloads constructor(
                 rawText == "ဋ္ဌ" || rawText == "ဪ"
             val maxTextWidth = targetRect.width() * if (wideLabel) 0.88f else 0.90f
             val scaleFloor = if (wideLabel) 0.75f else 0.72f
-            val scaleFactor = if (measuredWidth > maxTextWidth && measuredWidth > 0f) {
+            val widthScale = if (measuredWidth > maxTextWidth && measuredWidth > 0f) {
                 (maxTextWidth / measuredWidth).coerceAtLeast(scaleFloor)
             } else 1f
+            val maxMarkInkHeight = targetRect.height() * 0.52f
+            val heightScale = if (isMyanmarStandaloneMark(rawText) &&
+                ink.height() > maxMarkInkHeight && ink.height() > 0
+            ) {
+                maxMarkInkHeight / ink.height().toFloat()
+            } else 1f
+            val scaleFactor = min(widthScale, heightScale)
             if (scaleFactor != 1f) paint.textSize = prevSize * scaleFactor
 
             val bias = if (isMyanmarStandaloneMark(rawText)) {
