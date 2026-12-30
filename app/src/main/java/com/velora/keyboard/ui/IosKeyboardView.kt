@@ -1109,6 +1109,7 @@ class IosKeyboardView @JvmOverloads constructor(
                 longPressHandler.removeCallbacks(backspaceRepeatRunnable)
                 val wasTrackpad = isTrackpadMode
                 isTrackpadMode = false
+                if (wasTrackpad) invalidateStaticLayer()
                 val popupKey = activePopupKey
                 if (popupKey != null) {
                     val chosen = popupKey.popup.getOrNull(selectedPopupIndex)
