@@ -134,9 +134,10 @@ class IosVoicePanelView @JvmOverloads constructor(
         }
 
         statusText = TextView(context).apply {
-            text = AppStrings.voiceIdle(context)
+            text = ""
             textSize = 14f
             gravity = Gravity.CENTER
+            visibility = View.GONE
         }
         timerText = TextView(context).apply {
             text = "00:00 / 01:00"
@@ -180,7 +181,7 @@ class IosVoicePanelView @JvmOverloads constructor(
         }
         micContainer.addView(micButton)
         creditText = TextView(context).apply {
-            text = AppStrings.text(context, "powered_nara")
+            text = AppStrings.text(context, "voice_idle_prompt")
             textSize = 11f
             gravity = Gravity.CENTER
             setPadding(0, (6f * density).toInt(), 0, (6f * density).toInt())
@@ -630,7 +631,7 @@ class IosVoicePanelView @JvmOverloads constructor(
     }
 
     fun refreshUiLanguage() {
-        creditText.text = AppStrings.text(context, "powered_nara")
+        creditText.text = AppStrings.text(context, "voice_idle_prompt")
         downloadTitleText.text = AppStrings.text(context, "voice_download_title")
         downloadDescriptionText.text = AppStrings.text(context, "voice_download_description")
         downloadStatusText.text = AppStrings.text(
@@ -644,18 +645,23 @@ class IosVoicePanelView @JvmOverloads constructor(
         cancelButton.text = AppStrings.text(context, "voice_cancel")
         pauseButton.text = AppStrings.text(context, if (paused) "voice_resume" else "voice_pause")
         finishButton.text = AppStrings.text(context, "voice_finish")
+        val idle = !paused && !finalizing && !listening
         statusText.text = when {
             paused -> AppStrings.text(context, "voice_paused_hint")
             finalizing -> AppStrings.text(context, "voice_processing")
             listening -> AppStrings.voiceListening(context)
-            else -> AppStrings.voiceIdle(context)
+            else -> ""
         }
+        statusText.visibility = if (idle) View.GONE else View.VISIBLE
         updateMicVisualState()
     }
 
     fun setListeningState(listening: Boolean, message: String) {
         this.listening = listening
-        statusText.text = message
+        val idle = !listening && !paused && !finalizing &&
+            message == AppStrings.voiceIdle(context)
+        statusText.text = if (idle) "" else message
+        statusText.visibility = if (idle) View.GONE else View.VISIBLE
         updateMicVisualState()
         waveView.updateAmplitude(0.08f, listening)
         if (!listening) waveView.reset()
@@ -674,6 +680,7 @@ class IosVoicePanelView @JvmOverloads constructor(
 
     fun setStatusMessage(message: String) {
         statusText.text = message
+        statusText.visibility = View.VISIBLE
         updateMicVisualState()
     }
     fun updateAmplitude(rms: Float) {
