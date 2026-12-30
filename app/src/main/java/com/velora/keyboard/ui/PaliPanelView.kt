@@ -161,6 +161,11 @@ class PaliPanelView(
         return bar
     }
 
+    fun refreshUiLanguage() {
+        buildGroups()
+        applyTheme(activeTheme)
+    }
+
     fun applyTheme(theme: KeyboardTheme) {
         activeTheme = theme
         setBackgroundColor(theme.bgColor)
