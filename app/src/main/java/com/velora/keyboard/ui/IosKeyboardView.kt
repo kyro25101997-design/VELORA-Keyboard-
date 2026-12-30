@@ -407,6 +407,9 @@ class IosKeyboardView @JvmOverloads constructor(
         }
     }
     private var pressedKey: KeySpec? = null
+    private val activePointerIds = IntArray(10) { MotionEvent.INVALID_POINTER_ID }
+    private val activePointerKeys = arrayOfNulls<KeySpec>(10)
+    private var primaryPointerId = MotionEvent.INVALID_POINTER_ID
     private var didBackspaceRepeat = false
     private var activePopupKey: KeySpec? = null
     private var previewKey: KeySpec? = null
@@ -746,6 +749,12 @@ class IosKeyboardView @JvmOverloads constructor(
                 if (!isShifted || !key.hideWhenShifted) {
                     drawKeyCap(canvas, key, key.rect, true, isShifted || isCapsLock)
                     drawPressedKeyContent(canvas, key)
+                }
+            }
+            for (slot in activePointerKeys.indices) {
+                val key = activePointerKeys[slot]
+                if (key != null && key !== pressedKey && (!isShifted || !key.hideWhenShifted)) {
+                    drawKeyCap(canvas, key, key.rect, true, isShifted || isCapsLock)
                 }
             }
             val popupKey = activePopupKey
@@ -1312,6 +1321,8 @@ class IosKeyboardView @JvmOverloads constructor(
             MotionEvent.ACTION_DOWN -> {
                 val hit = findKey(event.x, event.y)
                 pressedKey = hit
+                primaryPointerId = event.getPointerId(0)
+                storeActivePointer(primaryPointerId, hit)
                 longPressHandler.removeCallbacks(hidePreviewRunnable)
                 previewKey = if (hit != null && !hit.isSpecial && hit.code != 32) hit else null
                 if (hit != null) {
@@ -1342,7 +1353,28 @@ class IosKeyboardView @JvmOverloads constructor(
                 invalidate()
             }
 
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                val pointerIndex = event.actionIndex
+                val pointerId = event.getPointerId(pointerIndex)
+                val pointerKey = findKey(event.getX(pointerIndex), event.getY(pointerIndex))
+                storeActivePointer(pointerId, pointerKey)
+                if (pointerKey != null) {
+                    KeyFeedbackManager.performFeedback(this, pointerKey.code)
+                    preparePressedKeyShaders(pointerKey)
+                }
+                invalidate()
+            }
+
             MotionEvent.ACTION_MOVE -> {
+                for (pointerIndex in 0 until event.pointerCount) {
+                    val pointerId = event.getPointerId(pointerIndex)
+                    if (pointerId != primaryPointerId) {
+                        storeActivePointer(
+                            pointerId,
+                            findKey(event.getX(pointerIndex), event.getY(pointerIndex))
+                        )
+                    }
+                }
                 if (isTrackpadMode) {
                     trackpadRemainder += event.x - lastTouchX
                     lastTouchX = event.x
@@ -1393,6 +1425,41 @@ class IosKeyboardView @JvmOverloads constructor(
                 }
             }
 
+            MotionEvent.ACTION_POINTER_UP -> {
+                val pointerIndex = event.actionIndex
+                val pointerId = event.getPointerId(pointerIndex)
+                val slot = findActivePointerSlot(pointerId)
+                val liftedKey = if (slot >= 0) activePointerKeys[slot]
+                    else findKey(event.getX(pointerIndex), event.getY(pointerIndex))
+                if (pointerId != primaryPointerId) {
+                    if (activePopupKey == null && liftedKey != null) commitRolloverKey(liftedKey)
+                    clearActivePointer(pointerId)
+                } else {
+                    if (!isTrackpadMode && activePopupKey == null && pressedKey != null) {
+                        commitRolloverKey(pressedKey!!)
+                    }
+                    clearActivePointer(pointerId)
+                    var nextSlot = -1
+                    for (i in activePointerIds.indices) {
+                        if (activePointerIds[i] != MotionEvent.INVALID_POINTER_ID) {
+                            nextSlot = i
+                            break
+                        }
+                    }
+                    primaryPointerId = if (nextSlot >= 0) activePointerIds[nextSlot] else MotionEvent.INVALID_POINTER_ID
+                    pressedKey = if (nextSlot >= 0) activePointerKeys[nextSlot] else null
+                    activePopupKey = null
+                    pressedTextPlacement = null
+                    previewKey = pressedKey?.takeIf { !it.isSpecial && it.code != 32 }
+                    pressedKey?.let {
+                        preparePressedKeyShaders(it)
+                        preparePressedKeyTextPlacement(it)
+                    }
+                    previewKey?.let(::preparePreviewBubble) ?: run { previewTextPlacement = null }
+                }
+                invalidate()
+            }
+
             MotionEvent.ACTION_UP -> {
                 longPressHandler.removeCallbacks(longPressRunnable)
                 longPressHandler.removeCallbacks(spaceLongPressRunnable)
@@ -1438,6 +1505,7 @@ class IosKeyboardView @JvmOverloads constructor(
                 }
                 pressedKey = null
                 pressedTextPlacement = null
+                clearAllActivePointers()
                 didBackspaceRepeat = false
                 longPressHandler.removeCallbacks(hidePreviewRunnable)
                 longPressHandler.postDelayed(hidePreviewRunnable, 90L)
@@ -1452,6 +1520,7 @@ class IosKeyboardView @JvmOverloads constructor(
                 isTrackpadMode = false
                 pressedKey = null
                 pressedTextPlacement = null
+                clearAllActivePointers()
                 didBackspaceRepeat = false
                 longPressHandler.removeCallbacks(hidePreviewRunnable)
                 longPressHandler.postDelayed(hidePreviewRunnable, 90L)
@@ -1474,6 +1543,60 @@ class IosKeyboardView @JvmOverloads constructor(
             activePopupKey = null
             invalidate()
             return true
+        }
+    }
+
+    private fun findActivePointerSlot(pointerId: Int): Int {
+        for (i in activePointerIds.indices) if (activePointerIds[i] == pointerId) return i
+        return -1
+    }
+
+    private fun storeActivePointer(pointerId: Int, key: KeySpec?) {
+        var slot = findActivePointerSlot(pointerId)
+        if (slot < 0) {
+            for (i in activePointerIds.indices) {
+                if (activePointerIds[i] == MotionEvent.INVALID_POINTER_ID) {
+                    slot = i
+                    break
+                }
+            }
+        }
+        if (slot >= 0) {
+            activePointerIds[slot] = pointerId
+            activePointerKeys[slot] = key
+        }
+    }
+
+    private fun clearActivePointer(pointerId: Int) {
+        val slot = findActivePointerSlot(pointerId)
+        if (slot >= 0) {
+            activePointerIds[slot] = MotionEvent.INVALID_POINTER_ID
+            activePointerKeys[slot] = null
+        }
+    }
+
+    private fun clearAllActivePointers() {
+        for (i in activePointerIds.indices) {
+            activePointerIds[i] = MotionEvent.INVALID_POINTER_ID
+            activePointerKeys[i] = null
+        }
+        primaryPointerId = MotionEvent.INVALID_POINTER_ID
+    }
+
+    private fun commitRolloverKey(key: KeySpec) {
+        when (key.code) {
+            -100 -> {
+                val (_, resolvedTheme) = KeyboardPrefs.cycleNextThemeMode(context)
+                theme = resolvedTheme
+            }
+            -1 -> {
+                if (onShiftTapped != null) onShiftTapped?.invoke()
+                else shiftState = if (shiftState == ShiftState.OFF) ShiftState.SHIFTED else ShiftState.OFF
+            }
+            else -> {
+                onKeyTriggered?.invoke(key, isShifted)
+                if (!key.isSpecial && key.code != 32) resetShiftAfterKeyPress()
+            }
         }
     }
 
