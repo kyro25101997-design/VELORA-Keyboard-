@@ -72,14 +72,14 @@ object MyanmarComposer {
     private fun commitMyanmarTextInternal(ic: InputConnection, input: String) {
 
         if (input == "\u1004\u103A\u1039") {
-            commitActiveSyllable(ic)
+            commitActiveSyllableInternal(ic)
             activeBuffer.append(input)
             expectingStackedConsonant = true
             ic.setComposingText(activeBuffer.toString(), 1)
             return
         }
         if (input.length > 1) {
-            commitActiveSyllable(ic)
+            commitActiveSyllableInternal(ic)
             ic.commitText(input, 1)
             return
         }
@@ -92,7 +92,7 @@ object MyanmarComposer {
                 expectingStackedConsonant = true
                 ic.setComposingText(activeBuffer.toString(), 1)
             } else {
-                commitActiveSyllable(ic)
+                commitActiveSyllableInternal(ic)
                 ic.commitText(input, 1)
             }
             return
@@ -100,7 +100,7 @@ object MyanmarComposer {
 
         if (ch == E_VOWEL) {
             if (bufferHasConsonant()) {
-                commitActiveSyllable(ic)
+                commitActiveSyllableInternal(ic)
             }
             if (!activeBuffer.contains(E_VOWEL)) {
                 activeBuffer.append(E_VOWEL)
@@ -124,7 +124,7 @@ object MyanmarComposer {
                 activeBuffer.append(normalized)
                 ic.setComposingText(normalized, 1)
             } else {
-                commitActiveSyllable(ic)
+                commitActiveSyllableInternal(ic)
                 activeBuffer.append(ch)
                 ic.setComposingText(activeBuffer.toString(), 1)
             }
@@ -148,7 +148,7 @@ object MyanmarComposer {
             return
         }
 
-        commitActiveSyllable(ic)
+        commitActiveSyllableInternal(ic)
         ic.commitText(input, 1)
     }
 
