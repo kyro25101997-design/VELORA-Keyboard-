@@ -54,10 +54,13 @@ object MyanmarComposer {
         expectingStackedConsonant = false
     }
 
-    fun resetState() {
+    fun reset() {
         activeBuffer.clear()
         expectingStackedConsonant = false
     }
+
+    // Keep the existing API for callers outside the cursor-move path.
+    fun resetState() = reset()
 
     fun commitMyanmarText(ic: InputConnection?, input: String) {
         if (ic == null || input.isEmpty()) return
