@@ -939,17 +939,9 @@ class VeloraImeService : InputMethodService() {
                 else key.copy(label = "\$", commit = "\$", code = '\$'.code)
             } else key
         }
-        val row3 = if (isMyanmarContext) {
-            val shifts = listOf("၎", "၏", "ဤ", "ဥ", "ဦ", "ဧ", "ဪ")
-            sourceRows[2].mapIndexed { index, key ->
-                if (index in 1..7) key.copy(shift = shifts[index - 1]) else key
-            }
-        } else {
-            val punctuation = listOf(".", ",", "?", "!", "'")
-            listOf(sourceRows[2].first()) + punctuation.map { symbol ->
-                KeySpec(symbol, symbol, symbol, emptyList(), symbol.codePointAt(0), 1.4f, false)
-            } + sourceRows[2].last()
-        }
+        // Both Myanmar and English use the same five-key symbols row.
+        // Base labels are Page 1; each key's shift label is its Page 2 symbol.
+        val row3 = sourceRows[2]
         val row4 = sourceRows[3].map { key ->
             when (key.code) {
                 -2 -> key.copy(label = if (isMyanmarContext) "ကခဂ" else "ABC")
