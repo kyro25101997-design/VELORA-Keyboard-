@@ -57,6 +57,7 @@ class IosKeyboardView @JvmOverloads constructor(
     var heightScale: Float = 1.1f
         set(value) {
             field = value
+            invalidateStaticLayer(rebuildNow = false)
             requestLayout()
             invalidate()
         }
@@ -496,7 +497,7 @@ class IosKeyboardView @JvmOverloads constructor(
         pressedKey?.let(::preparePressedKeyTextPlacement)
         previewKey?.let(::preparePreviewBubble)
         activePopupKey?.let(::calculatePopupBounds)
-        if (changed) invalidateStaticLayer()
+        if (isStaticLayerDirty) rebuildStaticLayer()
     }
 
     private fun computeBounds(totalW: Float, totalH: Float) {
@@ -738,7 +739,6 @@ class IosKeyboardView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         try {
-            if (isStaticLayerDirty || !staticLayerValid) rebuildStaticLayer()
             drawKeyboardBackgroundAndHairline(canvas, width.toFloat(), height.toFloat())
             val bitmap = staticLayerBitmap
             if (staticLayerValid && bitmap != null) {
@@ -754,7 +754,7 @@ class IosKeyboardView @JvmOverloads constructor(
             for (slot in activePointerKeys.indices) {
                 val key = activePointerKeys[slot]
                 if (key != null && key !== pressedKey && (!isShifted || !key.hideWhenShifted)) {
-                    drawKeyCap(canvas, key, key.rect, true, isShifted || isCapsLock)
+                    drawSecondaryPressedKeyCap(canvas, key.rect)
                     drawPressedKeyContent(canvas, key, cachedKeyMetrics[key]?.placement)
                 }
             }
@@ -871,6 +871,23 @@ class IosKeyboardView @JvmOverloads constructor(
         theme.isGlassStyle -> 0x55FFFFFF
         theme.isDark -> 0xFF5A5A5E.toInt()
         else -> 0xFFE5E5EA.toInt()
+    }
+
+    private fun drawSecondaryPressedKeyCap(canvas: Canvas, rect: RectF) {
+        val radius = 5.5f * density
+        val offset = 1f * density
+        shadowRect.set(rect.left, rect.top + offset, rect.right, rect.bottom + offset)
+        keyPaint.shader = null
+        keyPaint.color = theme.keyShadowColor
+        canvas.drawRoundRect(shadowRect, radius, radius, keyPaint)
+        faceRect.set(rect.left, rect.top, rect.right, rect.bottom - offset)
+        keyPaint.color = pressedHighlightColor()
+        canvas.drawRoundRect(faceRect, radius, radius, keyPaint)
+        if (theme.isGlassStyle) {
+            rimPaint.color = theme.glassBorderMidColor
+            rimPaint.strokeWidth = 0.75f * density
+            canvas.drawRoundRect(faceRect, radius, radius, rimPaint)
+        }
     }
 
     private fun drawKeyCap(canvas: Canvas, key: KeySpec, rect: RectF, isPressed: Boolean, isShifted: Boolean) {
@@ -1365,7 +1382,6 @@ class IosKeyboardView @JvmOverloads constructor(
                 storeActivePointer(pointerId, pointerKey)
                 if (pointerKey != null) {
                     KeyFeedbackManager.performFeedback(this, pointerKey.code)
-                    preparePressedKeyShaders(pointerKey)
                 }
                 invalidate()
             }
