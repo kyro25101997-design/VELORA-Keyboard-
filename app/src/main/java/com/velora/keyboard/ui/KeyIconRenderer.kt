@@ -35,7 +35,7 @@ object KeyIconRenderer {
         return code == -1 || code == -5 || code == 10 ||
             code == -100 || code == -101 || code == -102 ||
             code == -103 || code == -104 || code == -105 ||
-            code == -106 || code == -107
+            code == -106 || code == -107 || code == -108
     }
 
     fun createIconDrawable(context: Context, code: Int, color: Int, sizeDp: Float = 22f): Drawable {
@@ -78,6 +78,7 @@ object KeyIconRenderer {
             -105 -> drawMicIcon(canvas, cx, cy, s)
             -106 -> drawKeyboardIcon(canvas, rect, color, density)
             -107 -> drawAppsGridIcon(canvas, cx, cy, s)
+            -108 -> drawPaliConjunctIcon(canvas, rect, color, density)
         }
     }
 
@@ -287,6 +288,38 @@ object KeyIconRenderer {
         val row3Y = top + h * 0.71f
         iconRectB.set(left + w * 0.24f, row3Y, left + w * 0.76f, row3Y + keyH)
         canvas.drawRoundRect(iconRectB, keyR, keyR, keyboardPillPaint)
+    }
+
+
+    private val paliPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = android.graphics.Typeface.DEFAULT
+    }
+
+    private fun drawPaliConjunctIcon(canvas: Canvas, bounds: RectF, color: Int, density: Float) {
+        val size = minOf(bounds.width(), bounds.height()) * 0.82f
+        iconRectD.set(
+            bounds.centerX() - size / 2f,
+            bounds.centerY() - size / 2f,
+            bounds.centerX() + size / 2f,
+            bounds.centerY() + size / 2f
+        )
+        strokePaint.color = color
+        strokePaint.style = Paint.Style.STROKE
+        strokePaint.strokeWidth = 1.75f * density
+        canvas.drawRoundRect(iconRectD, 4f * density, 4f * density, strokePaint)
+
+        val label = "\u100B\u1039\u100C"
+        paliPaint.color = color
+        paliPaint.textSize = size * 0.43f
+        val ink = android.graphics.Rect()
+        paliPaint.getTextBounds(label, 0, label.length, ink)
+        canvas.drawText(
+            label,
+            iconRectD.centerX() - ink.exactCenterX(),
+            iconRectD.centerY() - ink.exactCenterY(),
+            paliPaint
+        )
     }
 
     // Toolbar / Apps 4-Square Rounded Grid Icon (⊞)
