@@ -81,8 +81,9 @@ class MyanmarLayoutValidationTest {
             for (keyIndex in 0 until row.length()) {
                 val key = row.getJSONObject(keyIndex)
                 val expectedWeight = when {
-                    key.optString("shift") == "ဪ" -> 1.35
                     key.optInt("code") == -1 || key.optInt("code") == -5 -> 1.5
+                    key.optString("label") == "။" -> 1.0
+                    key.optString("shift") == "ဪ" -> 1.35
                     else -> 1.0
                 }
                 assertEquals("Row $rowIndex key $keyIndex weight", expectedWeight, key.optDouble("weight"), 0.001)
