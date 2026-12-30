@@ -10,6 +10,8 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -61,10 +63,10 @@ class PaliPanelView(
         scroll.isFillViewport = false
         scroll.isVerticalScrollBarEnabled = false
         scroll.overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
-        scroll.addView(content, ScrollView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        scroll.addView(content, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         actionBar = buildBottomBar()
-        addView(actionBar, LayoutParams(LayoutParams.MATCH_PARENT, dp(48)))
+        addView(actionBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
         buildGroups()
         applyTheme(activeTheme)
     }
@@ -81,7 +83,7 @@ class PaliPanelView(
                 setPadding(dp(12), dp(10), dp(12), dp(4))
                 isSingleLine = true
             }
-            content.addView(header, LayoutParams(LayoutParams.MATCH_PARENT, dp(34)))
+            content.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34)))
             val grid = GridLayout(context).apply {
                 columnCount = 5
                 rowCount = (group.keys.size + 4) / 5
@@ -111,7 +113,7 @@ class PaliPanelView(
                 }
                 grid.addView(key, lp)
             }
-            content.addView(grid, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+            content.addView(grid, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
     }
 
@@ -154,9 +156,9 @@ class PaliPanelView(
                 }
             }
         }
-        bar.addView(abc, LayoutParams(dp(76), LayoutParams.MATCH_PARENT))
-        bar.addView(spacer, LayoutParams(0, 1, 1f))
-        bar.addView(delete, LayoutParams(dp(76), LayoutParams.MATCH_PARENT))
+        bar.addView(abc, LinearLayout.LayoutParams(dp(76), ViewGroup.LayoutParams.MATCH_PARENT))
+        bar.addView(spacer, LinearLayout.LayoutParams(0, 1, 1f))
+        bar.addView(delete, LinearLayout.LayoutParams(dp(76), ViewGroup.LayoutParams.MATCH_PARENT))
         bar.tag = listOf(abc, delete)
         return bar
     }
