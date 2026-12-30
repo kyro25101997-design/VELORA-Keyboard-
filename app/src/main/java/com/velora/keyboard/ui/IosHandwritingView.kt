@@ -252,12 +252,16 @@ class IosHandwritingView @JvmOverloads constructor(
         if (candidateOptions.isNotEmpty()) {
             textPaint.color = theme.textColor
             textPaint.textSize = 15f * density
-            for (i in candidateOptions.indices) {
-                val rect = candidateRects.getOrNull(i) ?: continue
-                btnPaint.color = if (i == pressedCandidateIndex) theme.keySpecialPressedColor else theme.keySpecialColor
-                canvas.drawRoundRect(rect, 6f * density, 6f * density, btnPaint)
-                val baseline = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
-                canvas.drawText(candidateOptions[i], rect.centerX(), baseline, textPaint)
+            var candidateIndex = 0
+            while (candidateIndex < candidateOptions.size) {
+                val rect = candidateRects.getOrNull(candidateIndex)
+                if (rect != null) {
+                    btnPaint.color = if (candidateIndex == pressedCandidateIndex) theme.keySpecialPressedColor else theme.keySpecialColor
+                    canvas.drawRoundRect(rect, 6f * density, 6f * density, btnPaint)
+                    val baseline = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+                    canvas.drawText(candidateOptions[candidateIndex], rect.centerX(), baseline, textPaint)
+                }
+                candidateIndex++
             }
         }
 
@@ -265,7 +269,9 @@ class IosHandwritingView @JvmOverloads constructor(
         textPaint.color = theme.textColor
         textPaint.textSize = 14f * density
 
-        for (btn in bottomButtons) {
+        var buttonIndex = 0
+        while (buttonIndex < bottomButtons.size) {
+            val btn = bottomButtons[buttonIndex]
             val isPressed = btn === pressedButton
             canvas.drawRoundRect(btn.rect, 5f * density, 5f * density, shadowPaint)
             btnPaint.color = when {
@@ -286,13 +292,12 @@ class IosHandwritingView @JvmOverloads constructor(
             }
 
             if (btn.iconCode != 0) {
+                toolbarIconRect.set(face.centerX() - 12f * density, face.centerY() - 12f * density,
+                    face.centerX() + 12f * density, face.centerY() + 12f * density)
                 KeyIconRenderer.drawKeyIcon(
                     canvas,
                     btn.iconCode,
-                    toolbarIconRect.apply {
-                        set(face.centerX() - 12f * density, face.centerY() - 12f * density,
-                            face.centerX() + 12f * density, face.centerY() + 12f * density)
-                    },
+                    toolbarIconRect,
                     if (btn.id == 1 || btn.id == 4) theme.iconColor else theme.textColor,
                     density
                 )
@@ -300,6 +305,7 @@ class IosHandwritingView @JvmOverloads constructor(
                 val textY = face.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
                 canvas.drawText(btn.label, face.centerX(), textY, textPaint)
             }
+            buttonIndex++
         }
 
         if (!isModelReady) {
