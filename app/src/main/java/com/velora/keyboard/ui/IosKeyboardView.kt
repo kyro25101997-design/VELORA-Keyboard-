@@ -390,16 +390,20 @@ class IosKeyboardView @JvmOverloads constructor(
         paint.textAlign = Paint.Align.LEFT
 
         try {
+            // Fit wide Myanmar glyphs and stacked conjuncts inside every keycap,
+            // floating preview bubble, and long-press popup item.
+            val measuredWidth = paint.measureText(displayText)
+            val maxTextWidth = targetRect.width() * 0.78f
+            if (measuredWidth > maxTextWidth && measuredWidth > 0f) {
+                val scaleFactor = maxTextWidth / measuredWidth
+                paint.textSize = prevSize * scaleFactor
+            }
+
             if (isMark) {
-                // Standalone marks use the same base text size as regular key labels.
-                paint.textSize = prevSize
                 paint.getTextBounds(displayText, 0, displayText.length, inkBounds)
 
                 if (!inkBounds.isEmpty) {
-                    // ဘယ်-ညာကို Keycap/Bubble အလယ်တည့်တည့် အမြဲထားမည်။
                     val drawX = targetRect.centerX() - inkBounds.exactCenterX()
-
-                    // Keycap၊ Preview Bubble နှင့် Long-Press Popup အားလုံးတွင် bias သုံးမည်။
                     val bias = getMyanmarMarkVerticalBias(rawText)
                     val targetCenterY = targetRect.centerY() +
                         (targetRect.height() * bias)
