@@ -45,6 +45,8 @@ class IosKeyboardView @JvmOverloads constructor(
             cachedGlassShader = if (height > 0 && value.bgColor != value.bgGradientEndColor) {
                 LinearGradient(0f, 0f, 0f, height.toFloat(), value.bgColor, value.bgGradientEndColor, Shader.TileMode.CLAMP)
             } else null
+            previewKey?.let(::preparePreviewBubble)
+            activePopupKey?.let(::calculatePopupBounds)
             onThemeChanged?.invoke(value)
             invalidate()
         }
@@ -269,11 +271,12 @@ class IosKeyboardView @JvmOverloads constructor(
                 else -> if (KeyIconRenderer.hasVectorIcon(key.code)) {
                     KeyIconRenderer.drawKeyIcon(canvas, key.code, faceRect, theme.textColor, density, isShifted)
                 } else {
+                    val label = getDisplayLabel(key)
+                    val longLabel = label.length > 2
+                    val size = if (isLandscape) { if (longLabel) 17f else 18f } else { if (longLabel) 14f else 21f }
                     textPaint.typeface = keyTypeface
-                    textPaint.color = theme.textColor
-                    pressedTextPlacement?.let { placement ->
-                        drawPrecomputedMyanmarText(canvas, placement, textPaint)
-                    }
+                    textPaint.textSize = size * density
+                    drawKeyLabel(canvas, label, faceRect, theme.textColor, size * density)
                 }
             }
             if (showKeyHints && key.popup.isNotEmpty() && !key.isSpecial && !isShifted) {
@@ -606,10 +609,13 @@ class IosKeyboardView @JvmOverloads constructor(
         val previousAlign = paint.textAlign
         val previousSize = paint.textSize
         paint.textAlign = Paint.Align.LEFT
-        paint.textSize = placement.baseTextSize * placement.scaleFactor
-        canvas.drawText(placement.displayText, placement.drawX, placement.drawY, paint)
-        paint.textSize = previousSize
-        paint.textAlign = previousAlign
+        try {
+            paint.textSize = placement.baseTextSize * placement.scaleFactor
+            canvas.drawText(placement.displayText, placement.drawX, placement.drawY, paint)
+        } finally {
+            paint.textSize = previousSize
+            paint.textAlign = previousAlign
+        }
     }
 
     private fun drawCenteredMyanmarText(
@@ -653,7 +659,7 @@ class IosKeyboardView @JvmOverloads constructor(
             } else {
                 val currentPreview = previewKey
                 if (currentPreview != null && !currentPreview.isSpecial && currentPreview.code != 32) {
-                    drawKeyPreview(canvas, currentPreview)
+                    drawKeyPreview(canvas)
                 }
             }
         } catch (error: Exception) {
@@ -691,12 +697,11 @@ class IosKeyboardView @JvmOverloads constructor(
             else -> if (KeyIconRenderer.hasVectorIcon(key.code)) {
                 KeyIconRenderer.drawKeyIcon(canvas, key.code, faceRect, theme.textColor, density, isShifted)
             } else {
-                val label = getDisplayLabel(key)
-                val longLabel = label.length > 2
-                val size = if (isLandscape) { if (longLabel) 17f else 18f } else { if (longLabel) 14f else 21f }
                 textPaint.typeface = keyTypeface
-                textPaint.textSize = size * density
-                drawKeyLabel(canvas, label, faceRect, theme.textColor, size * density)
+                textPaint.color = theme.textColor
+                pressedTextPlacement?.let { placement ->
+                    drawPrecomputedMyanmarText(canvas, placement, textPaint)
+                }
             }
         }
         if (showKeyHints && key.popup.isNotEmpty() && !key.isSpecial && !isShifted) {
@@ -1075,7 +1080,7 @@ class IosKeyboardView @JvmOverloads constructor(
         pressedTextPlacement = buildTextPlacement(label, pressedTextRect, textPaint)
     }
 
-    private fun drawKeyPreview(canvas: Canvas, key: KeySpec) {
+    private fun drawKeyPreview(canvas: Canvas) {
         val placement = previewTextPlacement ?: return
         previewShadowRect.set(
             previewRect.left,
