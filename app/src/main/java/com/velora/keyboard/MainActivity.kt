@@ -599,6 +599,7 @@ class MainActivity : Activity() {
         refreshKeyboardStatusBadges()
         if (::voiceEngine.isInitialized && ::btnVoiceSetup.isInitialized) {
             refreshAllStatuses()
+            maybeCheckVoiceModelUpdate()
             if (!voiceReceiverRegistered) {
                 val filter = IntentFilter(VoiceDownloadService.ACTION_PROGRESS)
                 ContextCompat.registerReceiver(
@@ -624,6 +625,31 @@ class MainActivity : Activity() {
             voiceReceiverRegistered = false
         }
         super.onPause()
+    }
+
+    private fun maybeCheckVoiceModelUpdate() {
+        if (VoiceDownloadService.isDownloading || !hasStorageAccess() ||
+            !voiceEngine.isModelCachedOnDevice() || !isWifiConnected()
+        ) return
+        val prefs = getSharedPreferences("velora_model_update_checks", MODE_PRIVATE)
+        val lastCheck = prefs.getLong("voice_last_check", 0L)
+        val now = System.currentTimeMillis()
+        if (now - lastCheck < 12L * 60L * 60L * 1000L) return
+        prefs.edit().putLong("voice_last_check", now).apply()
+        try {
+            val intent = Intent(this, VoiceDownloadService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
+            else startService(intent)
+        } catch (error: Exception) {
+            ErrorDiagnosticLogger.logSilent("Automatic Nara SAR model update check could not start", error)
+        }
+    }
+
+    private fun isWifiConnected(): Boolean {
+        val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val network = manager.activeNetwork ?: return false
+        val capabilities = manager.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
     }
 
     private fun refreshAllStatuses() {
