@@ -368,6 +368,7 @@ class IosKeyboardView @JvmOverloads constructor(
     }
 
     private val inkBounds = Rect()
+    private val reusableFontMetrics = Paint.FontMetrics()
 
     /**
      * မြန်မာ သရ၊ ဗျည်းတွဲ၊ အသတ် နှင့် ကင်းစီး (င်္) ဟုတ်/မဟုတ် စစ်ဆေးခြင်း
@@ -465,9 +466,9 @@ class IosKeyboardView @JvmOverloads constructor(
                 }
             }
 
-            val fm = paint.fontMetrics
+            paint.getFontMetrics(reusableFontMetrics)
             val drawX = targetRect.centerX() - (fittedTextWidth / 2f)
-            val drawY = targetRect.centerY() - ((fm.ascent + fm.descent) / 2f)
+            val drawY = targetRect.centerY() - ((reusableFontMetrics.ascent + reusableFontMetrics.descent) / 2f)
             canvas.drawText(displayText, drawX, drawY, paint)
         } finally {
             paint.textSize = prevSize
