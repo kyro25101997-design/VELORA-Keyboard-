@@ -140,6 +140,36 @@ class IosHandwritingView @JvmOverloads constructor(
     private var pressedButton: PadButton? = null
     private var padAreaBottom = 0f
 
+    // Match the main keyboard's hold-to-repeat backspace behavior.
+    private val backspaceRepeatDelayMs = 400L
+    private val backspaceRepeatIntervalMs = 55L
+    private val backspaceRepeatRunnable = object : Runnable {
+        override fun run() {
+            if (pressedButton?.id != 4) return
+            onKeyAction?.invoke(-5) ?: onBackspaceClicked?.invoke()
+            handler.postDelayed(this, backspaceRepeatIntervalMs)
+        }
+    }
+
+    private fun startBackspaceRepeat() {
+        handler.removeCallbacks(backspaceRepeatRunnable)
+        // Finalize any handwriting preview once; subsequent repeats only delete.
+        markCurrentCandidateCommitted()
+        clearCanvas()
+        onKeyAction?.invoke(-5) ?: onBackspaceClicked?.invoke()
+        handler.postDelayed(backspaceRepeatRunnable, backspaceRepeatDelayMs)
+    }
+
+    private fun stopBackspaceRepeat() {
+        handler.removeCallbacks(backspaceRepeatRunnable)
+    }
+
+    override fun onDetachedFromWindow() {
+        stopBackspaceRepeat()
+        handler.removeCallbacks(recognizeRunnable)
+        super.onDetachedFromWindow()
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val height = (240f * density).toInt()
@@ -424,6 +454,7 @@ class IosHandwritingView @JvmOverloads constructor(
                 val hitBtn = bottomButtons.find { it.rect.contains(x, y) }
                 if (hitBtn != null) {
                     pressedButton = hitBtn
+                    if (hitBtn.id == 4) startBackspaceRepeat()
                     invalidate()
                     return true
                 }
@@ -472,6 +503,13 @@ class IosHandwritingView @JvmOverloads constructor(
                 }
                 val btn = pressedButton
                 if (btn != null) {
+                    if (btn.id == 4) {
+                        // The initial delete happened on ACTION_DOWN; never delete again on release.
+                        stopBackspaceRepeat()
+                        pressedButton = null
+                        invalidate()
+                        return true
+                    }
                     if (event.actionMasked == MotionEvent.ACTION_UP && btn.rect.contains(x, y)) {
                         when (btn.id) {
                             1 -> { commitCurrentCandidate(); clearCanvas(); onKeyAction?.invoke(-106) ?: onSwitchToKeyboard?.invoke() }
