@@ -128,7 +128,7 @@
           "စ္စ",
           "စ်"
         ],
-        "hideWhenShifted": true
+        "shift": "စ္စ"
       }
     ],
     [
@@ -250,7 +250,7 @@
           "ဩ",
           "ဪ"
         ],
-        "hideWhenShifted": true
+        "shift": "ွှ"
       }
     ],
     [
@@ -364,7 +364,7 @@
           "ဟ",
           "ဂ္ဂ"
         ],
-        "hideWhenShifted": true
+        "shift": "ဂ္ဂ"
       }
     ],
     [
@@ -453,7 +453,7 @@
         "label": "။",
         "commit": "။",
         "code": 4171,
-        "weight": 1.35,
+        "weight": 1,
         "isSpecial": false,
         "shift": "ဪ"
       },
