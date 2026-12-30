@@ -300,7 +300,7 @@ class VeloraImeService : InputMethodService() {
             onCursorMove = { steps ->
                 runDiagnostic("CURSOR_MOVE steps=$steps") {
                     currentInputConnection?.finishComposingText()
-                    MyanmarComposer.resetState()
+                    MyanmarComposer.reset()
                     val direction = if (steps > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
                     repeat(kotlin.math.abs(steps).coerceAtMost(40)) {
                         currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, direction))
@@ -995,12 +995,13 @@ class VeloraImeService : InputMethodService() {
                 expectedComposerSelection = null
             } else {
                 expectedComposerSelection = null
-                // Any unexpected selection movement is external to our key commit.
-                // Finish the editor's composing span before clearing our local buffer,
-                // including editors that report no candidate range (-1, -1).
-                if (oldSelStart != newSelStart || oldSelEnd != newSelEnd) {
-                    currentInputConnection?.finishComposingText()
-                    MyanmarComposer.resetState()
+                // Ignore ordinary composing updates; reset only when the cursor
+                // moved outside the editor-reported composing candidate range.
+                if (oldSelStart != newSelStart &&
+                    candidatesEnd >= 0 &&
+                    newSelStart != candidatesEnd
+                ) {
+                    MyanmarComposer.reset()
                 }
             }
         }
