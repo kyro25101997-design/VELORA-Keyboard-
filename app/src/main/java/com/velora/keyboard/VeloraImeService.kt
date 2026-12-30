@@ -299,7 +299,8 @@ class VeloraImeService : InputMethodService() {
             }
             onCursorMove = { steps ->
                 runDiagnostic("CURSOR_MOVE steps=$steps") {
-                    MyanmarComposer.commitActiveSyllable(currentInputConnection)
+                    currentInputConnection?.finishComposingText()
+                    MyanmarComposer.resetState()
                     val direction = if (steps > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
                     repeat(kotlin.math.abs(steps).coerceAtMost(40)) {
                         currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, direction))
@@ -994,7 +995,10 @@ class VeloraImeService : InputMethodService() {
                 expectedComposerSelection = null
             } else {
                 expectedComposerSelection = null
-                if (candidatesStart == -1 && candidatesEnd == -1) {
+                if (oldSelStart != newSelStart &&
+                    candidatesEnd >= 0 &&
+                    newSelStart != candidatesEnd
+                ) {
                     MyanmarComposer.resetState()
                 }
             }
