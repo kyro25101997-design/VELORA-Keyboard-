@@ -23,9 +23,19 @@ object KeyIconRenderer {
 
     private val path = Path()
     private val shiftPath = Path()
+    private val iconRectA = RectF()
+    private val iconRectB = RectF()
+    private val iconRectC = RectF()
+    private val iconRectD = RectF()
+    private val keyboardPillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
 
     fun hasVectorIcon(code: Int): Boolean {
-        return code in listOf(-1, -5, 10, -100, -101, -102, -103, -104, -105, -106, -107)
+        return code == -1 || code == -5 || code == 10 ||
+            code == -100 || code == -101 || code == -102 ||
+            code == -103 || code == -104 || code == -105 ||
+            code == -106 || code == -107
     }
 
     fun createIconDrawable(context: Context, code: Int, color: Int, sizeDp: Float = 22f): Drawable {
@@ -180,14 +190,15 @@ object KeyIconRenderer {
     private fun drawThemeIcon(canvas: Canvas, cx: Float, cy: Float, s: Float) {
         val r = s * 0.88f
         canvas.drawCircle(cx, cy, r, strokePaint)
-        val arcRect = RectF(cx - r, cy - r, cx + r, cy + r)
-        canvas.drawArc(arcRect, -90f, 180f, true, fillPaint)
+        iconRectA.set(cx - r, cy - r, cx + r, cy + r)
+        canvas.drawArc(iconRectA, -90f, 180f, true, fillPaint)
     }
 
     private fun drawGlobeIcon(canvas: Canvas, cx: Float, cy: Float, s: Float) {
         val r = s * 0.92f
         canvas.drawCircle(cx, cy, r, strokePaint)
-        canvas.drawOval(RectF(cx - r * 0.45f, cy - r, cx + r * 0.45f, cy + r), strokePaint)
+        iconRectA.set(cx - r * 0.45f, cy - r, cx + r * 0.45f, cy + r)
+        canvas.drawOval(iconRectA, strokePaint)
         canvas.drawLine(cx - r, cy, cx + r, cy, strokePaint)
     }
 
@@ -196,17 +207,17 @@ object KeyIconRenderer {
         canvas.drawCircle(cx, cy, r, strokePaint)
         canvas.drawCircle(cx - r * 0.34f, cy - r * 0.22f, r * 0.1f, fillPaint)
         canvas.drawCircle(cx + r * 0.34f, cy - r * 0.22f, r * 0.1f, fillPaint)
-        val smileRect = RectF(cx - r * 0.48f, cy - r * 0.35f, cx + r * 0.48f, cy + r * 0.52f)
-        canvas.drawArc(smileRect, 20f, 140f, false, strokePaint)
+        iconRectA.set(cx - r * 0.48f, cy - r * 0.35f, cx + r * 0.48f, cy + r * 0.52f)
+        canvas.drawArc(iconRectA, 20f, 140f, false, strokePaint)
     }
 
     private fun drawClipboardIcon(canvas: Canvas, cx: Float, cy: Float, s: Float) {
         val w = s * 0.72f
         val h = s * 0.92f
-        val board = RectF(cx - w, cy - h * 0.8f, cx + w, cy + h)
-        canvas.drawRoundRect(board, s * 0.22f, s * 0.22f, strokePaint)
-        val clip = RectF(cx - w * 0.45f, cy - h, cx + w * 0.45f, cy - h * 0.58f)
-        canvas.drawRoundRect(clip, s * 0.12f, s * 0.12f, strokePaint)
+        iconRectA.set(cx - w, cy - h * 0.8f, cx + w, cy + h)
+        canvas.drawRoundRect(iconRectA, s * 0.22f, s * 0.22f, strokePaint)
+        iconRectB.set(cx - w * 0.45f, cy - h, cx + w * 0.45f, cy - h * 0.58f)
+        canvas.drawRoundRect(iconRectB, s * 0.12f, s * 0.12f, strokePaint)
         canvas.drawLine(cx - w * 0.45f, cy + h * 0.05f, cx + w * 0.45f, cy + h * 0.05f, strokePaint)
         canvas.drawLine(cx - w * 0.45f, cy + h * 0.45f, cx + w * 0.25f, cy + h * 0.45f, strokePaint)
     }
@@ -232,10 +243,10 @@ object KeyIconRenderer {
     private fun drawMicIcon(canvas: Canvas, cx: Float, cy: Float, s: Float) {
         val capW = s * 0.36f
         val capH = s * 0.58f
-        val capsule = RectF(cx - capW, cy - s * 0.9f, cx + capW, cy + capH * 0.35f)
-        canvas.drawRoundRect(capsule, capW, capW, strokePaint)
-        val arcRect = RectF(cx - s * 0.65f, cy - s * 0.45f, cx + s * 0.65f, cy + s * 0.52f)
-        canvas.drawArc(arcRect, 0f, 180f, false, strokePaint)
+        iconRectA.set(cx - capW, cy - s * 0.9f, cx + capW, cy + capH * 0.35f)
+        canvas.drawRoundRect(iconRectA, capW, capW, strokePaint)
+        iconRectB.set(cx - s * 0.65f, cy - s * 0.45f, cx + s * 0.65f, cy + s * 0.52f)
+        canvas.drawArc(iconRectB, 0f, 180f, false, strokePaint)
         canvas.drawLine(cx, cy + s * 0.52f, cx, cy + s * 0.9f, strokePaint)
         canvas.drawLine(cx - s * 0.38f, cy + s * 0.9f, cx + s * 0.38f, cy + s * 0.9f, strokePaint)
     }
@@ -245,17 +256,13 @@ object KeyIconRenderer {
         val h = 15f * density
         val left = bounds.centerX() - w / 2f
         val top = bounds.centerY() - h / 2f
-        val frameRect = RectF(left, top, left + w, top + h)
+        iconRectA.set(left, top, left + w, top + h)
 
         strokePaint.color = color
         strokePaint.style = Paint.Style.STROKE
         strokePaint.strokeWidth = 1.75f * density
-        canvas.drawRoundRect(frameRect, 3.5f * density, 3.5f * density, strokePaint)
-
-        val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.color = color
-            style = Paint.Style.FILL
-        }
+        canvas.drawRoundRect(iconRectA, 3.5f * density, 3.5f * density, strokePaint)
+        keyboardPillPaint.color = color
         val keyH = 1.7f * density
         val keyR = keyH / 2f
 
@@ -264,7 +271,8 @@ object KeyIconRenderer {
         val r1Gap = (w - (r1W * 4f)) / 5f
         for (i in 0 until 4) {
             val kl = left + r1Gap + i * (r1W + r1Gap)
-            canvas.drawRoundRect(RectF(kl, row1Y, kl + r1W, row1Y + keyH), keyR, keyR, pillPaint)
+            iconRectB.set(kl, row1Y, kl + r1W, row1Y + keyH)
+            canvas.drawRoundRect(iconRectB, keyR, keyR, keyboardPillPaint)
         }
 
         val row2Y = top + h * 0.48f
@@ -272,14 +280,13 @@ object KeyIconRenderer {
         val r2Gap = (w - (r2W * 3f)) / 4f
         for (i in 0 until 3) {
             val kl = left + r2Gap + i * (r2W + r2Gap)
-            canvas.drawRoundRect(RectF(kl, row2Y, kl + r2W, row2Y + keyH), keyR, keyR, pillPaint)
+            iconRectB.set(kl, row2Y, kl + r2W, row2Y + keyH)
+            canvas.drawRoundRect(iconRectB, keyR, keyR, keyboardPillPaint)
         }
 
         val row3Y = top + h * 0.71f
-        canvas.drawRoundRect(
-            RectF(left + w * 0.24f, row3Y, left + w * 0.76f, row3Y + keyH),
-            keyR, keyR, pillPaint
-        )
+        iconRectB.set(left + w * 0.24f, row3Y, left + w * 0.76f, row3Y + keyH)
+        canvas.drawRoundRect(iconRectB, keyR, keyR, keyboardPillPaint)
     }
 
     // Toolbar / Apps 4-Square Rounded Grid Icon (⊞)
@@ -288,10 +295,14 @@ object KeyIconRenderer {
         val box = s * 0.58f
         val r = s * 0.16f
 
-        canvas.drawRoundRect(RectF(cx - gap - box, cy - gap - box, cx - gap, cy - gap), r, r, strokePaint)
-        canvas.drawRoundRect(RectF(cx + gap, cy - gap - box, cx + gap + box, cy - gap), r, r, strokePaint)
-        canvas.drawRoundRect(RectF(cx - gap - box, cy + gap, cx - gap, cy + gap + box), r, r, strokePaint)
-        canvas.drawRoundRect(RectF(cx + gap, cy + gap, cx + gap + box, cy + gap + box), r, r, strokePaint)
+        iconRectA.set(cx - gap - box, cy - gap - box, cx - gap, cy - gap)
+        canvas.drawRoundRect(iconRectA, r, r, strokePaint)
+        iconRectA.set(cx + gap, cy - gap - box, cx + gap + box, cy - gap)
+        canvas.drawRoundRect(iconRectA, r, r, strokePaint)
+        iconRectA.set(cx - gap - box, cy + gap, cx - gap, cy + gap + box)
+        canvas.drawRoundRect(iconRectA, r, r, strokePaint)
+        iconRectA.set(cx + gap, cy + gap, cx + gap + box, cy + gap + box)
+        canvas.drawRoundRect(iconRectA, r, r, strokePaint)
     }
 
 }
