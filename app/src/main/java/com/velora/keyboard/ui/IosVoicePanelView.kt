@@ -32,7 +32,13 @@ import com.velora.keyboard.diagnostic.ErrorDiagnosticLogger
 import com.velora.keyboard.theme.KeyboardTheme
 import com.velora.keyboard.theme.ThemeablePanel
 import com.velora.keyboard.theme.PanelThemeHelper
-import kotlin.concurrent.thread
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -70,6 +76,7 @@ class IosVoicePanelView @JvmOverloads constructor(
 
     private val density = resources.displayMetrics.density
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val voiceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val repeatDeleteHandler = Handler(Looper.getMainLooper())
     private val repeatDeleteRunnable = object : Runnable {
         override fun run() {
@@ -80,7 +87,7 @@ class IosVoicePanelView @JvmOverloads constructor(
     private val inferenceLock = Any()
     private val pcmBuffer = VoicePcmBuffer(MAX_SAMPLES)
     private var audioRecord: AudioRecord? = null
-    private var recordingThread: Thread? = null
+    private var recordingJob: Job? = null
     @Volatile private var listening = false
     @Volatile private var finalizing = false
     @Volatile private var paused = false
@@ -376,7 +383,7 @@ class IosVoicePanelView @JvmOverloads constructor(
     @SuppressLint("MissingPermission")
     private fun startCapture(resetBuffer: Boolean): Boolean {
         if (listening || finalizing) return false
-        check(recordingThread?.isAlive != true) { AppStrings.text(context, "voice_capture_previous") }
+        check(recordingJob?.isActive != true) { AppStrings.text(context, "voice_capture_previous") }
         val minimumBuffer = AudioRecord.getMinBufferSize(
             SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
         )
@@ -414,7 +421,7 @@ class IosVoicePanelView @JvmOverloads constructor(
         mainHandler.removeCallbacks(timerRunnable)
         mainHandler.post(timerRunnable)
         setListeningState(true, AppStrings.text(context, "voice_silence"))
-        recordingThread = thread(name = "VELORA-Voice-Capture") {
+        recordingJob = voiceScope.launch(Dispatchers.IO) {
             val buffer = ShortArray(2048)
             try {
                 while (listening) {
@@ -448,7 +455,7 @@ class IosVoicePanelView @JvmOverloads constructor(
         finalizing = true
         mainHandler.post { setStatusMessage(AppStrings.text(context, "voice_processing")) }
         val samples = pcmBuffer.snapshot()
-        thread(name = "VELORA-Voice-Final") {
+        voiceScope.launch(Dispatchers.Default) {
             var result = ""
             try {
                 synchronized(inferenceLock) {
@@ -606,17 +613,18 @@ class IosVoicePanelView @JvmOverloads constructor(
         } catch (error: Exception) {
             ErrorDiagnosticLogger.logSilent("Voice AudioRecord release error", error)
         }
-        val reader = recordingThread
-        if (reader != null && reader !== Thread.currentThread()) {
-            try {
-                reader.join(2_000L)
-            } catch (_: InterruptedException) {
-                Thread.currentThread().interrupt()
-                return false
+        val reader = recordingJob
+        if (reader != null) {
+            reader.cancel()
+            val stopped = runBlocking {
+                withTimeoutOrNull(2_000L) {
+                    reader.join()
+                    true
+                } ?: false
             }
+            if (!stopped) return false
         }
-        if (reader?.isAlive == true) return false
-        recordingThread = null
+        recordingJob = null
         return true
     }
 
