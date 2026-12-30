@@ -755,6 +755,7 @@ class IosKeyboardView @JvmOverloads constructor(
                 val key = activePointerKeys[slot]
                 if (key != null && key !== pressedKey && (!isShifted || !key.hideWhenShifted)) {
                     drawKeyCap(canvas, key, key.rect, true, isShifted || isCapsLock)
+                    drawPressedKeyContent(canvas, key, cachedKeyMetrics[key]?.placement)
                 }
             }
             val popupKey = activePopupKey
@@ -771,7 +772,11 @@ class IosKeyboardView @JvmOverloads constructor(
         }
     }
 
-    private fun drawPressedKeyContent(canvas: Canvas, key: KeySpec) {
+    private fun drawPressedKeyContent(
+        canvas: Canvas,
+        key: KeySpec,
+        textPlacement: TextPlacement? = pressedTextPlacement
+    ) {
         faceRect.set(key.rect.left, key.rect.top, key.rect.right, key.rect.bottom - shadowOffset)
         when (key.code) {
             32 -> {
@@ -803,7 +808,7 @@ class IosKeyboardView @JvmOverloads constructor(
             } else {
                 textPaint.typeface = keyTypeface
                 textPaint.color = theme.textColor
-                pressedTextPlacement?.let { placement ->
+                textPlacement?.let { placement ->
                     drawPrecomputedMyanmarText(canvas, placement, textPaint)
                 }
             }
@@ -1435,6 +1440,9 @@ class IosKeyboardView @JvmOverloads constructor(
                     if (activePopupKey == null && liftedKey != null) commitRolloverKey(liftedKey)
                     clearActivePointer(pointerId)
                 } else {
+                    longPressHandler.removeCallbacks(longPressRunnable)
+                    longPressHandler.removeCallbacks(spaceLongPressRunnable)
+                    longPressHandler.removeCallbacks(backspaceRepeatRunnable)
                     if (!isTrackpadMode && activePopupKey == null && pressedKey != null) {
                         commitRolloverKey(pressedKey!!)
                     }
