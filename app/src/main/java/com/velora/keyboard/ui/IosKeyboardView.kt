@@ -35,7 +35,7 @@ class IosKeyboardView @JvmOverloads constructor(
 ) : View(context, attrs) {
 
     var onThemeChanged: ((KeyboardTheme) -> Unit)? = null
-    var onToolbarAction: ((Int) -> Unit)? = null // -104 Clipboard, -102 Handwriting, -105 Voice, -100 Theme
+    var onToolbarAction: ((Int) -> Unit)? = null // -104 Clipboard, -102 Handwriting, -108 Pali Conjuncts, -100 Theme
     var onCandidateSelected: ((String) -> Unit)? = null
 
     var theme: KeyboardTheme = KeyboardTheme.IOS_LIGHT
@@ -135,7 +135,7 @@ class IosKeyboardView @JvmOverloads constructor(
     private var imeActionType: Int = android.view.inputmethod.EditorInfo.IME_ACTION_NONE
     private var isMyanmarLayout: Boolean = true
     private var currentWords: List<String> = emptyList()
-    private val toolCodes = intArrayOf(-104, -102, -105, -100)
+    private val toolCodes = intArrayOf(-104, -102, -108, -100)
     private val topBarIconRect = RectF()
     private val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         strokeWidth = 1f * density
@@ -443,33 +443,61 @@ class IosKeyboardView @JvmOverloads constructor(
         val bottomPadding = 8f * density
         val keysAreaH = totalH - topBarHeight - bottomPadding
         if (rows.isEmpty() || totalW <= 0f || keysAreaH <= 0f) return
-
         val rowHeight = (keysAreaH - vGap * (rows.size + 1)) / rows.size
-        var currentY = topBarHeight + vGap
-
+        val english = currentLoadedLayoutId == "en_us_ios" && rows.size >= 3
+        val gap = hGap
+        val standardWidth = ((totalW - gap * 9f) / 10f).coerceAtLeast(1f)
+        var y = topBarHeight + vGap
         for ((rowIndex, row) in rows.withIndex()) {
-            val visibleKeys = if (isShifted) row.filterNot { it.hideWhenShifted } else row
-            if (visibleKeys.isEmpty()) {
-                currentY += rowHeight + vGap
-                continue
-            }
-            val totalWeight = visibleKeys.sumOf {
-                (if (isShifted) it.shiftWeight ?: it.weight else it.weight).toDouble()
-            }.toFloat()
-            val sideMargin = hGap
-            val availableW = (totalW - (sideMargin * 2f) - (hGap * (visibleKeys.size - 1))).coerceAtLeast(0f)
-            var currentX = sideMargin
+            val visible = if (isShifted) row.filterNot { it.hideWhenShifted } else row
             for (key in row) if (isShifted && key.hideWhenShifted) key.rect.setEmpty()
-            for (key in visibleKeys) {
-                val weight = if (isShifted) key.shiftWeight ?: key.weight else key.weight
-                val keyW = (availableW / totalWeight) * weight
-                key.rect.set(currentX, currentY, currentX + keyW, currentY + rowHeight)
-                currentX += keyW + hGap
+            if (visible.isEmpty()) { y += rowHeight + vGap; continue }
+            when {
+                english && rowIndex == 0 && visible.size == 10 -> {
+                    var x = 0f
+                    visible.forEach { key ->
+                        key.rect.set(x, y, x + standardWidth, y + rowHeight)
+                        x += standardWidth + gap
+                    }
+                }
+                english && rowIndex == 1 && visible.size == 9 -> {
+                    val groupWidth = standardWidth * 9f + gap * 8f
+                    var x = (totalW - groupWidth) / 2f
+                    visible.forEach { key ->
+                        key.rect.set(x, y, x + standardWidth, y + rowHeight)
+                        x += standardWidth + gap
+                    }
+                }
+                english && rowIndex == 2 && visible.size == 9 -> {
+                    val lettersWidth = standardWidth * 7f + gap * 6f
+                    val lettersLeft = (totalW - lettersWidth) / 2f
+                    val sideWidth = (lettersLeft - gap).coerceAtLeast(0f)
+                    visible.first().rect.set(0f, y, sideWidth, y + rowHeight)
+                    var x = lettersLeft
+                    for (i in 1..7) {
+                        visible[i].rect.set(x, y, x + standardWidth, y + rowHeight)
+                        x += standardWidth + gap
+                    }
+                    visible.last().rect.set(x, y, totalW, y + rowHeight)
+                }
+                else -> {
+                    val totalWeight = visible.sumOf {
+                        (if (isShifted) it.shiftWeight ?: it.weight else it.weight).toDouble()
+                    }.toFloat()
+                    val margin = gap
+                    val available = (totalW - margin * 2f - gap * (visible.size - 1)).coerceAtLeast(0f)
+                    var x = margin
+                    visible.forEach { key ->
+                        val weight = if (isShifted) key.shiftWeight ?: key.weight else key.weight
+                        val keyWidth = available / totalWeight * weight
+                        key.rect.set(x, y, x + keyWidth, y + rowHeight)
+                        x += keyWidth + gap
+                    }
+                }
             }
-            currentY += rowHeight + vGap
+            y += rowHeight + vGap
         }
     }
-
     fun setImeActionType(action: Int, isMyanmar: Boolean) {
         imeActionType = action
         isMyanmarLayout = isMyanmar
@@ -591,17 +619,17 @@ class IosKeyboardView @JvmOverloads constructor(
         } else 1f
         val isTallMedial = rawText == "\u103B" || rawText == "\u103C"
         val maxMarkInkHeight = targetRect.height() * 0.52f
-        val heightScale = if (isTallMedial &&
-            ink.height() > maxMarkInkHeight && ink.height() > 0
-        ) {
+        val heightScale = if (isTallMedial && ink.height() > maxMarkInkHeight && ink.height() > 0) {
             maxMarkInkHeight / ink.height().toFloat()
         } else 1f
-        val scaleFactor = min(widthScale, heightScale)
-        val bias = if (isMyanmarStandaloneMark(rawText)) {
-            getMyanmarMarkVerticalBias(rawText) * targetRect.height()
-        } else 0f
+        val medialScale = if (rawText == "\u103C") 0.85f else 1f
+        val scaleFactor = min(min(widthScale, heightScale), medialScale)
         val drawX = targetRect.centerX() - ink.exactCenterX() * scaleFactor
-        val drawY = targetRect.centerY() + bias - ink.exactCenterY() * scaleFactor
+        val previousSize = paint.textSize
+        paint.textSize = baseTextSize * scaleFactor
+        val fm = paint.fontMetrics
+        val drawY = targetRect.centerY() - ((fm.ascent + fm.descent) / 2f)
+        paint.textSize = previousSize
         return TextPlacement(displayText, baseTextSize, scaleFactor, drawX, drawY)
     }
 
