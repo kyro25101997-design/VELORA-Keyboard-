@@ -17,6 +17,10 @@ android {
 
     buildTypes {
         release {
+            // Signed with the standard local debug key so the stable APK can be
+            // installed directly for sideload testing. Use a private release key
+            // before publishing to Google Play.
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = false
         }
     }
