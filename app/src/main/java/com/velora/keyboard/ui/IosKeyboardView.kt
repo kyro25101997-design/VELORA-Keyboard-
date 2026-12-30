@@ -589,10 +589,6 @@ class IosKeyboardView @JvmOverloads constructor(
             val bitmap = staticLayerBitmap
             if (staticLayerValid && bitmap != null) {
                 canvas.drawBitmap(bitmap, 0f, 0f, null)
-            } else {
-                // First-frame/OOM fallback only; normal frames use the prebuilt static bitmap.
-                rebuildStaticLayer()
-                staticLayerBitmap?.let { canvas.drawBitmap(it, 0f, 0f, null) }
             }
             pressedKey?.let { key ->
                 if (!isShifted || !key.hideWhenShifted) drawKeyCap(canvas, key, key.rect, true, isShifted || isCapsLock)
