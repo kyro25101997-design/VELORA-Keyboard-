@@ -145,6 +145,7 @@ class VeloraImeService : InputMethodService() {
         if (::clipboardPanelView.isInitialized) clipboardPanelView.post { clipboardPanelView.refreshUiLanguage() }
         if (::voicePanelView.isInitialized) voicePanelView.post { voicePanelView.refreshUiLanguage() }
         if (::emojiPanelView.isInitialized) emojiPanelView.post { emojiPanelView.refreshUiLanguage() }
+        if (::paliPanelView.isInitialized) paliPanelView.post { paliPanelView.refreshUiLanguage() }
     }
 
     private fun loadLayoutFromAssets(layoutId: String): KeyboardLayoutSpec {
