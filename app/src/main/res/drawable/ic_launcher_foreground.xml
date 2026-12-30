@@ -1,33 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-
-    <path android:pathData="M18,5h72c13,0 18,8 18,20v58c0,12 -7,20 -19,20H19C7,103 1,95 1,83V25C1,13 7,5 18,5z">
-        <aapt:attr name="android:fillColor">
-            <gradient android:startX="54" android:startY="5" android:endX="54" android:endY="103" android:type="linear">
-                <item android:color="#FF102F60" android:offset="0"/>
-                <item android:color="#FF020B20" android:offset="1"/>
-            </gradient>
-        </aapt:attr>
-    </path>
-    <path android:fillColor="@android:color/transparent" android:strokeColor="#FF168BFF" android:strokeWidth="2.2"
-        android:pathData="M18,5h72c13,0 18,8 18,20v58c0,12 -7,20 -19,20H19C7,103 1,95 1,83V25C1,13 7,5 18,5z"/>
-
-    <!-- Glass keyboard keys -->
-    <path android:fillColor="#FF183B70" android:strokeColor="#FF30AFFF" android:strokeWidth="1.1"
-        android:pathData="M13,51h13c3,0 4,2 4,4v7c0,3 -2,4 -4,4H13c-3,0 -4,-2 -4,-4v-7c0,-3 2,-4 4,-4z M32,51h13c3,0 4,2 4,4v7c0,3 -2,4 -4,4H32c-3,0 -4,-2 -4,-4v-7c0,-3 2,-4 4,-4z M63,51h13c3,0 4,2 4,4v7c0,3 -2,4 -4,4H63c-3,0 -4,-2 -4,-4v-7c0,-3 2,-4 4,-4z M82,51h13c3,0 4,2 4,4v7c0,3 -2,4 -4,4H82c-3,0 -4,-2 -4,-4v-7c0,-3 2,-4 4,-4z M12,68h15c3,0 4,2 4,4v7c0,3 -2,4 -4,4H12c-3,0 -4,-2 -4,-4v-7c0,-3 2,-4 4,-4z M32,68h15c3,0 4,2 4,4v7c0,3 -2,4 -4,4H32c-3,0 -4,-2 -4,-4v-7c0,-3 2,-4 4,-4z M61,68h15c3,0 4,2 4,4v7c0,3 -2,4 -4,4H61c-3,0 -4,-2 -4,-4v-7c0,-3 2,-4 4,-4z M81,68h15c3,0 4,2 4,4v7c0,3 -2,4 -4,4H81c-3,0 -4,-2 -4,-4v-7c0,-3 2,-4 4,-4z"/>
-
-    <path android:fillColor="#FF102D59" android:strokeColor="#FF168BFF" android:strokeWidth="4.2"
-        android:strokeLineJoin="round" android:pathData="M16,23 L34,23 L53,62 L75,23 L93,23 L64,79 Q54,91 44,79 Z"/>
-    <path android:fillColor="@android:color/transparent" android:strokeColor="#FFFFFFFF" android:strokeWidth="2.6"
-        android:strokeLineCap="round" android:strokeLineJoin="round"
-        android:pathData="M16,23 L34,23 L53,62 L75,23 L93,23 L64,79 Q54,91 44,79 Z"/>
-    <path android:fillColor="@android:color/transparent" android:strokeColor="#FF45D6FF" android:strokeWidth="1.2"
-        android:strokeLineCap="round" android:pathData="M19,26 L34,26 L53,65 L75,26 L89,26"/>
-    <path android:fillColor="#FF173D72" android:strokeColor="#FF2AB9FF" android:strokeWidth="1.4"
-        android:pathData="M29,88h50c3,0 5,2 5,4v1c0,3 -2,5 -5,5H29c-3,0 -5,-2 -5,-5v-1c0,-2 2,-4 5,-4z"/>
-</vector>
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/ic_launcher_source"
+    android:gravity="fill" />
