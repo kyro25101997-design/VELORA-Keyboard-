@@ -149,7 +149,7 @@
     [
       {
         "label": "#+=",
-        "code": -3,
+        "code": -4,
         "weight": 1.35,
         "isSpecial": true
       },
