@@ -236,6 +236,7 @@
         "commit": "ု",
         "code": 4143,
         "shiftCode": 4144,
+        "shift": "ဏ္ဍ",
         "popup": [
           "ု",
           "ူ",
@@ -481,6 +482,7 @@
         "label": "။",
         "commit": "။",
         "code": 4171,
+        "shift": "ဪ",
         "weight": 1,
         "isSpecial": false
       },
