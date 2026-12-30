@@ -176,7 +176,7 @@ class PaliPanelView(
                     val key = child.getChildAt(j) as? TextView ?: continue
                     key.setTextColor(theme.textColor)
                     val fill = GradientDrawable().apply {
-                        cornerRadius = dp(5.5f).toFloat()
+                        cornerRadius = 5.5f * density
                         setColor(theme.keyNormalColor)
                         if (theme.isGlassStyle) setStroke(dp(1), theme.glassBorderMidColor)
                     }
@@ -204,6 +204,12 @@ class PaliPanelView(
             if (theme.isGlassStyle) setStroke(dp(1), theme.glassBorderMidColor)
         }
         return RippleDrawable(ColorStateList.valueOf(theme.keyPressedColor), base, null)
+    }
+
+    override fun onDetachedFromWindow() {
+        repeatingDelete = false
+        repeatHandler.removeCallbacks(repeatDelete)
+        super.onDetachedFromWindow()
     }
 
     private fun dp(value: Int) = (value * density).toInt()
