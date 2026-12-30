@@ -71,6 +71,7 @@ class IosVoicePanelView @JvmOverloads constructor(
         const val SAMPLE_RATE = 16000
         const val MAX_RECORD_SECONDS = 60
         const val MAX_SAMPLES = SAMPLE_RATE * MAX_RECORD_SECONDS
+        const val VAD_INITIAL_SPEECH_TIMEOUT_MS = 8_000L
         const val VAD_SILENCE_DURATION_MS = 2_500L
         const val VAD_SPEECH_THRESHOLD_RMS = 500.0
     }
@@ -92,6 +93,7 @@ class IosVoicePanelView @JvmOverloads constructor(
     @Volatile private var listening = false
     @Volatile private var finalizing = false
     @Volatile private var paused = false
+    @Volatile private var speechDetectedInCapture = false
     private var recordingStartedAt = 0L
     private var accumulatedRecordingMs = 0L
     private val timerRunnable = object : Runnable {
@@ -401,13 +403,18 @@ class IosVoicePanelView @JvmOverloads constructor(
             recorder.release()
             AppStrings.text(context, "mic_start_error")
         }
-        if (resetBuffer) pcmBuffer.clear()
+        if (resetBuffer) {
+            pcmBuffer.clear()
+            speechDetectedInCapture = false
+        }
         transcriptText.text = ""
         transcriptText.visibility = View.GONE
         val vad = com.velora.keyboard.voice.VoiceActivityDetector(
             sampleRate = SAMPLE_RATE,
+            initialSpeechTimeoutMs = VAD_INITIAL_SPEECH_TIMEOUT_MS,
             silenceDurationMs = VAD_SILENCE_DURATION_MS,
-            speechThresholdRms = VAD_SPEECH_THRESHOLD_RMS
+            speechThresholdRms = VAD_SPEECH_THRESHOLD_RMS,
+            initialSpeechDetected = speechDetectedInCapture
         )
         try {
             recorder.startRecording()
@@ -430,16 +437,18 @@ class IosVoicePanelView @JvmOverloads constructor(
                     val count = recorder.read(buffer, 0, buffer.size)
                     if (count <= 0) continue
                     var sumSquares = 0.0
-                    var reachedLimit = false
-                    val acceptedCount = pcmBuffer.append(buffer, count)
-                    for (i in 0 until acceptedCount) {
+                    for (i in 0 until count) {
                         val sample = buffer[i]
                         sumSquares += sample.toDouble() * sample.toDouble()
                     }
-                    reachedLimit = pcmBuffer.size() >= MAX_SAMPLES
                     val rms = sqrt(sumSquares / count)
+                    val shouldStop = vad.shouldStop(rms, count)
+                    speechDetectedInCapture = vad.hasDetectedSpeech
+                    // Ignore leading room noise completely; only speech sessions reach Nara SAR.
+                    if (vad.hasDetectedSpeech) pcmBuffer.append(buffer, count)
+                    val reachedLimit = pcmBuffer.size() >= MAX_SAMPLES
                     mainHandler.post { updateAmplitude((rms / 12000.0).toFloat().coerceIn(0f, 1f)) }
-                    if (reachedLimit || vad.shouldStop(rms, count)) {
+                    if (reachedLimit || shouldStop) {
                         mainHandler.post { onAutoStopDetected?.invoke() }
                         break
                     }
@@ -459,31 +468,31 @@ class IosVoicePanelView @JvmOverloads constructor(
         val samples = pcmBuffer.snapshot()
         voiceScope.launch(Dispatchers.Default) {
             var result = ""
+            var failed = false
             try {
                 synchronized(inferenceLock) {
-                    if (samples.size >= SAMPLE_RATE / 4) {
-                        result = com.velora.keyboard.voice.NaraSarRuntime.transcribe(context, samples).trim()
-                    }
+                    result = com.velora.keyboard.voice.NaraSarRuntime.transcribe(context, samples).trim()
                 }
             } catch (error: Exception) {
+                failed = true
                 ErrorDiagnosticLogger.logSilent("Voice ONNX inference error", error)
-                mainHandler.post { setStatusMessage(AppStrings.text(context, "voice_transcription_failed")) }
             }
             pcmBuffer.clear()
             val committed = result.trim()
             mainHandler.post {
                 if (committed.isNotEmpty()) {
-                    // Commit the final Nara SAR result to the editor without leaving
-                    // a duplicate raw-transcript preview in the voice panel.
+                    // Preserve Nara SAR output exactly; do not rewrite its punctuation.
                     onFinalText(committed + " ")
                 }
                 transcriptText.text = ""
                 transcriptText.visibility = View.GONE
                 finalizing = false
-                setStatusMessage(
-                    if (listening) AppStrings.voiceListening(context)
-                    else AppStrings.text(context, "voice_idle_prompt")
-                )
+                when {
+                    failed -> setStatusMessage(AppStrings.text(context, "voice_transcription_failed"))
+                    committed.isEmpty() -> setStatusMessage(AppStrings.text(context, "voice_no_speech_recognized"))
+                    listening -> setStatusMessage(AppStrings.voiceListening(context))
+                    else -> setListeningState(false, AppStrings.voiceIdle(context))
+                }
             }
         }
     }
@@ -513,13 +522,17 @@ class IosVoicePanelView @JvmOverloads constructor(
             return
         }
         timerText.text = formatDuration(accumulatedRecordingMs)
-        if (pcmBuffer.size() >= SAMPLE_RATE / 4 && !finalizing) {
+        if (finalizing) {
+            setStatusMessage(AppStrings.text(context, "voice_processing_wait"))
+        } else if (!speechDetectedInCapture) {
+            pcmBuffer.clear()
+            setStatusMessage(AppStrings.text(context, "voice_no_speech"))
+        } else if (pcmBuffer.size() < SAMPLE_RATE / 4) {
+            pcmBuffer.clear()
+            setStatusMessage(AppStrings.text(context, "voice_audio_too_short"))
+        } else {
             finalizeUtterance()
             setStatusMessage(AppStrings.text(context, "voice_processing"))
-        } else if (finalizing) {
-            setStatusMessage(AppStrings.text(context, "voice_processing_wait"))
-        } else {
-            setListeningState(false, AppStrings.voiceIdle(context))
         }
     }
 
@@ -585,6 +598,7 @@ class IosVoicePanelView @JvmOverloads constructor(
             return
         }
         pcmBuffer.clear()
+        speechDetectedInCapture = false
         accumulatedRecordingMs = 0L
         timerText.text = "00:00 / 01:00"
         transcriptText.text = ""
