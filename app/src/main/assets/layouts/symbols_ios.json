@@ -149,57 +149,43 @@
     [
       {
         "label": "#+=",
-        "code": -1,
+        "code": -4,
         "weight": 1.35,
         "isSpecial": true
       },
       {
-        "label": "။",
-        "commit": "။",
-        "code": 4171,
-        "shift": "၎",
+        "label": ".",
+        "commit": ".",
+        "code": 46,
+        "shift": "°",
         "weight": 1
       },
       {
-        "label": "၊",
-        "commit": "၊",
-        "code": 4170,
-        "shift": "၏",
+        "label": ",",
+        "commit": ",",
+        "code": 44,
+        "shift": "±",
         "weight": 1
       },
       {
         "label": "?",
         "commit": "?",
         "code": 63,
-        "shift": "ဤ",
+        "shift": "×",
         "weight": 1
       },
       {
         "label": "!",
         "commit": "!",
         "code": 33,
-        "shift": "ဥ",
+        "shift": "÷",
         "weight": 1
       },
       {
         "label": "'",
         "commit": "'",
         "code": 39,
-        "shift": "ဦ",
-        "weight": 1
-      },
-      {
-        "label": "၌",
-        "commit": "၌",
-        "code": 4172,
-        "shift": "ဧ",
-        "weight": 1
-      },
-      {
-        "label": "၍",
-        "commit": "၍",
-        "code": 4173,
-        "shift": "ဪ",
+        "shift": "™",
         "weight": 1
       },
       {
@@ -217,14 +203,14 @@
         "isSpecial": true
       },
       {
-        "label": "GLOBE",
-        "code": -101,
+        "label": "EMOJI",
+        "code": -103,
         "weight": 1.15,
         "isSpecial": true
       },
       {
-        "label": "EMOJI",
-        "code": -103,
+        "label": "GLOBE",
+        "code": -101,
         "weight": 1.15,
         "isSpecial": true
       },
@@ -232,8 +218,14 @@
         "label": "မြန်မာ",
         "commit": " ",
         "code": 32,
-        "weight": 4.45,
+        "weight": 4,
         "isSpecial": false
+      },
+      {
+        "label": "🎙️",
+        "code": -105,
+        "weight": 1.15,
+        "isSpecial": true
       },
       {
         "label": "RETURN",

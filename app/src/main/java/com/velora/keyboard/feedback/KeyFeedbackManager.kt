@@ -7,6 +7,16 @@ import android.view.View
 import com.velora.keyboard.prefs.KeyboardPrefs
 
 object KeyFeedbackManager {
+    @Volatile private var cachedAudioManager: AudioManager? = null
+
+    private fun audioManager(context: Context): AudioManager? {
+        cachedAudioManager?.let { return it }
+        return synchronized(this) {
+            cachedAudioManager ?: (context.applicationContext
+                .getSystemService(Context.AUDIO_SERVICE) as? AudioManager)
+                .also { cachedAudioManager = it }
+        }
+    }
 
     /**
      * ခလုတ်နှိပ်လိုက်ချိန်တွင် iOS ပုံစံ အသံနှင့် တုန်ခါမှု ပြုလုပ်ပေးသည်။
@@ -23,7 +33,7 @@ object KeyFeedbackManager {
         }
 
         if (KeyboardPrefs.isSoundEnabled(context)) {
-            val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            val audioManager = audioManager(context)
             val soundEffect = when (keyCode) {
                 -5 -> AudioManager.FX_KEYPRESS_DELETE
                 32 -> AudioManager.FX_KEYPRESS_SPACEBAR

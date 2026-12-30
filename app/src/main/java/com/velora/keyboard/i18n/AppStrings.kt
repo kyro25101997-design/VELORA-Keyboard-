@@ -107,7 +107,9 @@ object AppStrings {
             "language_auto" -> if (my) "ဖုန်းဘာသာစကားအတိုင်း" else "System Default"
             "language_my" -> "မြန်မာ"
             "language_en" -> "English"
-            "voice_silence" -> if (my) "ပြောပါ — ၁.၅ စက္ကန့် အသံတိတ်လျှင် အလိုအလျောက်ရပ်ပါမည်" else "Speak now — stops automatically after 1.5 seconds of silence"
+            "voice_silence" -> if (my) "စကားပြောပါ။ ၈ စက္ကန့်အတွင်း အသံမရှိလျှင် ရပ်မည်။ စကားပြောပြီး ၂.၅ စက္ကန့် တိတ်လျှင် စာသားပြောင်းမည်။" else "Speak now. Stops if no speech is detected within 8 seconds, or after 2.5 seconds of silence once you start speaking."
+            "voice_no_speech" -> if (my) "အသံမကြားရပါ။ အသံဖမ်းယူမှုကို ရပ်လိုက်ပါပြီ။ ထပ်ကြိုးစားပါ။" else "No speech detected. Recording stopped. Please try again."
+            "voice_no_speech_recognized" -> if (my) "စကားသံကို စာသားအဖြစ် မသိရှိနိုင်ပါ။ ထပ်ပြောကြည့်ပါ။" else "No speech was recognized. Please try speaking again."
             "voice_mic_permission" -> if (my) "VELORA အက်ပ်တွင် မိုက်ခရိုဖုန်းခွင့်ပြုချက်ကို အရင်ဖွင့်ပါ" else "Enable microphone permission in the VELORA app first"
             "voice_storage_permission" -> if (my) "VELORA အက်ပ်တွင် သိုလှောင်ခွင့်ပြုချက်ကို ဖွင့်ပါ" else "Grant storage permission in the VELORA app"
             "voice_wait" -> if (my) "အသံမှ စာသားပြောင်းနေသည် — ခဏစောင့်ပါ" else "Transcribing — please wait"
@@ -220,7 +222,7 @@ object AppStrings {
             "voice_model_missing_download" -> if (my) "Nara SAR မော်ဒယ် မရှိသေးပါ။ ဒေါင်းလုဒ်လုပ်ပါ။" else "Nara SAR model is not installed. Please download it."
             "voice_model_opening" -> if (my) "Nara SAR မော်ဒယ်ကို ဖွင့်နေသည်..." else "Loading Nara SAR model..."
             "voice_model_open_failed" -> if (my) "Nara SAR မော်ဒယ် ဖွင့်မရပါ။" else "Could not load the Nara SAR model."
-            "voice_audio_too_short" -> if (my) "အသံတိုလွန်းနေပါသည်။ ထပ်ပြောကြည့်ပါ။" else "The recording is too short. Please try speaking again."
+            "voice_audio_too_short" -> if (my) "အသံကြာချိန် တိုလွန်းပါသည်။ စကားကို အနည်းငယ်ကြာအောင် ပြောပြီး ထပ်ကြိုးစားပါ။" else "The recording is too short. Please speak a little longer and try again."
             else -> key
         }
     }

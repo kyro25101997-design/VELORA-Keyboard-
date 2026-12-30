@@ -33,6 +33,20 @@ object MyanmarComposer {
     }
 
     fun commitActiveSyllable(ic: InputConnection?) {
+        if (activeBuffer.isEmpty()) {
+            expectingStackedConsonant = false
+            return
+        }
+        if (ic != null) ic.beginBatchEdit()
+        try {
+            commitActiveSyllableInternal(ic)
+        } finally {
+            if (ic != null) ic.endBatchEdit()
+        }
+    }
+
+    // The caller already owns a batch edit while processing a single key.
+    private fun commitActiveSyllableInternal(ic: InputConnection?) {
         if (activeBuffer.isNotEmpty()) {
             ic?.finishComposingText()
             activeBuffer.clear()
@@ -40,23 +54,35 @@ object MyanmarComposer {
         expectingStackedConsonant = false
     }
 
-    fun resetState() {
+    fun reset() {
         activeBuffer.clear()
         expectingStackedConsonant = false
     }
 
+    // Keep the existing API for callers outside the cursor-move path.
+    fun resetState() = reset()
+
     fun commitMyanmarText(ic: InputConnection?, input: String) {
         if (ic == null || input.isEmpty()) return
+        ic.beginBatchEdit()
+        try {
+            commitMyanmarTextInternal(ic, input)
+        } finally {
+            ic.endBatchEdit()
+        }
+    }
+
+    private fun commitMyanmarTextInternal(ic: InputConnection, input: String) {
 
         if (input == "\u1004\u103A\u1039") {
-            commitActiveSyllable(ic)
+            commitActiveSyllableInternal(ic)
             activeBuffer.append(input)
             expectingStackedConsonant = true
             ic.setComposingText(activeBuffer.toString(), 1)
             return
         }
         if (input.length > 1) {
-            commitActiveSyllable(ic)
+            commitActiveSyllableInternal(ic)
             ic.commitText(input, 1)
             return
         }
@@ -69,7 +95,7 @@ object MyanmarComposer {
                 expectingStackedConsonant = true
                 ic.setComposingText(activeBuffer.toString(), 1)
             } else {
-                commitActiveSyllable(ic)
+                commitActiveSyllableInternal(ic)
                 ic.commitText(input, 1)
             }
             return
@@ -77,7 +103,7 @@ object MyanmarComposer {
 
         if (ch == E_VOWEL) {
             if (bufferHasConsonant()) {
-                commitActiveSyllable(ic)
+                commitActiveSyllableInternal(ic)
             }
             if (!activeBuffer.contains(E_VOWEL)) {
                 activeBuffer.append(E_VOWEL)
@@ -101,7 +127,7 @@ object MyanmarComposer {
                 activeBuffer.append(normalized)
                 ic.setComposingText(normalized, 1)
             } else {
-                commitActiveSyllable(ic)
+                commitActiveSyllableInternal(ic)
                 activeBuffer.append(ch)
                 ic.setComposingText(activeBuffer.toString(), 1)
             }
@@ -125,7 +151,7 @@ object MyanmarComposer {
             return
         }
 
-        commitActiveSyllable(ic)
+        commitActiveSyllableInternal(ic)
         ic.commitText(input, 1)
     }
 
@@ -199,7 +225,24 @@ object MyanmarComposer {
 
     fun smartDelete(ic: InputConnection?) {
         if (ic == null) return
+        ic.beginBatchEdit()
+        try {
+            smartDeleteInternal(ic)
+        } finally {
+            ic.endBatchEdit()
+        }
+    }
+
+    private fun smartDeleteInternal(ic: InputConnection) {
         expectingStackedConsonant = false
+
+        // Delete selected text before touching the composing buffer.
+        val selected = ic.getSelectedText(0)
+        if (!selected.isNullOrEmpty()) {
+            activeBuffer.clear()
+            ic.commitText("", 1)
+            return
+        }
 
         if (activeBuffer.isNotEmpty()) {
             val len = activeBuffer.length
@@ -227,15 +270,17 @@ object MyanmarComposer {
             return
         }
 
-        val selected = ic.getSelectedText(0)
-        if (!selected.isNullOrEmpty()) {
-            ic.commitText("", 1)
-            return
-        }
-
         val before = ic.getTextBeforeCursor(6, 0)?.toString() ?: ""
         if (before.isEmpty()) {
-            ic.deleteSurroundingText(1, 0)
+            // Fallback for fields such as WebView and search boxes.
+            ic.sendKeyEvent(android.view.KeyEvent(
+                android.view.KeyEvent.ACTION_DOWN,
+                android.view.KeyEvent.KEYCODE_DEL
+            ))
+            ic.sendKeyEvent(android.view.KeyEvent(
+                android.view.KeyEvent.ACTION_UP,
+                android.view.KeyEvent.KEYCODE_DEL
+            ))
             return
         }
 
