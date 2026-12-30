@@ -269,7 +269,7 @@ class IosKeyboardView @JvmOverloads constructor(
                 key.code != 10 && !KeyIconRenderer.hasVectorIcon(key.code)
             var placement: TextPlacement? = null
             if (textKey) {
-                val wideGlyph = label == "ဋ္ဌ" || label == "၎င်း" || label == "ဏ္ဍ"
+                val wideGlyph = label == "ဋ္ဌ" || label == "၎င်း" || label == "ဏ္ဍ" || label == "စ္စ" || label == "ဂ္ဂ"
                 val longLabel = label.length > 2 && !wideGlyph
                 val size = if (isLandscape) {
                     if (longLabel) 17f else 18f
@@ -336,7 +336,7 @@ class IosKeyboardView @JvmOverloads constructor(
                     KeyIconRenderer.drawKeyIcon(canvas, key.code, faceRect, theme.textColor, density, isShifted)
                 } else {
                     val label = getDisplayLabel(key)
-                    val wideGlyph = label == "ဋ္ဌ" || label == "၎င်း" || label == "ဏ္ဍ"
+                    val wideGlyph = label == "ဋ္ဌ" || label == "၎င်း" || label == "ဏ္ဍ" || label == "စ္စ" || label == "ဂ္ဂ"
                     val longLabel = label.length > 2 && !wideGlyph
                     val size = if (isLandscape) { if (longLabel) 17f else 18f } else { if (longLabel) 14f else 21f }
                     textPaint.typeface = keyTypeface
@@ -1643,5 +1643,14 @@ class IosKeyboardView @JvmOverloads constructor(
             }
         }
         return null
+    }
+
+    override fun onDetachedFromWindow() {
+        longPressHandler.removeCallbacksAndMessages(null)
+        staticLayerBitmap?.recycle()
+        staticLayerBitmap = null
+        staticLayerCanvas = null
+        staticLayerValid = false
+        super.onDetachedFromWindow()
     }
 }
