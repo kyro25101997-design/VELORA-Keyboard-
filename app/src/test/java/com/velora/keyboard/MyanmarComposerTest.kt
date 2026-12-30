@@ -20,6 +20,7 @@ class MyanmarComposerTest {
             arrayOf(InputConnection::class.java)
         ) { _, method, args ->
             when (method.name) {
+                "beginBatchEdit", "endBatchEdit" -> true
                 "setComposingText" -> {
                     val replacement = args?.get(0)?.toString().orEmpty()
                     val start = if (composingStart >= 0) composingStart else buffer.length
