@@ -62,6 +62,7 @@ class NaraSarEngine(private val context: Context) {
     @Volatile private var inputName: String? = null
 
     @Volatile private var isRecording = false
+    @Volatile private var isTranscribing = false
     @Volatile private var isPreparing = false
     private val sampleLock = Any()
     private val recordedSamples = ArrayList<Float>()
@@ -69,6 +70,9 @@ class NaraSarEngine(private val context: Context) {
     private var recordingJob: Job? = null
 
     fun isRecordingNow(): Boolean = isRecording
+
+    /** Prevent model replacement while the voice engine is recording, loading, or decoding. */
+    fun isBusyForModelUpdate(): Boolean = isRecording || isPreparing || isTranscribing
 
     fun hasStoragePermission(): Boolean {
         val granted = when {
@@ -264,22 +268,33 @@ class NaraSarEngine(private val context: Context) {
         context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
 
+    @Synchronized
     fun stopAndTranscribe(
         onResult: (String) -> Unit,
         onError: (String) -> Unit
     ) {
+        // Keep the model-update guard active after microphone capture ends and
+        // until ONNX inference and decoding have fully completed.
+        isTranscribing = true
         stopRecorder()
         val samples = synchronized(sampleLock) { recordedSamples.toFloatArray() }
-        engineScope.launch(Dispatchers.Default) {
-            try {
-                check(samples.size >= SAMPLE_RATE / 2) { "VOICE_AUDIO_TOO_SHORT" }
-                val transcript = runInference(samples)
-                postMain { onResult(transcript) }
-            } catch (error: Exception) {
-                ErrorDiagnosticLogger.logSilent("Nara SAR ONNX inference error", error)
-                Log.e(TAG, "Transcription failed", error)
-                postMain { onError("VOICE_TRANSCRIPTION_FAILED") }
+        try {
+            engineScope.launch(Dispatchers.Default) {
+                try {
+                    check(samples.size >= SAMPLE_RATE / 2) { "VOICE_AUDIO_TOO_SHORT" }
+                    val transcript = runInference(samples)
+                    postMain { onResult(transcript) }
+                } catch (error: Exception) {
+                    ErrorDiagnosticLogger.logSilent("Nara SAR ONNX inference error", error)
+                    Log.e(TAG, "Transcription failed", error)
+                    postMain { onError("VOICE_TRANSCRIPTION_FAILED") }
+                } finally {
+                    isTranscribing = false
+                }
             }
+        } catch (error: Exception) {
+            isTranscribing = false
+            throw error
         }
     }
 
