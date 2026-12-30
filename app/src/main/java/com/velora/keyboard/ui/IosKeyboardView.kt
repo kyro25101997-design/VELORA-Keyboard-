@@ -281,7 +281,7 @@ class IosKeyboardView @JvmOverloads constructor(
         super.onSizeChanged(w, h, oldw, oldh)
         computeBounds(w.toFloat(), h.toFloat())
         invalidateKeycapCache()
-        cachedGlassShader = if (h > 0) {
+        cachedGlassShader = if (h > 0 && theme.bgColor != theme.bgGradientEndColor) {
             LinearGradient(
                 0f, 0f, 0f, h.toFloat(),
                 intArrayOf(theme.bgColor, theme.bgGradientEndColor),
@@ -597,8 +597,7 @@ class IosKeyboardView @JvmOverloads constructor(
 
     private fun drawKeyboardBackgroundAndHairline(canvas: Canvas, viewWidth: Float, viewHeight: Float) {
         if (theme.bgColor != theme.bgGradientEndColor) {
-            bgGradientPaint.shader = LinearGradient(0f, 0f, 0f, viewHeight,
-                theme.bgColor, theme.bgGradientEndColor, Shader.TileMode.CLAMP)
+            bgGradientPaint.shader = cachedGlassShader
             canvas.drawRect(0f, 0f, viewWidth, viewHeight, bgGradientPaint)
             bgGradientPaint.shader = null
         } else {
