@@ -79,6 +79,11 @@ class IosHandwritingView @JvmOverloads constructor(
     private val modelGateCardRect = RectF()
     private var strokeBitmap: Bitmap? = null
     private var strokeCanvas: Canvas? = null
+    private val modelGateTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
+    private var modelGateLayout: StaticLayout? = null
+    private var modelGateLayoutWidth = 0
+    private var modelGateTitle = AppStrings.text(context, "handwriting_title")
+    private var modelGateActionLabel = ""
 
     private val density = resources.displayMetrics.density
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -127,6 +132,23 @@ class IosHandwritingView @JvmOverloads constructor(
     private var pressedCandidateIndex = -1
 
     private val recognizeRunnable = Runnable { runHandwritingRecognition() }
+
+    private fun rebuildModelGateLayout() {
+        if (width <= 0) return
+        val textWidth = (width - 60f * density).toInt().coerceAtLeast(1)
+        if (modelGateLayout != null && modelGateLayoutWidth == textWidth) return
+        modelGateTextPaint.set(textPaint)
+        modelGateTextPaint.textAlign = Paint.Align.LEFT
+        modelGateTextPaint.textSize = 12f * density
+        modelGateLayout = StaticLayout.Builder
+            .obtain(modelGateMessage, 0, modelGateMessage.length, modelGateTextPaint, textWidth)
+            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .setIncludePad(false)
+            .setMaxLines(2)
+            .setEllipsize(TextUtils.TruncateAt.END)
+            .build()
+        modelGateLayoutWidth = textWidth
+    }
 
     private fun rebuildStrokeBitmap() {
         if (width <= 0 || height <= 0) return
@@ -185,6 +207,7 @@ class IosHandwritingView @JvmOverloads constructor(
             curX += bw + margin
         }
         rebuildStrokeBitmap()
+        rebuildModelGateLayout()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -299,38 +322,22 @@ class IosHandwritingView @JvmOverloads constructor(
 
             textPaint.color = Color.rgb(239, 246, 255)
             textPaint.textSize = 16f * density
-            canvas.drawText(AppStrings.text(context, "handwriting_title"), card.centerX(), card.top + 82f * density, textPaint)
+            canvas.drawText(modelGateTitle, card.centerX(), card.top + 82f * density, textPaint)
 
             textPaint.color = Color.rgb(177, 196, 220)
             textPaint.textSize = 12f * density
             val messageWidth = (card.width() - 32f * density).coerceAtLeast(1f * density)
-            val messageLayout = StaticLayout.Builder
-                .obtain(
-                    modelGateMessage,
-                    0,
-                    modelGateMessage.length,
-                    TextPaint(textPaint).apply {
-                        // StaticLayout positions text itself; inherit LEFT alignment,
-                        // not the parent canvas paint's CENTER alignment.
-                        textAlign = Paint.Align.LEFT
-                    },
-                    messageWidth.toInt().coerceAtLeast(1)
-                )
-                .setAlignment(Layout.Alignment.ALIGN_CENTER)
-                .setIncludePad(false)
-                .setMaxLines(2)
-                .setEllipsize(TextUtils.TruncateAt.END)
-                .build()
+            val messageLayout = modelGateLayout
             val messageTop = card.top + 105f * density
             canvas.save()
             // Keep both the checking status and model-required message inside the card.
             canvas.clipRect(card.left + 12f * density, messageTop, card.right - 12f * density, card.bottom - 48f * density)
             canvas.translate(card.centerX() - messageWidth / 2f, messageTop)
-            messageLayout.draw(canvas)
+            messageLayout?.draw(canvas)
             canvas.restore()
 
             val buttonTop = (card.bottom - 56f * density).coerceAtLeast(
-                messageTop + messageLayout.height + 10f * density
+                messageTop + (messageLayout?.height ?: 0) + 10f * density
             )
             val buttonWidth = (width - 64f * density).coerceAtLeast(120f * density)
             gateButtonRect.set(
@@ -346,14 +353,7 @@ class IosHandwritingView @JvmOverloads constructor(
             canvas.drawRoundRect(gateButtonRect, 13f * density, 13f * density, modelGatePaint)
             textPaint.color = Color.WHITE
             textPaint.textSize = 13f * density
-            val actionLabel = when (currentState) {
-                HandwritingState.NEEDS_DOWNLOAD -> AppStrings.text(context, "handwriting_download_button")
-                HandwritingState.DOWNLOADING -> AppStrings.text(context, "handwriting_downloading_button")
-                HandwritingState.CHECKING -> AppStrings.text(context, "handwriting_checking_button")
-                HandwritingState.ERROR -> AppStrings.text(context, "handwriting_try_again")
-                HandwritingState.READY -> ""
-            }
-            canvas.drawText(actionLabel, gateButtonRect.centerX(), gateButtonRect.centerY() - (textPaint.ascent() + textPaint.descent()) / 2f, textPaint)
+            canvas.drawText(modelGateActionLabel, gateButtonRect.centerX(), gateButtonRect.centerY() - (textPaint.ascent() + textPaint.descent()) / 2f, textPaint)
         }
     }
 
@@ -381,6 +381,17 @@ class IosHandwritingView @JvmOverloads constructor(
             HandwritingState.ERROR -> AppStrings.text(context, errorMessage ?: "handwriting_error")
             HandwritingState.READY -> AppStrings.text(context, if (isMyanmarMode) "handwriting_ready_my_status" else "handwriting_ready_en_status")
         }
+        modelGateActionLabel = when (state) {
+            HandwritingState.NEEDS_DOWNLOAD -> AppStrings.text(context, "handwriting_download_button")
+            HandwritingState.DOWNLOADING -> AppStrings.text(context, "handwriting_downloading_button")
+            HandwritingState.CHECKING -> AppStrings.text(context, "handwriting_checking_button")
+            HandwritingState.ERROR -> AppStrings.text(context, "handwriting_try_again")
+            HandwritingState.READY -> ""
+        }
+        modelGateTitle = AppStrings.text(context, "handwriting_title")
+        modelGateLayout = null
+        modelGateLayoutWidth = 0
+        rebuildModelGateLayout()
         if (state == HandwritingState.READY) statusHint = modelGateMessage
         invalidate()
     }
@@ -412,6 +423,7 @@ class IosHandwritingView @JvmOverloads constructor(
         this.theme = theme
         backgroundShader = null
         setBackgroundColor(theme.bgColor)
+        rebuildStrokeBitmap()
         invalidate()
     }
 
