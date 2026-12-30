@@ -296,6 +296,7 @@ class IosKeyboardView @JvmOverloads constructor(
     }
 
     private fun drawStaticKeyboardLayer(canvas: Canvas, rows: List<List<KeySpec>>) {
+        drawKeyboardBackgroundAndHairline(canvas, width.toFloat(), height.toFloat())
         shadowPaint.color = theme.keyShadowColor
         textPaint.color = theme.textColor
         hintPaint.color = theme.textColor
@@ -477,7 +478,6 @@ class IosKeyboardView @JvmOverloads constructor(
         pressedKey?.let(::preparePressedKeyTextPlacement)
         previewKey?.let(::preparePreviewBubble)
         activePopupKey?.let(::calculatePopupBounds)
-        invalidateStaticLayer()
         cachedGlassShader = if (h > 0 && theme.bgColor != theme.bgGradientEndColor) {
             LinearGradient(
                 0f, 0f, 0f, h.toFloat(),
@@ -488,6 +488,7 @@ class IosKeyboardView @JvmOverloads constructor(
         } else {
             null
         }
+        invalidateStaticLayer()
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -739,7 +740,6 @@ class IosKeyboardView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         try {
-            drawKeyboardBackgroundAndHairline(canvas, width.toFloat(), height.toFloat())
             val bitmap = staticLayerBitmap
             if (staticLayerValid && bitmap != null) {
                 canvas.drawBitmap(bitmap, 0f, 0f, null)
