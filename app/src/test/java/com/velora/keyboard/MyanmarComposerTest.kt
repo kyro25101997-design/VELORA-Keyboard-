@@ -78,6 +78,19 @@ class MyanmarComposerTest {
         assertEquals(3, batchBegins)
         assertEquals(3, batchEnds)
 
+        // Modifier normalization stays canonical even when marks arrive out of order.
+        MyanmarComposer.resetState()
+        buffer.clear()
+        composingStart = -1
+        composingEnd = -1
+        MyanmarComposer.commitMyanmarText(fakeIc, "\u1000")
+        MyanmarComposer.commitMyanmarText(fakeIc, "\u103E")
+        MyanmarComposer.commitMyanmarText(fakeIc, "\u1031")
+        MyanmarComposer.commitMyanmarText(fakeIc, "\u102F")
+        MyanmarComposer.commitMyanmarText(fakeIc, "\u1030")
+        MyanmarComposer.commitMyanmarText(fakeIc, "\u103B")
+        assertEquals("\u1000\u103B\u103E\u1031\u1030", buffer.toString())
+
         MyanmarComposer.resetState()
     }
 }
