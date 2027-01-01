@@ -1406,9 +1406,11 @@ class IosKeyboardView @JvmOverloads constructor(
                 for (pointerIndex in 0 until event.pointerCount) {
                     val pointerId = event.getPointerId(pointerIndex)
                     if (pointerId != primaryPointerId) {
+                        val currentSlot = findActivePointerSlot(pointerId)
+                        val currentKey = if (currentSlot >= 0) activePointerKeys[currentSlot] else null
                         storeActivePointer(
                             pointerId,
-                            findKey(event.getX(pointerIndex), event.getY(pointerIndex))
+                            findKey(event.getX(pointerIndex), event.getY(pointerIndex), currentKey)
                         )
                     }
                 }
@@ -1442,7 +1444,7 @@ class IosKeyboardView @JvmOverloads constructor(
                         invalidate()
                     }
                 } else {
-                    val hit = findKey(event.x, event.y)
+                    val hit = findKey(event.x, event.y, pressedKey)
                     if (hit !== pressedKey) {
                         longPressHandler.removeCallbacks(longPressRunnable)
                         previewKey = if (hit != null && !hit.isSpecial && hit.code != 32) hit else null
@@ -1640,15 +1642,66 @@ class IosKeyboardView @JvmOverloads constructor(
         }
     }
 
-    private fun findKey(x: Float, y: Float): KeySpec? {
+    /**
+     * Soft hit testing keeps the visible key geometry unchanged while accepting
+     * light touches just inside the gaps. Expanded hit regions stay smaller than
+     * half the normal key gap, so neighboring character keys do not overlap.
+     */
+    private fun findKey(x: Float, y: Float, preferredKey: KeySpec? = null): KeySpec? {
         val rows = layoutSpec?.rows ?: return null
+
+        // A real key face always wins over any soft-touch or lock region.
         for (row in rows) {
             for (key in row) {
                 if (isShifted && key.hideWhenShifted) continue
                 if (key.rect.contains(x, y)) return key
             }
         }
-        return null
+
+        // Small movement around the currently pressed key should not cause
+        // accidental rollover while the finger is still in the inter-key gap.
+        val lockSlop = 2.5f * density
+        if (preferredKey != null &&
+            !(isShifted && preferredKey.hideWhenShifted) &&
+            x >= preferredKey.rect.left - lockSlop &&
+            x <= preferredKey.rect.right + lockSlop &&
+            y >= preferredKey.rect.top - lockSlop &&
+            y <= preferredKey.rect.bottom + lockSlop
+        ) {
+            return preferredKey
+        }
+
+        // Accept a gentle edge touch, but keep the expansion conservative so
+        // adjacent keys remain separated. Choose the nearest eligible key.
+        val hitSlop = 1.5f * density
+        var bestKey: KeySpec? = null
+        var bestDistance = Float.MAX_VALUE
+        for (row in rows) {
+            for (key in row) {
+                if (isShifted && key.hideWhenShifted) continue
+                val rect = key.rect
+                if (x < rect.left - hitSlop || x > rect.right + hitSlop ||
+                    y < rect.top - hitSlop || y > rect.bottom + hitSlop
+                ) continue
+
+                val dx = when {
+                    x < rect.left -> rect.left - x
+                    x > rect.right -> x - rect.right
+                    else -> 0f
+                }
+                val dy = when {
+                    y < rect.top -> rect.top - y
+                    y > rect.bottom -> y - rect.bottom
+                    else -> 0f
+                }
+                val distance = dx * dx + dy * dy
+                if (distance < bestDistance) {
+                    bestDistance = distance
+                    bestKey = key
+                }
+            }
+        }
+        return bestKey
     }
 
     override fun onDetachedFromWindow() {
