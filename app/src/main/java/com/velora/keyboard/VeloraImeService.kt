@@ -124,6 +124,8 @@ class VeloraImeService : InputMethodService() {
     private var preferredLayoutId = "my_mm_ios"
     private var lastLanguageLayoutId: String = "my_mm_ios"
     private var expectedComposerSelection: Pair<Int, Int>? = null
+    // Reuse the request object on the per-keystroke InputConnection hot path.
+    private val extractedTextRequest = android.view.inputmethod.ExtractedTextRequest()
     private var isCommittingMyanmarText = false
     private var lastSpaceTapTime: Long = 0L
     private var isPasswordInput: Boolean = false
@@ -1087,7 +1089,7 @@ class VeloraImeService : InputMethodService() {
         } finally {
             isCommittingMyanmarText = false
         }
-        val extracted = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
+        val extracted = ic.getExtractedText(extractedTextRequest, 0)
         if (extracted != null && extracted.selectionStart >= 0) {
             expectedComposerSelection = extracted.selectionStart to extracted.selectionEnd
         }
@@ -1391,7 +1393,9 @@ class VeloraImeService : InputMethodService() {
         suggestionJob?.cancel()
         suggestionJob = suggestionScope.launch {
             try {
-                delay(24L)
+                // Keep prediction/candidate work off the immediate key-commit path.
+                // A short debounce coalesces rapid typing into one background update.
+                delay(48L)
                 if (currentPanel != ActivePanel.KEYBOARD || !::keyboardView.isInitialized) return@launch
                 if (isPasswordInput) {
                     keyboardView.showSuggestions(emptyList(), hasActiveTyping = false, forceSuggestions = true)
