@@ -59,6 +59,14 @@ object MyanmarComposer {
         expectingStackedConsonant = false
     }
 
+    /** Ends the editor composing span and clears the in-memory syllable. */
+    fun resetComposing(ic: InputConnection?) {
+        if (activeBuffer.isNotEmpty()) runCatching { ic?.finishComposingText() }
+        reset()
+    }
+
+    fun hasActiveSyllable(): Boolean = activeBuffer.isNotEmpty()
+
     // Keep the existing API for callers outside the cursor-move path.
     fun resetState() = reset()
 
@@ -245,29 +253,38 @@ object MyanmarComposer {
         }
 
         if (activeBuffer.isNotEmpty()) {
-            val len = activeBuffer.length
-            if (len >= 3 &&
-                activeBuffer[len - 1] == VIRAMA &&
-                activeBuffer[len - 2] == ASAT &&
-                activeBuffer[len - 3] == KINZI_NGA
-            ) {
-                activeBuffer.delete(len - 3, len)
-            } else if (len >= 2 &&
-                activeBuffer[len - 2] == VIRAMA &&
-                isConsonant(activeBuffer[len - 1])
-            ) {
-                activeBuffer.delete(len - 2, len)
-            } else {
-                activeBuffer.deleteCharAt(len - 1)
+            // The editor text at the current cursor is authoritative. Never
+            // delete from a stale in-memory syllable after cursor movement.
+            val composingText = activeBuffer.toString()
+            val actualBefore = ic.getTextBeforeCursor(composingText.length, 0)?.toString()
+            if (actualBefore == composingText) {
+                val len = activeBuffer.length
+                if (len >= 3 &&
+                    activeBuffer[len - 1] == VIRAMA &&
+                    activeBuffer[len - 2] == ASAT &&
+                    activeBuffer[len - 3] == KINZI_NGA
+                ) {
+                    activeBuffer.delete(len - 3, len)
+                } else if (len >= 2 &&
+                    activeBuffer[len - 2] == VIRAMA &&
+                    isConsonant(activeBuffer[len - 1])
+                ) {
+                    activeBuffer.delete(len - 2, len)
+                } else {
+                    activeBuffer.deleteCharAt(len - 1)
+                }
+
+                if (activeBuffer.isEmpty()) {
+                    ic.setComposingText("", 1)
+                    ic.finishComposingText()
+                } else {
+                    ic.setComposingText(activeBuffer.toString(), 1)
+                }
+                return
             }
 
-            if (activeBuffer.isEmpty()) {
-                ic.setComposingText("", 1)
-                ic.finishComposingText()
-            } else {
-                ic.setComposingText(activeBuffer.toString(), 1)
-            }
-            return
+            // Cursor no longer sits after this composing text.
+            resetComposing(ic)
         }
 
         val before = ic.getTextBeforeCursor(6, 0)?.toString() ?: ""
