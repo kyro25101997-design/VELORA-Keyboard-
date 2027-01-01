@@ -83,11 +83,11 @@ class MyanmarComposerTest {
         buffer.clear()
         composingStart = -1
         composingEnd = -1
-        MyanmarComposer.commitMyanmarText(fakeIc, "\\u1000")
-        MyanmarComposer.commitMyanmarText(fakeIc, "\\u1031")
-        assertEquals("\\u1000\\u1031", buffer.toString())
-        MyanmarComposer.commitMyanmarText(fakeIc, "\\u1001")
-        assertEquals("\\u1000\\u1031\\u1001", buffer.toString())
+        MyanmarComposer.commitMyanmarText(fakeIc, "\u1000")
+        MyanmarComposer.commitMyanmarText(fakeIc, "\u1031")
+        assertEquals("\u1000\u1031", buffer.toString())
+        MyanmarComposer.commitMyanmarText(fakeIc, "\u1001")
+        assertEquals("\u1000\u1031\u1001", buffer.toString())
 
         // Modifier normalization stays canonical even when marks arrive out of order.
         MyanmarComposer.resetState()
