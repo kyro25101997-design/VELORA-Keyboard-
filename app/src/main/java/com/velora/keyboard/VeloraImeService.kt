@@ -1077,9 +1077,10 @@ class VeloraImeService : InputMethodService() {
 
     private fun handleCommitCharacter(text: String) {
         val ic = currentInputConnection ?: return
-        isCommittingMyanmarText = isMyanmarActive && !isSymbolsActive
+        val isMyanmarInput = isMyanmarActive && !isSymbolsActive
+        isCommittingMyanmarText = isMyanmarInput
         try {
-            if (isCommittingMyanmarText) {
+            if (isMyanmarInput) {
                 MyanmarComposer.commitMyanmarText(ic, text)
             } else {
                 ic.commitText(text, 1)
@@ -1089,7 +1090,7 @@ class VeloraImeService : InputMethodService() {
         }
         // Avoid an expensive ExtractedText round-trip for English, symbols
         // and committed text; cursor tracking is needed only for active Myanmar.
-        if (isCommittingMyanmarText && MyanmarComposer.hasActiveSyllable()) {
+        if (isMyanmarInput && MyanmarComposer.hasActiveSyllable()) {
             val extracted = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
             if (extracted != null && extracted.selectionStart >= 0) {
                 expectedComposerSelection = extracted.selectionStart to extracted.selectionEnd
