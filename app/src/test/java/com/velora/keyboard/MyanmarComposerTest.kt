@@ -114,8 +114,12 @@ class MyanmarComposerTest {
         }
 
         assertSequence(
-            listOf("\u1000", "\u102F", "\u1004", "\u103A"),
-            "\u1000\u102F\u1004\u103A"
+            listOf("\u1021", "\u1000", "\u102F", "\u1014", "\u103A"),
+            "\u1021\u1000\u102F\u1014\u103A"
+        )
+        assertSequence(
+            listOf("\u1019", "\u103C", "\u1014", "\u103A", "\u1019", "\u102C", "\u1005", "\u102C"),
+            "\u1019\u103C\u1014\u103A\u1019\u102C\u1005\u102C"
         )
         assertSequence(
             listOf("\u1010", "\u103D", "\u1031"),
