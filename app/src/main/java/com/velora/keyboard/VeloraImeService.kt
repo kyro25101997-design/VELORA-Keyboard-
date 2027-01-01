@@ -1066,14 +1066,11 @@ class VeloraImeService : InputMethodService() {
                 expectedComposerSelection = null
             } else {
                 expectedComposerSelection = null
-                // Ignore ordinary composing updates; reset only when the cursor
-                // moved outside the editor-reported composing candidate range.
-                if (oldSelStart != newSelStart &&
-                    candidatesEnd >= 0 &&
-                    newSelStart != candidatesEnd
-                ) {
-                    MyanmarComposer.reset()
-                }
+                // An unmatched selection change is an editor/cursor move. Finish
+                // the old composing span before the next key is inserted at the
+                // new selection, so stale composing text cannot replace nearby text.
+                currentInputConnection?.finishComposingText()
+                MyanmarComposer.reset()
             }
         }
     }
