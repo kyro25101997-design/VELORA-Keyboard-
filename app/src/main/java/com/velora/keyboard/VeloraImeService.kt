@@ -1467,6 +1467,9 @@ class VeloraImeService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        // Do not leave a process-wide composer buffer or editor composing span behind.
+        MyanmarComposer.resetComposing(currentInputConnection)
+        expectedComposerSelection = null
         releaseFrameMetricsCollection()
         suggestionJob?.cancel()
         suggestionScope.cancel()
