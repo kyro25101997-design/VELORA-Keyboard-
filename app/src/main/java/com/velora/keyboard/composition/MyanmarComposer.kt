@@ -110,12 +110,15 @@ object MyanmarComposer {
         }
 
         if (ch == E_VOWEL) {
-            if (bufferHasConsonant()) {
-                commitActiveSyllableInternal(ic)
-            }
+            // Keep the E vowel in the current syllable. It is visually placed
+            // before the consonant in Myanmar, but Unicode order is normalized
+            // by normalizeSyllable() after every composing update.
             if (!activeBuffer.contains(E_VOWEL)) {
                 activeBuffer.append(E_VOWEL)
-                ic.setComposingText(activeBuffer.toString(), 1)
+                val normalized = normalizeSyllable(activeBuffer.toString())
+                activeBuffer.clear()
+                activeBuffer.append(normalized)
+                ic.setComposingText(normalized, 1)
             }
             return
         }
