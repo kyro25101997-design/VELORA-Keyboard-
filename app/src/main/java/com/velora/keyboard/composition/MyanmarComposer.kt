@@ -163,9 +163,15 @@ object MyanmarComposer {
         ic.commitText(input, 1)
     }
 
+    /**
+     * Normalize modifier order without building temporary lists/maps or sorting on
+     * every keystroke. Each modifier group keeps the last typed member, matching
+     * the previous slot-map behavior.
+     */
     private fun normalizeSyllable(syllable: String): String {
-        val basePart = StringBuilder()
-        val rawModifiers = mutableListOf<Char>()
+        val result = StringBuilder(syllable.length)
+        val modifierSlots = CharArray(11)
+        val unknownModifiers = StringBuilder()
 
         var i = 0
         if (syllable.length >= 3 &&
@@ -173,62 +179,38 @@ object MyanmarComposer {
             syllable[1] == ASAT &&
             syllable[2] == VIRAMA
         ) {
-            basePart.append(syllable.substring(0, 3))
+            result.append(KINZI_NGA).append(ASAT).append(VIRAMA)
             i = 3
         }
 
         while (i < syllable.length) {
             val c = syllable[i]
             if (isConsonant(c) || c == VIRAMA) {
-                basePart.append(c)
+                result.append(c)
             } else {
-                rawModifiers.add(c)
+                when (c) {
+                    '\u103B', '\u103C' -> modifierSlots[0] = c
+                    '\u103D' -> modifierSlots[1] = c
+                    '\u103E' -> modifierSlots[2] = c
+                    '\u1031' -> modifierSlots[3] = c
+                    '\u102D', '\u102E', '\u1032' -> modifierSlots[4] = c
+                    '\u102F', '\u1030' -> modifierSlots[5] = c
+                    '\u102C', '\u102B' -> modifierSlots[6] = c
+                    '\u1036' -> modifierSlots[7] = c
+                    '\u103A' -> modifierSlots[8] = c
+                    '\u1037' -> modifierSlots[9] = c
+                    '\u1038' -> modifierSlots[10] = c
+                    else -> if (unknownModifiers.indexOf(c) < 0) unknownModifiers.append(c)
+                }
             }
             i++
         }
 
-        val slotMap = LinkedHashMap<Int, Char>()
-        for (mod in rawModifiers) {
-            slotMap[modifierSlotGroup(mod)] = mod
+        for (modifier in modifierSlots) {
+            if (modifier != '\u0000') result.append(modifier)
         }
-
-        val sortedModifiers = slotMap.values.sortedBy { modifierPriority(it) }
-        return basePart.toString() + sortedModifiers.joinToString("")
-    }
-
-    private fun modifierSlotGroup(c: Char): Int = when (c) {
-        '\u103B', '\u103C' -> 1
-        '\u103D' -> 2
-        '\u103E' -> 3
-        '\u1031' -> 4
-        '\u102D', '\u102E', '\u1032' -> 5
-        '\u102F', '\u1030' -> 6
-        '\u102C', '\u102B' -> 7
-        '\u1036' -> 8
-        '\u103A' -> 9
-        '\u1037' -> 10
-        '\u1038' -> 11
-        else -> c.code
-    }
-
-    private fun modifierPriority(c: Char): Int = when (c) {
-        '\u103B' -> 10
-        '\u103C' -> 11
-        '\u103D' -> 12
-        '\u103E' -> 13
-        '\u1031' -> 20
-        '\u102D' -> 30
-        '\u102E' -> 31
-        '\u1032' -> 32
-        '\u102F' -> 40
-        '\u1030' -> 41
-        '\u102C' -> 50
-        '\u102B' -> 51
-        '\u1036' -> 60
-        '\u103A' -> 70
-        '\u1037' -> 80
-        '\u1038' -> 90
-        else -> 100
+        result.append(unknownModifiers)
+        return result.toString()
     }
 
     fun smartDelete(ic: InputConnection?) {
