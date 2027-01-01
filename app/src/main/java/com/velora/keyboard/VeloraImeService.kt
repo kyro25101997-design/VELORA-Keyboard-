@@ -1066,10 +1066,13 @@ class VeloraImeService : InputMethodService() {
                 expectedComposerSelection = null
             } else {
                 expectedComposerSelection = null
-                // Any external cursor/selection change invalidates our composing
-                // state, including editors that report candidatesEnd == -1.
-                if (oldSelStart != newSelStart || oldSelEnd != newSelEnd) {
-                    MyanmarComposer.resetComposing(currentInputConnection)
+                // Ignore ordinary composing updates; reset only when the cursor
+                // moved outside the editor-reported composing candidate range.
+                if (oldSelStart != newSelStart &&
+                    candidatesEnd >= 0 &&
+                    newSelStart != candidatesEnd
+                ) {
+                    MyanmarComposer.reset()
                 }
             }
         }
@@ -1077,10 +1080,9 @@ class VeloraImeService : InputMethodService() {
 
     private fun handleCommitCharacter(text: String) {
         val ic = currentInputConnection ?: return
-        val isMyanmarInput = isMyanmarActive && !isSymbolsActive
-        isCommittingMyanmarText = isMyanmarInput
+        isCommittingMyanmarText = isMyanmarActive && !isSymbolsActive
         try {
-            if (isMyanmarInput) {
+            if (isCommittingMyanmarText) {
                 MyanmarComposer.commitMyanmarText(ic, text)
             } else {
                 ic.commitText(text, 1)
@@ -1088,13 +1090,9 @@ class VeloraImeService : InputMethodService() {
         } finally {
             isCommittingMyanmarText = false
         }
-        // Avoid an expensive ExtractedText round-trip for English, symbols
-        // and committed text; cursor tracking is needed only for active Myanmar.
-        if (isMyanmarInput && MyanmarComposer.hasActiveSyllable()) {
-            val extracted = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
-            if (extracted != null && extracted.selectionStart >= 0) {
-                expectedComposerSelection = extracted.selectionStart to extracted.selectionEnd
-            }
+        val extracted = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
+        if (extracted != null && extracted.selectionStart >= 0) {
+            expectedComposerSelection = extracted.selectionStart to extracted.selectionEnd
         }
         onKeyTypedUpdateBar()
         // Non-keyboard input (for example handwriting candidates) has no outer key callback.
@@ -1467,9 +1465,6 @@ class VeloraImeService : InputMethodService() {
     }
 
     override fun onDestroy() {
-        // Do not leave a process-wide composer buffer or editor composing span behind.
-        MyanmarComposer.resetComposing(currentInputConnection)
-        expectedComposerSelection = null
         releaseFrameMetricsCollection()
         suggestionJob?.cancel()
         suggestionScope.cancel()

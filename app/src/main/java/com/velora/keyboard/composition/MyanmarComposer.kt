@@ -59,14 +59,6 @@ object MyanmarComposer {
         expectingStackedConsonant = false
     }
 
-    /** Ends the editor composing span and clears the in-memory syllable. */
-    fun resetComposing(ic: InputConnection?) {
-        if (activeBuffer.isNotEmpty()) runCatching { ic?.finishComposingText() }
-        reset()
-    }
-
-    fun hasActiveSyllable(): Boolean = activeBuffer.isNotEmpty()
-
     // Keep the existing API for callers outside the cursor-move path.
     fun resetState() = reset()
 
@@ -110,15 +102,12 @@ object MyanmarComposer {
         }
 
         if (ch == E_VOWEL) {
-            // Keep the E vowel in the current syllable. It is visually placed
-            // before the consonant in Myanmar, but Unicode order is normalized
-            // by normalizeSyllable() after every composing update.
+            if (bufferHasConsonant()) {
+                commitActiveSyllableInternal(ic)
+            }
             if (!activeBuffer.contains(E_VOWEL)) {
                 activeBuffer.append(E_VOWEL)
-                val normalized = normalizeSyllable(activeBuffer.toString())
-                activeBuffer.clear()
-                activeBuffer.append(normalized)
-                ic.setComposingText(normalized, 1)
+                ic.setComposingText(activeBuffer.toString(), 1)
             }
             return
         }
@@ -166,15 +155,9 @@ object MyanmarComposer {
         ic.commitText(input, 1)
     }
 
-    /**
-     * Normalize modifier order without building temporary lists/maps or sorting on
-     * every keystroke. Each modifier group keeps the last typed member, matching
-     * the previous slot-map behavior.
-     */
     private fun normalizeSyllable(syllable: String): String {
-        val result = StringBuilder(syllable.length)
-        val modifierSlots = CharArray(11)
-        val unknownModifiers = StringBuilder()
+        val basePart = StringBuilder()
+        val rawModifiers = mutableListOf<Char>()
 
         var i = 0
         if (syllable.length >= 3 &&
@@ -182,38 +165,62 @@ object MyanmarComposer {
             syllable[1] == ASAT &&
             syllable[2] == VIRAMA
         ) {
-            result.append(KINZI_NGA).append(ASAT).append(VIRAMA)
+            basePart.append(syllable.substring(0, 3))
             i = 3
         }
 
         while (i < syllable.length) {
             val c = syllable[i]
             if (isConsonant(c) || c == VIRAMA) {
-                result.append(c)
+                basePart.append(c)
             } else {
-                when (c) {
-                    '\u103B', '\u103C' -> modifierSlots[0] = c
-                    '\u103D' -> modifierSlots[1] = c
-                    '\u103E' -> modifierSlots[2] = c
-                    '\u1031' -> modifierSlots[3] = c
-                    '\u102D', '\u102E', '\u1032' -> modifierSlots[4] = c
-                    '\u102F', '\u1030' -> modifierSlots[5] = c
-                    '\u102C', '\u102B' -> modifierSlots[6] = c
-                    '\u1036' -> modifierSlots[7] = c
-                    '\u103A' -> modifierSlots[8] = c
-                    '\u1037' -> modifierSlots[9] = c
-                    '\u1038' -> modifierSlots[10] = c
-                    else -> if (unknownModifiers.indexOf(c) < 0) unknownModifiers.append(c)
-                }
+                rawModifiers.add(c)
             }
             i++
         }
 
-        for (modifier in modifierSlots) {
-            if (modifier != '\u0000') result.append(modifier)
+        val slotMap = LinkedHashMap<Int, Char>()
+        for (mod in rawModifiers) {
+            slotMap[modifierSlotGroup(mod)] = mod
         }
-        result.append(unknownModifiers)
-        return result.toString()
+
+        val sortedModifiers = slotMap.values.sortedBy { modifierPriority(it) }
+        return basePart.toString() + sortedModifiers.joinToString("")
+    }
+
+    private fun modifierSlotGroup(c: Char): Int = when (c) {
+        '\u103B', '\u103C' -> 1
+        '\u103D' -> 2
+        '\u103E' -> 3
+        '\u1031' -> 4
+        '\u102D', '\u102E', '\u1032' -> 5
+        '\u102F', '\u1030' -> 6
+        '\u102C', '\u102B' -> 7
+        '\u1036' -> 8
+        '\u103A' -> 9
+        '\u1037' -> 10
+        '\u1038' -> 11
+        else -> c.code
+    }
+
+    private fun modifierPriority(c: Char): Int = when (c) {
+        '\u103B' -> 10
+        '\u103C' -> 11
+        '\u103D' -> 12
+        '\u103E' -> 13
+        '\u1031' -> 20
+        '\u102D' -> 30
+        '\u102E' -> 31
+        '\u1032' -> 32
+        '\u102F' -> 40
+        '\u1030' -> 41
+        '\u102C' -> 50
+        '\u102B' -> 51
+        '\u1036' -> 60
+        '\u103A' -> 70
+        '\u1037' -> 80
+        '\u1038' -> 90
+        else -> 100
     }
 
     fun smartDelete(ic: InputConnection?) {
@@ -238,38 +245,29 @@ object MyanmarComposer {
         }
 
         if (activeBuffer.isNotEmpty()) {
-            // The editor text at the current cursor is authoritative. Never
-            // delete from a stale in-memory syllable after cursor movement.
-            val composingText = activeBuffer.toString()
-            val actualBefore = ic.getTextBeforeCursor(composingText.length, 0)?.toString()
-            if (actualBefore == composingText) {
-                val len = activeBuffer.length
-                if (len >= 3 &&
-                    activeBuffer[len - 1] == VIRAMA &&
-                    activeBuffer[len - 2] == ASAT &&
-                    activeBuffer[len - 3] == KINZI_NGA
-                ) {
-                    activeBuffer.delete(len - 3, len)
-                } else if (len >= 2 &&
-                    activeBuffer[len - 2] == VIRAMA &&
-                    isConsonant(activeBuffer[len - 1])
-                ) {
-                    activeBuffer.delete(len - 2, len)
-                } else {
-                    activeBuffer.deleteCharAt(len - 1)
-                }
-
-                if (activeBuffer.isEmpty()) {
-                    ic.setComposingText("", 1)
-                    ic.finishComposingText()
-                } else {
-                    ic.setComposingText(activeBuffer.toString(), 1)
-                }
-                return
+            val len = activeBuffer.length
+            if (len >= 3 &&
+                activeBuffer[len - 1] == VIRAMA &&
+                activeBuffer[len - 2] == ASAT &&
+                activeBuffer[len - 3] == KINZI_NGA
+            ) {
+                activeBuffer.delete(len - 3, len)
+            } else if (len >= 2 &&
+                activeBuffer[len - 2] == VIRAMA &&
+                isConsonant(activeBuffer[len - 1])
+            ) {
+                activeBuffer.delete(len - 2, len)
+            } else {
+                activeBuffer.deleteCharAt(len - 1)
             }
 
-            // Cursor no longer sits after this composing text.
-            resetComposing(ic)
+            if (activeBuffer.isEmpty()) {
+                ic.setComposingText("", 1)
+                ic.finishComposingText()
+            } else {
+                ic.setComposingText(activeBuffer.toString(), 1)
+            }
+            return
         }
 
         val before = ic.getTextBeforeCursor(6, 0)?.toString() ?: ""
