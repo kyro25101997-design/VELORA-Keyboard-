@@ -102,6 +102,38 @@ class MyanmarComposerTest {
         MyanmarComposer.commitMyanmarText(fakeIc, "\u103B")
         assertEquals("\u1000\u103B\u103E\u1031\u1030", buffer.toString())
 
+        // Common real-world Myanmar sequences must remain intact across syllable flushes.
+        fun assertSequence(keys: List<String>, expected: String) {
+            MyanmarComposer.resetState()
+            buffer.clear()
+            composingStart = -1
+            composingEnd = -1
+            keys.forEach { MyanmarComposer.commitMyanmarText(fakeIc, it) }
+            MyanmarComposer.commitActiveSyllable(fakeIc)
+            assertEquals(expected, buffer.toString())
+        }
+
+        assertSequence(
+            listOf("\u1000", "\u102F", "\u1004", "\u103A"),
+            "\u1000\u102F\u1004\u103A"
+        )
+        assertSequence(
+            listOf("\u1010", "\u103D", "\u1031"),
+            "\u1010\u103D\u1031"
+        )
+        assertSequence(
+            listOf("\u1011", "\u102F", "\u103A", "\u1015", "\u1031", "\u1038", "\u1015", "\u102B"),
+            "\u1011\u102F\u103A\u1015\u1031\u1038\u1015\u102B"
+        )
+        assertSequence(
+            listOf("\u1015", "\u1031", "\u102C", "\u103A", "\u101C", "\u102C", "\u1038"),
+            "\u1015\u1031\u102C\u103A\u101C\u102C\u1038"
+        )
+
+        // Standalone U+1030 and U+103E must be committed, never swallowed as state.
+        assertSequence(listOf("\u1030"), "\u1030")
+        assertSequence(listOf("\u103E"), "\u103E")
+
         MyanmarComposer.resetState()
     }
 }
