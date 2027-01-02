@@ -785,8 +785,9 @@ class IosKeyboardView @JvmOverloads constructor(
     }
 
     override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
+        android.os.Trace.beginSection("VELORA.keyboard.draw")
         try {
+            super.onDraw(canvas)
             val bitmap = staticLayerBitmap
             if (staticLayerValid && bitmap != null) {
                 canvas.drawBitmap(bitmap, 0f, 0f, null)
@@ -819,6 +820,8 @@ class IosKeyboardView @JvmOverloads constructor(
             }
         } catch (error: Exception) {
             ErrorDiagnosticLogger.logUi("Canvas draw failure in IosKeyboardView", error)
+        } finally {
+            android.os.Trace.endSection()
         }
     }
 
