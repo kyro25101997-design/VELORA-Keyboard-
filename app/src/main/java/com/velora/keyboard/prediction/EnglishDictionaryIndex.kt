@@ -82,7 +82,7 @@ internal class EnglishDictionaryIndex(words: List<String>) {
             val oldPrevious = previous
             previous = current
             current = oldPrevious
-            twoBack = oldPrevious
+            twoBack = oldPrevious.copyOf()
         }
         return previous[right.length]
     }
