@@ -71,8 +71,8 @@ class MyanmarLayoutValidationTest {
         )
         val fullStopKey = keys.single { it.optString("label") == "။" }
         assertEquals("Full-stop key keeps its original width", 1.35, fullStopKey.optDouble("weight"), 0.001)
-        val ၎င်းShiftKey = keys.single { it.optString("shift") == "၎င်း" }
-        assertEquals("၎င်း shifted key keeps standard key width", 1.0, ၎င်းShiftKey.optDouble("weight"), 0.001)
+        val shiftedLiteraryKey = keys.single { it.optString("shift") == "၎င်း" }
+        assertEquals("၎င်း shifted key keeps standard key width", 1.0, shiftedLiteraryKey.optDouble("weight"), 0.001)
 
         assertTrue("Missing Pali/literary keys", visibleValues.containsAll(expectedPali))
         assertTrue(
