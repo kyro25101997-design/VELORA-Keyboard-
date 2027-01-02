@@ -116,7 +116,11 @@ class VeloraImeService : InputMethodService() {
                     onInkRecognized = { ink ->
                         handwritingManager.recognize(ink) { candidates ->
                             if (candidates.isNotEmpty()) {
-                                handwritingView.post { handwritingView.showCandidates(candidates) }
+                                handwritingView.post {
+                                    if (currentPanel == ActivePanel.HANDWRITING) {
+                                        handwritingView.showCandidates(candidates)
+                                    }
+                                }
                             }
                         }
                     }
