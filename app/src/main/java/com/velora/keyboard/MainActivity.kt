@@ -314,7 +314,7 @@ class MainActivity : Activity() {
         panel.addView(logScroll, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
-        lateinit var dialog: AlertDialog
+        var dialog: AlertDialog? = null
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -345,7 +345,7 @@ class MainActivity : Activity() {
                 }
                 .show()
         }
-        val close = actionButton(AppStrings.text(this, "close"), "#1E293B") { dialog.dismiss() }
+        val close = actionButton(AppStrings.text(this, "close"), "#1E293B") { dialog?.dismiss() }
         actions.addView(copy, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(5) })
         actions.addView(clear, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(5) })
         actions.addView(close, LinearLayout.LayoutParams(0, dp(44), 0.75f))
@@ -368,9 +368,9 @@ class MainActivity : Activity() {
             }
         }
         refreshLogs()
-        dialog.show()
-        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        dialog.window?.setLayout(
+        dialog?.show()
+        dialog?.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog?.window?.setLayout(
             android.view.WindowManager.LayoutParams.MATCH_PARENT,
             android.view.WindowManager.LayoutParams.MATCH_PARENT
         )
