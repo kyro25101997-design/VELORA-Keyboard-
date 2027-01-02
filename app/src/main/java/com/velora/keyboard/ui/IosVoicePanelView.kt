@@ -137,8 +137,9 @@ class IosVoicePanelView @JvmOverloads constructor(
 
         statusText = TextView(context).apply {
             text = ""
-            textSize = 14f
+            textSize = 12f
             gravity = Gravity.CENTER
+            maxLines = 2
             visibility = View.GONE
         }
         timerText = TextView(context).apply {
@@ -364,7 +365,7 @@ class IosVoicePanelView @JvmOverloads constructor(
      */
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        if (h <= 0 || !::micButton.isInitialized) return
+        if (h <= 0) return
 
         val panelHeightDp = h / density
         val scale = (panelHeightDp / 240f).coerceIn(0.78f, 1.08f)
@@ -401,7 +402,22 @@ class IosVoicePanelView @JvmOverloads constructor(
                 waveView.layoutParams = params
             }
         }
+        statusText.textSize = (11f + scale).coerceIn(11f, 13f)
         timerText.textSize = (11f + scale).coerceIn(11f, 12f)
+        (getChildAt(1)?.layoutParams as? LayoutParams)?.let { params ->
+            val top = (dp(6) * scale).toInt()
+            if (params.topMargin != top) {
+                params.topMargin = top
+                getChildAt(1).layoutParams = params
+            }
+        }
+        for (index in 0 until controlsRow.childCount) {
+            (controlsRow.getChildAt(index) as? TextView)?.let { button ->
+                button.textSize = (10f + scale).coerceIn(10f, 11f)
+                button.setPadding((dp(12) * scale).toInt(), (dp(6) * scale).toInt(),
+                    (dp(12) * scale).toInt(), (dp(6) * scale).toInt())
+            }
+        }
         (controlsRow.layoutParams as? LayoutParams)?.let { params ->
             val top = (dp(2) * scale).toInt()
             if (params.topMargin != top) {
