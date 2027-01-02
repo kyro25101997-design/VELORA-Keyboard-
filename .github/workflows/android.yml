@@ -37,6 +37,9 @@ jobs:
           python -m pip install --disable-pip-version-check --no-cache-dir gdown pyarrow
           python tools/build_dictionary_database.py
 
+      - name: Download and compile full Myanmar and Pali dictionaries
+        run: python3 scripts/build_dictionary_corpora.py
+
       - name: Run Unit Tests
         shell: bash
         run: |
