@@ -623,7 +623,7 @@ class IosKeyboardView @JvmOverloads constructor(
 
     private fun getKeyLabelTextSize(label: String, longLabel: Boolean): Float {
         // Keep ိ and ီ aligned with regular key labels instead of enlarging them as small marks.
-        if (label == "\u102D" || label == "\u102E") return if (isLandscape) 18f else 21f
+        if (label == "\u102D" || label == "\u102E") return if (isLandscape) 20f else 23f
         if (isMyanmarSmallMarkLabel(label)) return if (isLandscape) 20f else 25f
         // ၎င်း is a long shifted label; keep it visually balanced in both orientations.
         if (label == "၎င်း") return if (isLandscape) 17f else 19f
