@@ -25,6 +25,12 @@ class EnglishDictionaryIndexTest {
     }
 
     @Test
+    fun oneEditSpellingCorrectionIsAvailable() {
+        val index = EnglishDictionaryIndex(listOf("color", "colour", "collar", "banana"))
+        assertTrue(index.findCorrections("colur", 1, 3).contains("color"))
+    }
+
+    @Test
     fun nonMatchingPrefixReturnsNoResults() {
         val index = EnglishDictionaryIndex(listOf("hello", "world"))
         assertTrue(index.findPrefix("xyz", 3).isEmpty())
