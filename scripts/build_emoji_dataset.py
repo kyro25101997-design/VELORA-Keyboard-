@@ -105,9 +105,11 @@ def build_dataset(source: str) -> dict:
     symbols = groups.get("Symbols", [])
     heart_set = set(HEART_EMOJIS)
     ordered_hearts = [emoji for emoji in HEART_EMOJIS if emoji in symbols]
-    groups["Symbols"] = ordered_hearts + [emoji for emoji in symbols if emoji not in heart_set]
+    groups["Symbols"][:] = ordered_hearts + [emoji for emoji in symbols if emoji not in heart_set]
 
     visible = {emoji for values in groups.values() for emoji in values}
+    if "\U0001FACD" not in visible:
+        raise RuntimeError("Official Unicode emoji-test.txt is missing Unicode 17.0 Orca (U+1FACD)")
     variants = {base: values for base, values in variants.items() if base in visible}
     return {
         "source": SOURCE_URL,
