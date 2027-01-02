@@ -132,9 +132,6 @@ class VeloraImeService : InputMethodService() {
                         }
                     }
                     onKeyAction = { code ->
-                        if (code == -5) {
-                            handwritingView.commitCurrentCandidateOnce()
-                        }
                         handleKeyAction(code, null)
                     }
                     isMyanmarMode = isMyanmarActive
