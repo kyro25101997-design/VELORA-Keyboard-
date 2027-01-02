@@ -262,34 +262,47 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(8), dp(18), dp(12))
         }
+        fun createSpinnerAdapter(items: List<String>): ArrayAdapter<String> =
+            object : ArrayAdapter<String>(this@MainActivity, android.R.layout.simple_spinner_item, items) {
+                private fun styledText(position: Int, convertView: View?, parent: android.view.ViewGroup?): View {
+                    return (convertView as? TextView ?: TextView(this@MainActivity)).apply {
+                        text = items[position]
+                        textSize = 14f
+                        setTextColor(Color.parseColor("#F8FAFC"))
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(dp(12), dp(8), dp(12), dp(8))
+                        background = roundedBackground("#172235", 10, "#334155")
+                    }
+                }
+                override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup?): View =
+                    styledText(position, convertView, parent)
+                override fun getDropDownView(position: Int, convertView: View?, parent: android.view.ViewGroup?): View =
+                    styledText(position, convertView, parent)
+            }
         val languageSpinner = Spinner(this).apply {
-            adapter = ArrayAdapter(
-                this@MainActivity,
-                android.R.layout.simple_spinner_dropdown_item,
-                listOf(
-                    AppStrings.text(this@MainActivity, "custom_words_language_my"),
-                    AppStrings.text(this@MainActivity, "custom_words_language_pali"),
-                    AppStrings.text(this@MainActivity, "custom_words_language_en")
-                )
-            ).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+            adapter = createSpinnerAdapter(listOf(
+                AppStrings.text(this@MainActivity, "custom_words_language_my"),
+                AppStrings.text(this@MainActivity, "custom_words_language_pali"),
+                AppStrings.text(this@MainActivity, "custom_words_language_en")
+            ))
+            background = roundedBackground("#172235", 10, "#334155")
         }
         val typeSpinner = Spinner(this).apply {
-            adapter = ArrayAdapter(
-                this@MainActivity,
-                android.R.layout.simple_spinner_dropdown_item,
-                listOf(
-                    AppStrings.text(this@MainActivity, "custom_words_direct"),
-                    AppStrings.text(this@MainActivity, "custom_words_shortcut")
-                )
-            ).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+            adapter = createSpinnerAdapter(listOf(
+                AppStrings.text(this@MainActivity, "custom_words_direct"),
+                AppStrings.text(this@MainActivity, "custom_words_shortcut")
+            ))
+            background = roundedBackground("#172235", 10, "#334155")
         }
-        fun addLabel(value: String) {
-            content.addView(TextView(this).apply {
+        fun addLabel(value: String): TextView {
+            val label = TextView(this).apply {
                 text = value
                 textSize = 12f
                 setTextColor(Color.parseColor("#CBD5E1"))
                 setPadding(0, dp(9), 0, dp(5))
-            })
+            }
+            content.addView(label)
+            return label
         }
         fun createInput(hint: String, multiline: Boolean = false): EditText =
             EditText(this).apply {
@@ -318,7 +331,7 @@ class MainActivity : Activity() {
         addLabel(AppStrings.text(this, "custom_words_key_label"))
         val keyInput = createInput(AppStrings.text(this, "custom_words_word_hint"))
         content.addView(keyInput, LinearLayout.LayoutParams(-1, -2))
-        addLabel(AppStrings.text(this, "custom_words_phrase_label"))
+        val phraseLabel = addLabel(AppStrings.text(this, "custom_words_phrase_label"))
         val phraseInput = createInput(AppStrings.text(this, "custom_words_phrase_hint"), multiline = true)
         content.addView(phraseInput, LinearLayout.LayoutParams(-1, -2))
 
@@ -357,6 +370,9 @@ class MainActivity : Activity() {
                 row.addView(Button(this).apply {
                     text = AppStrings.text(this@MainActivity, "custom_words_delete")
                     textSize = 9f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(Color.parseColor("#F8FAFC"))
+                    background = roundedBackground("#1E293B", 10, "#334155")
                     setOnClickListener {
                         manager.delete(entry.key, entry.language)
                         refreshEntries()
@@ -371,6 +387,9 @@ class MainActivity : Activity() {
 
         val addButton = Button(this).apply {
             text = AppStrings.text(this@MainActivity, "custom_words_add")
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            background = roundedBackground("#2563EB", 12)
             setOnClickListener {
                 val key = keyInput.text.toString()
                 val language = when (languageSpinner.selectedItemPosition) {
@@ -405,6 +424,9 @@ class MainActivity : Activity() {
         val exportButton = Button(this).apply {
             text = AppStrings.text(this@MainActivity, "custom_words_export")
             textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#F8FAFC"))
+            background = roundedBackground("#1E293B", 10, "#334155")
             setOnClickListener {
                 val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
                 clipboard.setPrimaryClip(ClipData.newPlainText("VELORA Custom Words", manager.exportJson()))
@@ -414,6 +436,9 @@ class MainActivity : Activity() {
         val importButton = Button(this).apply {
             text = AppStrings.text(this@MainActivity, "custom_words_import")
             textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#F8FAFC"))
+            background = roundedBackground("#1E293B", 10, "#334155")
             setOnClickListener {
                 val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
                 val json = clipboard.primaryClip
@@ -453,13 +478,19 @@ class MainActivity : Activity() {
                 id: Long
             ) {
                 val shortcut = position == 1
-                phraseInput.visibility = if (shortcut) View.VISIBLE else View.GONE
+                val phraseVisibility = if (shortcut) View.VISIBLE else View.GONE
+                phraseLabel.visibility = phraseVisibility
+                phraseInput.visibility = phraseVisibility
                 keyInput.hint = AppStrings.text(
                     this@MainActivity,
                     if (shortcut) "custom_words_shortcut_hint" else "custom_words_word_hint"
                 )
             }
         }
+
+        val initialShortcut = typeSpinner.selectedItemPosition == 1
+        phraseLabel.visibility = if (initialShortcut) View.VISIBLE else View.GONE
+        phraseInput.visibility = if (initialShortcut) View.VISIBLE else View.GONE
 
         val scroll = ScrollView(this).apply {
             isFillViewport = false
@@ -471,6 +502,14 @@ class MainActivity : Activity() {
             .setNegativeButton(AppStrings.text(this, "close"), null)
             .create()
         dialog.setOnDismissListener { manager.close() }
+        dialog.setOnShowListener {
+            dialog.window?.setBackgroundDrawable(roundedBackground("#121D2E", 18, "#334155"))
+            dialog.findViewById<TextView>(android.R.id.alertTitle)?.setTextColor(Color.parseColor("#F8FAFC"))
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.apply {
+                setTextColor(Color.parseColor("#38BDF8"))
+                typeface = Typeface.DEFAULT_BOLD
+            }
+        }
         refreshEntries()
         dialog.show()
     }
