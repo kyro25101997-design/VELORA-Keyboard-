@@ -14,17 +14,6 @@ class MyanmarLayoutValidationTest {
     }
 
     private fun allKeyObjects(layout: JSONObject): List<JSONObject> {
-        val expectedSmallMarks = setOf(
-            "ီ", "ဲ", "ှ", "င်္", "ွ", "ွှ", "ိ",
-            "်", "့", "ြ", "ံ", "ု", "ူ"
-        )
-        assertTrue(
-            "All 13 Myanmar mark keys must remain available",
-            visibleValues.containsAll(expectedSmallMarks)
-        )
-        val fullStopKey = keys.single { it.optString("label") == "။" }
-        assertEquals("Full-stop key must use standard key width", 1.0, fullStopKey.optDouble("weight"), 0.001)
-
         val rows = layout.getJSONArray("rows")
         val keys = mutableListOf<JSONObject>()
         for (rowIndex in 0 until rows.length()) {
@@ -71,6 +60,18 @@ class MyanmarLayoutValidationTest {
             )
         }
         val visibleValues = allPrimaryValues.toSet()
+
+        val expectedSmallMarks = setOf(
+            "ီ", "ဲ", "ှ", "င်္", "ွ", "ွှ", "ိ",
+            "်", "့", "ြ", "ံ", "ု", "ူ"
+        )
+        assertTrue(
+            "All 13 Myanmar mark keys must remain available",
+            visibleValues.containsAll(expectedSmallMarks)
+        )
+        val fullStopKey = keys.single { it.optString("label") == "။" }
+        assertEquals("Full-stop key must use standard key width", 1.0, fullStopKey.optDouble("weight"), 0.001)
+
         assertTrue("Missing Pali/literary keys", visibleValues.containsAll(expectedPali))
         assertTrue(
             "Duplicate primary values across Normal/Shifted layers: ${duplicateValues(allPrimaryValues)}",
