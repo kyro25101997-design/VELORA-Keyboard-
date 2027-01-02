@@ -151,9 +151,9 @@ def cached_fetch_bytes(url: str, label: str, suffix: str = ".zip") -> bytes:
 
 
 def add_collection_wordlists(counters: dict[str, Counter[str]], statuses: dict[str, str]) -> None:
-    # chanmratekoko is a collection/index repository; its README points to the
-    # MIT-licensed myanmartools wordlists rather than the guessed paths
-    # myanmar-data/*.txt and myanmar-names/*.txt (those paths do not exist).
+    # chanmratekoko is a collection/index repository. The guessed paths
+    # myanmar-data/myanmar-words.txt and myanmar-names/myanmar-names.txt do
+    # not exist; import the actual Burmese wordlists and name files in its tree.
     try:
         index_text = cached_fetch(
             "https://raw.githubusercontent.com/chanmratekoko/Awesome-Myanmar-Wordlists-Dictionary-Collection/master/README.md",
@@ -162,6 +162,54 @@ def add_collection_wordlists(counters: dict[str, Counter[str]], statuses: dict[s
         if "myanmartools/myanmar-words" not in index_text:
             raise RuntimeError("collection README no longer references myanmartools wordlists")
         statuses["chanmratekoko_collection_index"] = "OK index verified"
+
+        archive_url = "https://codeload.github.com/chanmratekoko/Awesome-Myanmar-Wordlists-Dictionary-Collection/zip/refs/heads/master"
+        archive_bytes = cached_fetch_bytes(archive_url, "chanmratekoko_collection")
+        tokens = 0
+        files = 0
+        with zipfile.ZipFile(io.BytesIO(archive_bytes)) as archive:
+            names = archive.namelist()
+            selected = [
+                name for name in names
+                if (
+                    "/myanmar-names/" in name.lower()
+                    and name.lower().endswith((".txt", ".json"))
+                ) or name.lower().endswith((
+                    "/mydict-common-words.txt",
+                    "/mydict-mmnlp-words.txt",
+                ))
+            ]
+            if not selected:
+                raise RuntimeError("no Burmese word/name resources found in collection archive")
+            for name in selected:
+                raw = archive.read(name).decode("utf-8-sig", errors="replace")
+                if name.lower().endswith(".json"):
+                    def walk_json(value: object) -> int:
+                        count = 0
+                        if isinstance(value, str):
+                            return add_tokens(value, counters["my"], 15)
+                        if isinstance(value, dict):
+                            for key, item in value.items():
+                                count += add_tokens(str(key), counters["my"], 15)
+                                count += walk_json(item)
+                        elif isinstance(value, list):
+                            for item in value:
+                                count += walk_json(item)
+                        return count
+                    tokens += walk_json(json.loads(raw))
+                else:
+                    for line in raw.splitlines():
+                        head = re.split(r"[\t=|:–—-]", line, maxsplit=1)[0]
+                        tokens += add_tokens(head, counters["my"], 15)
+                files += 1
+        statuses["chanmratekoko_wordlists"] = f"OK files={files} tokens={tokens}"
+        print(f"CHANMRATEKOKO_FILES={files} MY_TOKENS={tokens}")
+    except Exception as error:
+        statuses["chanmratekoko_wordlists"] = f"FAILED {type(error).__name__}: {error}"
+        print(f"SOURCE_FAILED=chanmratekoko_wordlists error={error}", file=sys.stderr)
+
+    # The collection also links the MIT-licensed myanmartools POS wordlists.
+    try:
         archive_url = "https://codeload.github.com/myanmartools/myanmar-words/zip/refs/heads/master"
         archive_bytes = cached_fetch_bytes(archive_url, "myanmartools_wordlists")
         tokens = 0
@@ -180,10 +228,105 @@ def add_collection_wordlists(counters: dict[str, Counter[str]], statuses: dict[s
                     tokens += add_tokens(head, counters["my"], 15)
                 files += 1
         statuses["myanmartools_wordlists"] = f"OK files={files} tokens={tokens} license=MIT"
-        print(f"MYANMARTOOLS_FILES={files} MYANMARTOOLS_MY_TOKENS={tokens}")
+        print(f"MYANMARTOOLS_FILES={files} MY_TOKENS={tokens}")
     except Exception as error:
         statuses["myanmartools_wordlists"] = f"FAILED {type(error).__name__}: {error}"
         print(f"SOURCE_FAILED=myanmartools_wordlists error={error}", file=sys.stderr)
+
+
+def add_bthar_index(counters: dict[str, Counter[str]], statuses: dict[str, str]) -> None:
+    url = "https://raw.githubusercontent.com/bthar-mx/tipitaka-abhidhana/main/docs/index-additions.tsv"
+    try:
+        text = cached_fetch(url, "bthar_tipitaka_index_additions")
+        reader = csv.DictReader(text.splitlines(), delimiter="\t")
+        rows = 0
+        tokens = 0
+        if not reader.fieldnames or "headword" not in reader.fieldnames:
+            raise RuntimeError(f"TSV has no headword column: {reader.fieldnames}")
+        for row in reader:
+            rows += 1
+            tokens += add_tokens(row.get("headword"), counters["pali"], 10)
+        statuses["bthar_tipitaka_index_additions"] = f"OK rows={rows} tokens={tokens}"
+        print(f"BTHAR_ROWS={rows} PALI_TOKENS={tokens}")
+    except Exception as error:
+        statuses["bthar_tipitaka_index_additions"] = f"FAILED {type(error).__name__}: {error}"
+        print(f"SOURCE_FAILED=bthar_tipitaka_index_additions error={error}", file=sys.stderr)
+
+
+def add_sqlite_headwords(db_path: Path, label: str, weight: int,
+                         counters: dict[str, Counter[str]], statuses: dict[str, str]) -> None:
+    connection = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    try:
+        tables = [
+            row[0] for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+            )
+        ]
+        total_rows = 0
+        total_tokens = 0
+        matched_columns = 0
+        for table in tables:
+            escaped_table = table.replace('"', '""')
+            columns = [
+                row[1] for row in connection.execute(f'PRAGMA table_info("{escaped_table}")')
+            ]
+            for column in columns:
+                if column.lower() not in {"word", "headword", "pali_word", "lemma"}:
+                    continue
+                matched_columns += 1
+                escaped_column = column.replace('"', '""')
+                cursor = connection.execute(f'SELECT "{escaped_column}" FROM "{escaped_table}"')
+                while True:
+                    batch = cursor.fetchmany(2000)
+                    if not batch:
+                        break
+                    for (value,) in batch:
+                        total_rows += 1
+                        total_tokens += add_tokens(value, counters["pali"], weight)
+        if matched_columns == 0:
+            raise RuntimeError(f"no word/headword columns found in {db_path.name}")
+        statuses[label] = f"OK word_columns={matched_columns} rows={total_rows} tokens={total_tokens}"
+        print(f"{label.upper()}_ROWS={total_rows} PALI_TOKENS={total_tokens}")
+    finally:
+        connection.close()
+
+
+def add_pndaza_databases(counters: dict[str, Counter[str]], statuses: dict[str, str]) -> None:
+    # Cross-platform repository bundles the same searchable words table used by
+    # the official app. Keep the raw DB in the Actions cache, not the APK.
+    try:
+        url = "https://raw.githubusercontent.com/pndaza/tipitaka_abidan_cross_platform/master/assets/database/tipitaka_abidan.db"
+        data = cached_fetch_bytes(url, "pndaza_cross_platform_abidan", ".db")
+        db_path = CACHE_DIR / "pndaza_cross_platform_abidan.db"
+        if not db_path.exists() or db_path.stat().st_size != len(data):
+            db_path.write_bytes(data)
+        add_sqlite_headwords(db_path, "pndaza_cross_platform_db", 50, counters, statuses)
+    except Exception as error:
+        statuses["pndaza_cross_platform_db"] = f"FAILED {type(error).__name__}: {error}"
+        print(f"SOURCE_FAILED=pndaza_cross_platform_db error={error}", file=sys.stderr)
+
+    # The Android repository links its original multi-source SQLite database
+    # through Google Drive. Download it once and reuse it from the Actions cache.
+    try:
+        import gdown
+        drive_db = CACHE_DIR / "pndaza_android_dictionary.db"
+        if not drive_db.exists() or time.time() - drive_db.stat().st_mtime >= CACHE_TTL_SECONDS:
+            temp_db = drive_db.with_suffix(".db.tmp")
+            if temp_db.exists():
+                temp_db.unlink()
+            downloaded = gdown.download(
+                id="1xAAMVPrIBPpmb7VeI1k_Zl9WiTgwoVY8",
+                output=str(temp_db),
+                quiet=False,
+            )
+            if not downloaded or not temp_db.exists() or temp_db.stat().st_size == 0:
+                raise RuntimeError("Google Drive returned no Pndaza Android dictionary database")
+            temp_db.replace(drive_db)
+        add_sqlite_headwords(drive_db, "pndaza_android_db", 40, counters, statuses)
+    except Exception as error:
+        statuses["pndaza_android_db"] = f"FAILED {type(error).__name__}: {error}"
+        print(f"SOURCE_FAILED=pndaza_android_db error={error}", file=sys.stderr)
+
 
 
 def add_huggingface_jsonl(counters: dict[str, Counter[str]], statuses: dict[str, str]) -> None:
@@ -318,6 +461,8 @@ def main() -> int:
             continue
         add_text_source(label, url, lang, weight, counters, statuses)
     add_collection_wordlists(counters, statuses)
+    add_bthar_index(counters, statuses)
+    add_pndaza_databases(counters, statuses)
     add_huggingface_jsonl(counters, statuses)
     datarrx_rows = add_datarrx(counters, statuses)
     add_repository_dictionaries(counters)
