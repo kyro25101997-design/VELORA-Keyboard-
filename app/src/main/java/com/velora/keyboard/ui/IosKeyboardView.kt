@@ -212,40 +212,42 @@ class IosKeyboardView @JvmOverloads constructor(
     private val pressedTextRect = RectF()
 
     private fun invalidateStaticLayer(rebuildNow: Boolean = true) {
+        // Keep the last complete bitmap alive until its replacement is ready.
+        // onDraw() will synchronously rebuild or draw the keyboard directly.
         isStaticLayerDirty = true
         staticLayerValid = false
-        staticLayerCanvas = null
-        staticLayerBitmap?.recycle()
-        staticLayerBitmap = null
         if (rebuildNow && width > 0 && height > 0) rebuildStaticLayer()
     }
 
     private fun rebuildStaticLayer() {
         val rows = layoutSpec?.rows ?: return
         if (width <= 0 || height <= 0) return
+        var replacement: Bitmap? = null
         try {
-            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-            val layerCanvas = Canvas(bitmap)
+            replacement = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val replacementCanvas = Canvas(replacement)
             cachedTextWidths.clear()
             cachedTextBounds.clear()
             cacheTextMetrics(rows)
             cacheKeyMetrics(rows)
-            drawStaticKeyboardLayer(layerCanvas, rows)
-            staticLayerBitmap?.recycle()
-            staticLayerBitmap = bitmap
-            staticLayerCanvas = layerCanvas
+            drawStaticKeyboardLayer(replacementCanvas, rows)
+
+            // Publish the complete replacement first; only then release the old bitmap.
+            val previous = staticLayerBitmap
+            staticLayerBitmap = replacement
+            staticLayerCanvas = replacementCanvas
+            replacement = null
             isStaticLayerDirty = false
             staticLayerValid = true
+            if (previous != null && previous !== staticLayerBitmap && !previous.isRecycled) {
+                previous.recycle()
+            }
         } catch (_: OutOfMemoryError) {
-            staticLayerBitmap?.recycle()
-            staticLayerBitmap = null
-            staticLayerCanvas = null
+            replacement?.takeIf { !it.isRecycled }?.recycle()
             isStaticLayerDirty = true
             staticLayerValid = false
         } catch (_: RuntimeException) {
-            staticLayerBitmap?.recycle()
-            staticLayerBitmap = null
-            staticLayerCanvas = null
+            replacement?.takeIf { !it.isRecycled }?.recycle()
             isStaticLayerDirty = true
             staticLayerValid = false
         }
@@ -793,9 +795,15 @@ class IosKeyboardView @JvmOverloads constructor(
         android.os.Trace.beginSection("VELORA.keyboard.draw")
         try {
             super.onDraw(canvas)
+            if (isStaticLayerDirty || !staticLayerValid || staticLayerBitmap == null) {
+                rebuildStaticLayer()
+            }
             val bitmap = staticLayerBitmap
-            if (staticLayerValid && bitmap != null) {
+            if (staticLayerValid && bitmap != null && !bitmap.isRecycled) {
                 canvas.drawBitmap(bitmap, 0f, 0f, null)
+            } else {
+                // Never leave the keyboard blank if bitmap allocation/rebuild fails.
+                layoutSpec?.rows?.let { rows -> drawStaticKeyboardLayer(canvas, rows) }
             }
             ensureTopBarLayer()
             val topBarBitmap = topBarLayerBitmap
