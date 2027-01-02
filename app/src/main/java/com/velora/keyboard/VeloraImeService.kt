@@ -1110,7 +1110,12 @@ class VeloraImeService : InputMethodService() {
         } catch (t: Throwable) {
             ErrorDiagnosticLogger.logUi("Panel switch failed: $target", t)
             // Keep the IME window alive even if a panel cannot be inflated or attached.
+            val shouldStopVoice = currentPanel == ActivePanel.VOICE
             runCatching {
+                if (shouldStopVoice && voicePanelViewDelegate.isInitialized()) {
+                    voicePanelView.stopListening()
+                    isVoiceRecording = false
+                }
                 currentPanel = ActivePanel.KEYBOARD
                 if (::keyboardView.isInitialized) {
                     (keyboardView.layoutParams as? LinearLayout.LayoutParams)?.let { params ->
@@ -1124,10 +1129,6 @@ class VeloraImeService : InputMethodService() {
                 if (clipboardPanelViewDelegate.isInitialized()) clipboardPanelView.visibility = View.GONE
                 if (voicePanelViewDelegate.isInitialized()) voicePanelView.visibility = View.GONE
                 if (paliPanelViewDelegate.isInitialized()) paliPanelView.visibility = View.GONE
-                if (currentPanel == ActivePanel.VOICE && voicePanelViewDelegate.isInitialized()) {
-                    voicePanelView.stopListening()
-                    isVoiceRecording = false
-                }
                 if (::keyboardView.isInitialized) {
                     applyActiveLayout("PANEL_SWITCH_FALLBACK")
                     updateSuggestions()
