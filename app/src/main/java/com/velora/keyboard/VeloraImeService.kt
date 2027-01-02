@@ -1457,6 +1457,10 @@ class VeloraImeService : InputMethodService() {
                     hasActiveTyping = hasActiveTyping,
                     forceSuggestions = hasActiveTyping
                 )
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                // Cancelling an outdated debounce job during fast typing is expected.
+                // Rethrow so structured coroutine cancellation semantics remain intact.
+                throw cancelled
             } catch (error: Exception) {
                 ErrorDiagnosticLogger.logCandidate("TopBar suggestion update failed", error)
             }
