@@ -94,3 +94,11 @@ app/build/outputs/apk/debug/app-debug.apk
 - **Digital Ink Recognition:** [Google ML Kit Digital Ink Recognition](https://developers.google.com/ml-kit/vision/digital-ink-recognition).
 
 Third-party models and libraries remain subject to their respective licenses and terms. Please review those terms before redistribution.
+
+
+### English Dictionary
+
+- The bundled English lexicon is based on the SCOWL size-60 word list distributed by [devoxel/octo_wordlist](https://github.com/devoxel/octo_wordlist), including common English spelling variants.
+- Copyright 2000–2014 Kevin Atkinson. Permission is granted to use, copy, modify, distribute, and sell the word lists and derived output without fee, provided the copyright notice and permission notice are included in supporting documentation.
+- The source package also includes the MIT-licensed packaging work by Aaron Delaney (2015).
+- The dictionary is bundled for offline prefix suggestions. It is not a guarantee that every proper noun, technical term, inflection, or regional spelling in existence is included.

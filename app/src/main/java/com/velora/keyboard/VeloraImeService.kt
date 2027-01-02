@@ -1410,12 +1410,16 @@ class VeloraImeService : InputMethodService() {
                 val symbolsSnapshot = isSymbolsActive
 
                 val dynamicSuggestions = withContext(Dispatchers.Default) {
-                    if (!symbolsSnapshot) {
-                        MyanmarPredictionEngine.getSuggestionsForText(
-                            applicationContext, before, myanmarSnapshot
-                        )
-                    } else {
-                        suggestionEngine.getSuggestions(currentPrefix, false)
+                    when {
+                        !symbolsSnapshot && myanmarSnapshot ->
+                            MyanmarPredictionEngine.getSuggestionsForText(
+                                applicationContext, before, true
+                            )
+                        !symbolsSnapshot && currentPrefix.isEmpty() ->
+                            MyanmarPredictionEngine.getSuggestionsForText(
+                                applicationContext, before, false
+                            )
+                        else -> suggestionEngine.getSuggestions(currentPrefix, false)
                     }
                 }
                 if (!isActive || currentPanel != ActivePanel.KEYBOARD || !::keyboardView.isInitialized) {
