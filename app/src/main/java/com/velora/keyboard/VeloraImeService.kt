@@ -554,9 +554,8 @@ class VeloraImeService : InputMethodService() {
             delay(100L)
             if (!isActive) return@launch
             ensurePaliPanel()
-            delay(100L)
-            if (!isActive) return@launch
-            ensureHandwritingPanel()
+            // Handwriting is intentionally excluded from pre-warming: attaching its view
+            // checks/initializes the ML Kit model. Load it only when the user opens the panel.
             delay(100L)
             if (!isActive) return@launch
             ensureVoicePanel()
