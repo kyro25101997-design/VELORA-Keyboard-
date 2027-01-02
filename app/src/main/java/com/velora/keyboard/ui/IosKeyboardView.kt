@@ -1483,6 +1483,7 @@ class IosKeyboardView @JvmOverloads constructor(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        android.os.Trace.beginSection("VELORA.touch.event")
         try {
             if (event.y <= topBarHeight || topBarPressedTarget >= 0) {
                 when (event.actionMasked) {
@@ -1745,6 +1746,8 @@ class IosKeyboardView @JvmOverloads constructor(
             activePopupKey = null
             invalidate()
             return true
+        } finally {
+            android.os.Trace.endSection()
         }
     }
 
@@ -1808,6 +1811,19 @@ class IosKeyboardView @JvmOverloads constructor(
      * half the normal key gap, so neighboring character keys do not overlap.
      */
     private fun findKey(x: Float, y: Float, preferredKey: KeySpec? = null): KeySpec? {
+        android.os.Trace.beginSection("VELORA.touch.hit_test")
+        try {
+            return findKeyInternal(x, y, preferredKey)
+        } finally {
+            android.os.Trace.endSection()
+        }
+    }
+
+    private fun findKeyInternal(
+        x: Float,
+        y: Float,
+        preferredKey: KeySpec? = null
+    ): KeySpec? {
         val rows = layoutSpec?.rows ?: return null
 
         // Rows occupy fixed vertical bands. Skip unrelated rows before inspecting
