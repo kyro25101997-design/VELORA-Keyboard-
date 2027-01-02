@@ -64,24 +64,27 @@ internal class UnicodeDictionaryIndex(words: Iterable<String>) {
         val a = left.codePoints().toArray()
         val b = right.codePoints().toArray()
         if (abs(a.size - b.size) > maxDistance) return maxDistance + 1
+        var twoBack: IntArray? = null
         var previous = IntArray(b.size + 1) { it }
         var current = IntArray(b.size + 1)
         for (i in a.indices) {
             current[0] = i + 1
-            var rowMinimum = current[0]
             for (j in b.indices) {
                 val cost = if (a[i] == b[j]) 0 else 1
-                current[j + 1] = minOf(
+                var value = minOf(
                     previous[j + 1] + 1,
                     current[j] + 1,
                     previous[j] + cost
                 )
-                rowMinimum = minOf(rowMinimum, current[j + 1])
+                if (i > 0 && j > 0 && a[i] == b[j - 1] && a[i - 1] == b[j]) {
+                    value = minOf(value, (twoBack?.get(j - 1) ?: Int.MAX_VALUE) + 1)
+                }
+                current[j + 1] = value
             }
-            if (rowMinimum > maxDistance) return maxDistance + 1
-            val swap = previous
+            val oldPrevious = previous
             previous = current
-            current = swap
+            current = oldPrevious
+            twoBack = oldPrevious
         }
         return previous[b.size]
     }
