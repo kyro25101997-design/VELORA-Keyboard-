@@ -446,8 +446,8 @@ class IosEmojiPanelView @JvmOverloads constructor(
             height = dp(43)
             weight = 0f
         }
-        layoutParams = (layoutParams as? LayoutParams ?: LayoutParams(LayoutParams.MATCH_PARENT, dp(82))).apply {
-            height = dp(82)
+        layoutParams = (layoutParams as? LayoutParams ?: LayoutParams(LayoutParams.MATCH_PARENT, dp(88))).apply {
+            height = dp(88)
         }
         updateSearchBarText()
         updateSearchResults("")
