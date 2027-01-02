@@ -51,15 +51,18 @@ class IosHandwritingBottomButtonsTest {
         setPrivateField(view, "isModelReady", true)
 
         var hasActivePreview = false
+        var lastPreviewText = ""
         var forwardedActions = 0
         view.onPartialPreview = { preview ->
             if (preview.isNotEmpty()) {
                 hasActivePreview = editor.connection.setComposingText(preview, 1)
+                lastPreviewText = if (hasActivePreview) preview else ""
             }
         }
         view.onTextCommitted = { selectedWord ->
-            commitHandwritingCandidateAtomically(editor.connection, selectedWord, hasActivePreview)
+            commitHandwritingCandidateAtomically(editor.connection, selectedWord, hasActivePreview, lastPreviewText)
             hasActivePreview = false
+            lastPreviewText = ""
         }
         // Mirrors the IME service: the view only forwards the key; the service
         // finalizes the candidate once, then clears view state without an empty preview.
