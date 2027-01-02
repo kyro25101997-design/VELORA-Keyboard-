@@ -973,6 +973,7 @@ class VeloraImeService : InputMethodService() {
                 }
                 ActivePanel.HANDWRITING -> {
                     handwritingView.isMyanmarMode = isMyanmarActive
+                    handwritingView.clearCanvas()
                     handwritingView.ensureHandwritingModelReady()
                 }
                 ActivePanel.EMOJI -> Unit
@@ -1327,7 +1328,6 @@ class VeloraImeService : InputMethodService() {
             -102 -> {
                 lastHandwritingCommit = ""
                 switchPanel(ActivePanel.HANDWRITING)
-                handwritingView.clearCanvas()
             }
             -103 -> switchPanel(ActivePanel.EMOJI)
             -104 -> switchPanel(ActivePanel.CLIPBOARD)
