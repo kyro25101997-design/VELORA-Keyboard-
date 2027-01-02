@@ -67,8 +67,26 @@ object ErrorDiagnosticLogger {
             val total = if (Build.VERSION.SDK_INT >= 16) info.totalMem / mb else 0L
             val available = info.availMem / mb
             val used = (total - available).coerceAtLeast(0L)
+            val processMemory = Debug.MemoryInfo()
+            Debug.getMemoryInfo(processMemory)
+            val memoryStats = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                processMemory.memoryStats
+            } else {
+                emptyMap()
+            }
+            fun summaryPss(name: String): Int =
+                memoryStats["summary.$name"]?.toIntOrNull()?.div(1024) ?: 0
+
             "RAM snapshot: used=${used}MB available=${available}MB total=${total}MB lowMemory=${info.lowMemory} " +
-                "appPss=${Debug.getPss() / 1024}MB pid=${Process.myPid()}"
+                "appPss=${processMemory.totalPss / 1024}MB " +
+                "dalvikPss=${processMemory.dalvikPss / 1024}MB " +
+                "nativePss=${processMemory.nativePss / 1024}MB " +
+                "otherPss=${processMemory.otherPss / 1024}MB " +
+                "javaHeapPss=${summaryPss("java-heap")}MB " +
+                "graphicsPss=${summaryPss("graphics")}MB " +
+                "codePss=${summaryPss("code")}MB " +
+                "stackPss=${summaryPss("stack")}MB " +
+                "systemPss=${summaryPss("system")}MB pid=${Process.myPid()}"
         } catch (error: Throwable) {
             "RAM snapshot unavailable: ${error.javaClass.simpleName}: ${error.message}"
         }
