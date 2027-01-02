@@ -29,17 +29,17 @@ class HandwritingCommitAtomicityTest {
     }
 
     @Test
-    fun candidateTap_replacesAcceptedPreviewAndFinalizesExactlyOnce() {
+    fun candidateTap_finalizesMatchingPreviewWithoutReapplyingIt() {
         assertHandwritingCandidateCommittedOnce(Trigger.CANDIDATE_TAP, "မြန်မာ")
     }
 
     @Test
-    fun space_replacesAcceptedPreviewExactlyOnceBeforeSpace() {
+    fun space_finalizesMatchingPreviewExactlyOnceBeforeSpace() {
         assertHandwritingCandidateCommittedOnce(Trigger.SPACE, "မြန်မာ ")
     }
 
     @Test
-    fun keyboardReturn_replacesAcceptedPreviewExactlyOnce() {
+    fun keyboardReturn_finalizesMatchingPreviewExactlyOnce() {
         assertHandwritingCandidateCommittedOnce(Trigger.KEYBOARD_RETURN, "မြန်မာ")
     }
 
@@ -51,7 +51,8 @@ class HandwritingCommitAtomicityTest {
         val finalizedAsComposing = commitHandwritingCandidateAtomically(
             editor.inputConnection,
             "။",
-            hasActiveComposingPreview = false
+            hasActiveComposingPreview = false,
+            lastComposingPreviewText = ""
         )
 
         assertFalse(finalizedAsComposing)
@@ -77,7 +78,8 @@ class HandwritingCommitAtomicityTest {
         val finalizedAsComposing = commitHandwritingCandidateAtomically(
             editor.inputConnection,
             "၊",
-            hasActiveComposingPreview
+            hasActiveComposingPreview,
+            lastComposingPreviewText = ""
         )
 
         assertFalse(finalizedAsComposing)
@@ -100,7 +102,8 @@ class HandwritingCommitAtomicityTest {
         val finalizedAsComposing = commitHandwritingCandidateAtomically(
             ic,
             "မြန်မာ",
-            hasActiveComposingPreview = true
+            hasActiveComposingPreview = true,
+            lastComposingPreviewText = "preview"
         )
 
         assertFalse(finalizedAsComposing)
@@ -126,7 +129,7 @@ class HandwritingCommitAtomicityTest {
             if (candidate.isEmpty()) return
             pendingCandidate = ""
             candidateCommitCallbacks++
-            commitHandwritingCandidateAtomically(ic, candidate, hasActiveComposingPreview)
+            commitHandwritingCandidateAtomically(ic, candidate, hasActiveComposingPreview, "မြန်မာ")
         }
 
         when (trigger) {
@@ -151,7 +154,6 @@ class HandwritingCommitAtomicityTest {
             listOf(
                 "setComposingText:မြန်မာ",
                 "beginBatchEdit",
-                "setComposingText:မြန်မာ",
                 "finishComposingText",
                 "endBatchEdit"
             ) + if (trigger == Trigger.SPACE) listOf("commitText: ") else emptyList(),
