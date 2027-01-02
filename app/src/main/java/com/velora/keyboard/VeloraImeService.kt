@@ -21,6 +21,7 @@ import android.inputmethodservice.InputMethodService
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import android.widget.LinearLayout
 import com.velora.keyboard.clipboard.ClipboardHistoryManager
 import com.velora.keyboard.diagnostic.ErrorDiagnostic
@@ -59,6 +60,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal const val ACTION_REQUEST_VOICE_MIC_PERMISSION = "com.velora.keyboard.ACTION_REQUEST_VOICE_MIC_PERMISSION"
+
+internal fun commitHandwritingTextAtomically(
+    inputConnection: InputConnection,
+    selectedWord: String
+) {
+    inputConnection.beginBatchEdit()
+    try {
+        inputConnection.setComposingText("", 1)
+        inputConnection.commitText(selectedWord, 1)
+    } finally {
+        inputConnection.endBatchEdit()
+    }
+}
 
 class VeloraImeService : InputMethodService() {
 
@@ -453,8 +467,12 @@ class VeloraImeService : InputMethodService() {
             onPartialPreview = { previewText ->
                 currentInputConnection?.let { ic ->
                     if (previewText.isEmpty()) {
-                        ic.setComposingText("", 1)
-                        ic.finishComposingText()
+                        ic.beginBatchEdit()
+                        try {
+                            ic.setComposingText("", 1)
+                        } finally {
+                            ic.endBatchEdit()
+                        }
                     } else {
                         ic.setComposingText(previewText, 1)
                     }
@@ -462,9 +480,8 @@ class VeloraImeService : InputMethodService() {
             }
             onTextCommitted = { selectedWord ->
                 currentInputConnection?.let { ic ->
-                    // ML Kit and the dot detector already return Unicode; do not sanitize or reorder it.
-                    ic.commitText(selectedWord, 1)
-                    ic.finishComposingText()
+                    // Atomically replace the active handwriting composing span with one committed word.
+                    commitHandwritingTextAtomically(ic, selectedWord)
                     MyanmarComposer.resetState()
                     FeedbackManager.performKeyFeedback(this@VeloraImeService, handwritingView, 0)
                     lastHandwritingCommit = selectedWord
@@ -473,10 +490,6 @@ class VeloraImeService : InputMethodService() {
                 }
             }
             onKeyAction = { code ->
-                if (code == 32 || code == -106 || code == -5) {
-                    currentInputConnection?.finishComposingText()
-                    if (code == -5) handwritingView.markCurrentCandidateCommitted()
-                }
                 handleKeyAction(code, null)
             }
             isMyanmarMode = isMyanmarActive
@@ -789,15 +802,19 @@ class VeloraImeService : InputMethodService() {
 
     private fun switchPanel(target: ActivePanel) {
         MyanmarComposer.commitActiveSyllable(currentInputConnection)
-        // Voice finalization replaces its active partial composition asynchronously.
-        // Let its final callback commit/finish; other panels can be finalized immediately.
-        if (currentPanel != ActivePanel.VOICE || target == ActivePanel.VOICE) {
-            currentInputConnection?.finishComposingText()
+        val leavingHandwriting = ::handwritingView.isInitialized &&
+            currentPanel == ActivePanel.HANDWRITING && target != ActivePanel.HANDWRITING
+        if (leavingHandwriting) {
+            // The view commits its pending candidate before invoking the panel-switch callback.
+            // This is also an idempotent safety net for direct panel switches.
+            handwritingView.commitCurrentCandidateOnce()
         }
-        if (::handwritingView.isInitialized && currentPanel == ActivePanel.HANDWRITING &&
-            target != ActivePanel.HANDWRITING
+        // Voice finalization replaces its active partial composition asynchronously.
+        // Handwriting is replaced atomically by its commit callback; do not finish it separately.
+        if (!leavingHandwriting &&
+            (currentPanel != ActivePanel.VOICE || target == ActivePanel.VOICE)
         ) {
-            handwritingView.markCurrentCandidateCommitted()
+            currentInputConnection?.finishComposingText()
         }
         ErrorDiagnostic.recordEvent(this, "PANEL_LAYOUT target=$target")
         runDiagnostic("PANEL_LAYOUT target=$target") {
