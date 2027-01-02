@@ -1216,12 +1216,17 @@ class IosKeyboardView @JvmOverloads constructor(
     }
 
     fun showToolbar() {
-        isToolbarForced = true
-        if (!isToolbarVisible) {
-            isToolbarVisible = true
-            invalidateTopBarLayer()
+        android.os.Trace.beginSection("VELORA.toolbar.show")
+        try {
+            isToolbarForced = true
+            if (!isToolbarVisible) {
+                isToolbarVisible = true
+                invalidateTopBarLayer()
+            }
+            invalidate()
+        } finally {
+            android.os.Trace.endSection()
         }
-        invalidate()
     }
 
     fun showSuggestions(
@@ -1250,29 +1255,44 @@ class IosKeyboardView @JvmOverloads constructor(
     /** Cache top-bar text/icons separately from the frequently redrawn key layer. */
     private fun ensureTopBarLayer() {
         if (!isTopBarLayerDirty || width <= 0 || topBarHeight <= 0f) return
-        val bitmapWidth = width
-        val bitmapHeight = topBarHeight.toInt().coerceAtLeast(1)
+        android.os.Trace.beginSection("VELORA.toolbar.render")
         try {
-            var bitmap = topBarLayerBitmap
-            if (bitmap == null || bitmap.isRecycled || bitmap.width != bitmapWidth || bitmap.height != bitmapHeight) {
-                bitmap?.recycle()
-                bitmap = Bitmap.createBitmap(bitmapWidth, bitmapHeight, Bitmap.Config.ARGB_8888)
-                topBarLayerBitmap = bitmap
-                topBarLayerCanvas = Canvas(bitmap)
+            val bitmapWidth = width
+            val bitmapHeight = topBarHeight.toInt().coerceAtLeast(1)
+            try {
+                var bitmap = topBarLayerBitmap
+                if (bitmap == null || bitmap.isRecycled || bitmap.width != bitmapWidth || bitmap.height != bitmapHeight) {
+                    android.os.Trace.beginSection("VELORA.toolbar.bitmap")
+                    try {
+                        bitmap?.recycle()
+                        bitmap = Bitmap.createBitmap(bitmapWidth, bitmapHeight, Bitmap.Config.ARGB_8888)
+                        topBarLayerBitmap = bitmap
+                        topBarLayerCanvas = Canvas(bitmap)
+                    } finally {
+                        android.os.Trace.endSection()
+                    }
+                }
+                val layerCanvas = topBarLayerCanvas ?: Canvas(bitmap).also { topBarLayerCanvas = it }
+                android.os.Trace.beginSection("VELORA.toolbar.draw")
+                try {
+                    drawTopBar(layerCanvas)
+                } finally {
+                    android.os.Trace.endSection()
+                }
+                isTopBarLayerDirty = false
+            } catch (_: OutOfMemoryError) {
+                topBarLayerBitmap?.recycle()
+                topBarLayerBitmap = null
+                topBarLayerCanvas = null
+                isTopBarLayerDirty = true
+            } catch (_: RuntimeException) {
+                topBarLayerBitmap?.recycle()
+                topBarLayerBitmap = null
+                topBarLayerCanvas = null
+                isTopBarLayerDirty = true
             }
-            val layerCanvas = topBarLayerCanvas ?: Canvas(bitmap).also { topBarLayerCanvas = it }
-            drawTopBar(layerCanvas)
-            isTopBarLayerDirty = false
-        } catch (_: OutOfMemoryError) {
-            topBarLayerBitmap?.recycle()
-            topBarLayerBitmap = null
-            topBarLayerCanvas = null
-            isTopBarLayerDirty = true
-        } catch (_: RuntimeException) {
-            topBarLayerBitmap?.recycle()
-            topBarLayerBitmap = null
-            topBarLayerCanvas = null
-            isTopBarLayerDirty = true
+        } finally {
+            android.os.Trace.endSection()
         }
     }
 
