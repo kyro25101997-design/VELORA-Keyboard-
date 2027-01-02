@@ -755,11 +755,23 @@ class IosEmojiPanelView @JvmOverloads constructor(
         private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = iconColor }
     }
 
+    /**
+     * Drop attached, cached and pooled emoji TextViews so HWUI can reclaim
+     * their color-glyph render resources when the panel is no longer visible.
+     */
+    fun releaseTransientViewCaches() {
+        recyclerView.stopScroll()
+        recyclerView.setItemViewCacheSize(0)
+        recyclerView.removeAndRecycleViews()
+        recyclerView.recycledViewPool.clear()
+        recyclerView.setItemViewCacheSize(4)
+        recyclerView.invalidate()
+    }
+
     fun onTrimMemory(level: Int) {
         ErrorDiagnosticLogger.logMemory("IosEmojiPanelView.onTrimMemory(level=$level)")
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
-            recyclerView.recycledViewPool.clear()
-            recyclerView.setItemViewCacheSize(4)
+            releaseTransientViewCaches()
         }
     }
 
