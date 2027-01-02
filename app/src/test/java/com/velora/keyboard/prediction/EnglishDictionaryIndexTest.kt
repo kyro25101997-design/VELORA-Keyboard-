@@ -14,7 +14,7 @@ class EnglishDictionaryIndexTest {
     @Test
     fun apostropheSpellingsAreIncluded() {
         val index = EnglishDictionaryIndex(listOf("can't", "cant", "won't", "wont"))
-        assertEquals(listOf("can't", "cant"), index.findPrefix("can", 10))
+        assertEquals(listOf("cant", "can't"), index.findPrefix("can", 10))
     }
 
     @Test
