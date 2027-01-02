@@ -80,7 +80,7 @@ class IosEmojiPanelView @JvmOverloads constructor(
     private var panelScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val preferences = context.getSharedPreferences("velora_emoji_panel", Context.MODE_PRIVATE)
 
-    private val glyphTypeface: Typeface?
+    private val glyphTypeface: Typeface
         get() = bundledEmojiTypeface(context)
 
     init {
@@ -257,6 +257,8 @@ class IosEmojiPanelView @JvmOverloads constructor(
                             for (j in 0 until emojis.length()) {
                                 val emoji = emojis.optString(j)
                                 if (emoji.isEmpty()) continue
+                                val notoPaint = bundledNotoPaint(context)
+                                if (!notoPaint.hasGlyph(emoji.replace("\uFE0F", ""))) continue
                                 allEmojis.add(emoji)
                                 val meta = keywordMap.optJSONObject(emoji)
                                 val officialName = meta?.optString("name").orEmpty()
@@ -279,9 +281,12 @@ class IosEmojiPanelView @JvmOverloads constructor(
                             val key = keys.next()
                             val valuesJson = variantObject.optJSONArray(key) ?: continue
                             val values = ArrayList<String>(valuesJson.length())
+                            val notoPaint = bundledNotoPaint(context)
                             for (j in 0 until valuesJson.length()) {
                                 val value = valuesJson.optString(j)
-                                if (value.isNotEmpty()) values.add(value)
+                                if (value.isNotEmpty() && notoPaint.hasGlyph(value.replace("\uFE0F", ""))) {
+                                    values.add(value)
+                                }
                             }
                             if (values.isNotEmpty()) variants[key] = values
                         }
@@ -395,7 +400,10 @@ class IosEmojiPanelView @JvmOverloads constructor(
     }
 
     private fun showSkinTonePicker(baseEmoji: String, anchor: View): Boolean {
-        val variants = skinToneVariants[baseEmoji] ?: return false
+        val notoPaint = bundledNotoPaint(context)
+        val variants = skinToneVariants[baseEmoji]
+            ?.filter { notoPaint.hasGlyph(it.replace("\uFE0F", "")) }
+            .orEmpty()
         if (variants.isEmpty()) return false
         val row = LinearLayout(context).apply {
             orientation = HORIZONTAL
@@ -409,7 +417,7 @@ class IosEmojiPanelView @JvmOverloads constructor(
                 text = variant
                 textSize = 25f
                 gravity = Gravity.CENTER
-                glyphTypeface?.let { typeface = it }
+                typeface = glyphTypeface
                 layoutParams = LayoutParams(dp(43), dp(44))
                 setOnClickListener {
                     tonePopup?.dismiss()
@@ -566,13 +574,14 @@ class IosEmojiPanelView @JvmOverloads constructor(
     private inner class EmojiAdapter : RecyclerView.Adapter<EmojiHolder>() {
         private var items: List<String> = emptyList()
         fun submitList(next: List<String>) {
-            items = next
+            val notoPaint = bundledNotoPaint(context)
+            items = next.filter { notoPaint.hasGlyph(it.replace("\uFE0F", "")) }
             notifyDataSetChanged()
         }
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): EmojiHolder {
             val cell = TextView(context).apply {
                 setTextSize(23f)
-                glyphTypeface?.let { typeface = it }
+                typeface = glyphTypeface
                 gravity = Gravity.CENTER
                 layoutParams = RecyclerView.LayoutParams(
                     if (isSearchMode) dp(48) else RecyclerView.LayoutParams.MATCH_PARENT,
@@ -593,6 +602,7 @@ class IosEmojiPanelView @JvmOverloads constructor(
                 val index = holder.bindingAdapterPosition
                 if (index != RecyclerView.NO_POSITION) showSkinTonePicker(items[index], cell) else false
             }
+            cell.typeface = glyphTypeface
             cell.text = items[position]
             val expectedWidth = if (isSearchMode) dp(48) else RecyclerView.LayoutParams.MATCH_PARENT
             val params = cell.layoutParams
@@ -771,22 +781,24 @@ class IosEmojiPanelView @JvmOverloads constructor(
         }
         @Volatile private var cachedEmojiDataset: EmojiDataset? = null
         @Volatile private var cachedEmojiTypeface: Typeface? = null
-        @Volatile private var fontLoadAttempted = false
+        @Volatile private var cachedNotoPaint: Paint? = null
 
-        private fun bundledEmojiTypeface(context: Context): Typeface? {
-            cachedEmojiTypeface?.let { return it }
-            if (fontLoadAttempted) return null
+        private fun bundledEmojiTypeface(context: Context): Typeface =
+            bundledNotoPaint(context).typeface ?: Typeface.DEFAULT
+
+        private fun bundledNotoPaint(context: Context): Paint {
+            cachedNotoPaint?.let { return it }
             synchronized(this) {
-                cachedEmojiTypeface?.let { return it }
-                if (fontLoadAttempted) return null
-                fontLoadAttempted = true
-                cachedEmojiTypeface = try {
+                cachedNotoPaint?.let { return it }
+                val loadedTypeface = runCatching {
                     Typeface.createFromAsset(context.applicationContext.assets, "fonts/NotoColorEmoji.ttf")
-                } catch (error: Throwable) {
+                }.onFailure { error ->
                     ErrorDiagnosticLogger.logUi("NotoColorEmoji.ttf font loading failed; using Typeface.DEFAULT", error)
-                    null
-                }
-                return cachedEmojiTypeface
+                }.getOrElse { Typeface.DEFAULT }
+                cachedEmojiTypeface = loadedTypeface
+                return Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    typeface = loadedTypeface
+                }.also { cachedNotoPaint = it }
             }
         }
     }
