@@ -3,6 +3,7 @@ package com.velora.keyboard
 import android.view.inputmethod.InputConnection
 import java.lang.reflect.Proxy
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
 import org.junit.Test
 
@@ -74,7 +75,7 @@ class HandwritingCommitAtomicityTest {
         }
 
         assertEquals(expectedText, editor.text.toString())
-        assertEquals("မြန်မာ must be committed exactly once", 1, editor.committedCandidates)
+        assertEquals("မြန်မာ must be finalized exactly once", 1, editor.finalizedCandidates)
         assertEquals("the view callback must run exactly once", 1, candidateCommitCallbacks)
         assertEquals(1, editor.batchBegins)
         assertEquals(1, editor.batchEnds)
@@ -82,13 +83,14 @@ class HandwritingCommitAtomicityTest {
             listOf(
                 "setComposingText:မြန်မာ",
                 "beginBatchEdit",
-                "setComposingText:",
-                "commitText:မြန်မာ",
+                "setComposingText:မြန်မာ",
+                "finishComposingText",
                 "endBatchEdit"
             ) + if (trigger == Trigger.SPACE) listOf("commitText: ") else emptyList(),
             editor.operations
         )
-        assertFalse("finishComposingText must never be used for handwriting replacement", editor.finishedComposing)
+        assertTrue("handwriting candidate must be finalized via finishComposingText", editor.finishedComposing)
+        assertFalse("handwriting candidate must never use commitText", editor.candidateUsedCommitText)
     }
 
     private class FakeEditor {
@@ -96,8 +98,9 @@ class HandwritingCommitAtomicityTest {
         val operations = mutableListOf<String>()
         var batchBegins = 0
         var batchEnds = 0
-        var committedCandidates = 0
+        var finalizedCandidates = 0
         var finishedComposing = false
+        var candidateUsedCommitText = false
         private var composingStart = -1
         private var composingEnd = -1
 
@@ -129,7 +132,7 @@ class HandwritingCommitAtomicityTest {
                 "commitText" -> {
                     val value = args?.get(0)?.toString().orEmpty()
                     operations += "commitText:$value"
-                    if (value == "မြန်မာ") committedCandidates++
+                    if (value == "မြန်မာ") candidateUsedCommitText = true
                     if (composingStart >= 0 && composingEnd >= composingStart) {
                         text.replace(composingStart, composingEnd, value)
                         composingStart = -1
@@ -142,6 +145,11 @@ class HandwritingCommitAtomicityTest {
                 "finishComposingText" -> {
                     finishedComposing = true
                     operations += "finishComposingText"
+                    if (composingStart >= 0 && composingEnd >= composingStart &&
+                        text.substring(composingStart, composingEnd) == "မြန်မာ"
+                    ) {
+                        finalizedCandidates++
+                    }
                     composingStart = -1
                     composingEnd = -1
                     true
