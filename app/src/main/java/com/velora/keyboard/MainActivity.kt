@@ -444,9 +444,8 @@ class MainActivity : Activity() {
 
         addLabel(AppStrings.text(this, "custom_words_title"))
         content.addView(entriesContainer, LinearLayout.LayoutParams(-1, -2))
-        fun refreshEntries() {
-            entriesContainer.removeAllViews()
-            val entries = manager.listE    override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+        typeSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
             override fun onItemSelected(
                 parent: android.widget.AdapterView<*>?,
                 view: View?,
