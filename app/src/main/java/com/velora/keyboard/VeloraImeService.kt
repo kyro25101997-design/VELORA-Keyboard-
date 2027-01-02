@@ -231,7 +231,7 @@ class VeloraImeService : InputMethodService() {
             val refreshText = String.format(Locale.US, "%.1f", refreshHz)
             val budgetMs = String.format(Locale.US, "%.2f", frameBudgetNanos / 1_000_000.0)
             val summary = "IME frame timing: refreshHz=$refreshText frames=${values[0]} " +
-                "over${budgetMs}ms=${values[1]} droppedReports=${values[2]} worstMs=$worstMs "
+                "over${budgetMs}ms=${values[1]} droppedReports=${values[2]} worstMs=$worstMs " +
                 "p50ms<=${percentileBound(0.50)} p95ms<=${percentileBound(0.95)}"
             frameMetricsHandler?.post { ErrorDiagnosticLogger.logPerformance(summary) }
         }
