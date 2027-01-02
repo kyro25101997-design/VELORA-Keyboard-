@@ -441,7 +441,7 @@ class VeloraImeService : InputMethodService() {
                         }
                         // Already on the IME main thread: avoid queueing another UI task per key.
                         keyboardView.shiftState = shiftState
-                        if (!autoCapsUpdatedDuringKeyHandling) updateEnglishAutoCaps()
+                        if (!isMyanmarActive && !isSymbolsActive && !autoCapsUpdatedDuringKeyHandling) updateEnglishAutoCaps()
                         val code = key.code
                         val isPanelAction = code == -100 || code == -102 || code == -103 ||
                             code == -104 || code == -105 || code == -108
@@ -942,14 +942,13 @@ class VeloraImeService : InputMethodService() {
         if (::keyboardView.isInitialized) {
             val action = (editor?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
             keyboardView.setImeActionType(action, isMyanmarActive)
-            applyCurrentTheme()
             keyboardView.heightScale = KeyboardPrefs.getHeightScale(this) / 100f
             keyboardView.showKeyHints = KeyboardPrefs.isShowHintsEnabled(this)
             clipboardManager.captureCurrentClip()
             switchPanel(ActivePanel.KEYBOARD)
             refreshTopBarChips()
         }
-        updateEnglishAutoCaps()
+        if (!isMyanmarActive && !isSymbolsActive) updateEnglishAutoCaps()
     }
 
     private fun isPasswordField(inputClass: Int, variation: Int): Boolean {
@@ -1523,6 +1522,7 @@ class VeloraImeService : InputMethodService() {
         releaseFrameMetricsCollection()
         suggestionJob?.cancel()
         suggestionScope.cancel()
+        if (::suggestionEngine.isInitialized) suggestionEngine.close()
         getSharedPreferences("velora_keyboard_prefs", MODE_PRIVATE)
             .unregisterOnSharedPreferenceChangeListener(uiLanguageListener)
         if (OtpRepository.onOtpChanged === otpCallback) {
