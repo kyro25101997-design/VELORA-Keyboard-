@@ -153,15 +153,13 @@ class SmartSuggestionEngine(private val context: Context) {
         val cleanPrefix = normalize(prefix)
         if (cleanPrefix.isBlank()) return if (isMyanmar) defaultMyanmarStart.take(limit) else defaultEnglishStart.take(limit)
 
-        val learned = userWordCounts.entries.asSequence()
-            .filter { (word, _) ->
-                containsMyanmar(word) == isMyanmar &&
-                    word.startsWith(cleanPrefix, ignoreCase = !isMyanmar) &&
-                    !word.equals(cleanPrefix, ignoreCase = !isMyanmar)
-            }
-            .sortedByDescending { it.value }
-            .map { it.key }
-            .toList()
+        // Only the best `limit` learned words can reach the final candidate list.
+        // Keep the same stable, descending-frequency order without sorting every match.
+        val learned = topMatchingEntries(userWordCounts, limit) { word ->
+            containsMyanmar(word) == isMyanmar &&
+                word.startsWith(cleanPrefix, ignoreCase = !isMyanmar) &&
+                !word.equals(cleanPrefix, ignoreCase = !isMyanmar)
+        }.map { it.key }
 
         val combined = LinkedHashSet<String>()
         combined.addAll(learned)
@@ -226,11 +224,15 @@ class SmartSuggestionEngine(private val context: Context) {
     @Synchronized
     fun getNextWordSuggestions(previousWord: String, isMyanmar: Boolean, limit: Int = 3): List<String> {
         if (previousWord.isBlank() || limit <= 0) return emptyList()
-        val learned = userBigramCounts.entries.asSequence()
-            .filter { it.key.substringBefore('\u0001') == previousWord }
-            .sortedByDescending { it.value }
-            .map { it.key.substringAfter('\u0001') }
-            .toList()
+        // Keep only the highest-frequency learned continuations; avoid allocating
+        // substringBefore() for every bigram while scanning the map.
+        val learned = topMatchingEntries(userBigramCounts, limit) { key ->
+            val separator = key.indexOf('\u0001')
+            separator == previousWord.length &&
+                key.regionMatches(0, previousWord, 0, separator)
+        }.map { entry ->
+            entry.key.substring(entry.key.indexOf('\u0001') + 1)
+        }
         val builtIn = if (isMyanmar) {
             paliPhrasePredictor.nextWords(previousWord, limit) + (nextMyanmarWords[previousWord] ?: emptyList())
         } else {
@@ -239,6 +241,31 @@ class SmartSuggestionEngine(private val context: Context) {
         return (learned + builtIn).distinct().take(limit).ifEmpty {
             if (isMyanmar) defaultMyanmarStart.take(limit) else listOf("the", "to", "and").take(limit)
         }
+    }
+
+    /**
+     * Returns at most [limit] matching entries ordered by descending frequency.
+     * Equal-frequency entries retain the map's iteration order, matching stable sortedByDescending.
+     */
+    private inline fun topMatchingEntries(
+        entries: Map<String, Int>,
+        limit: Int,
+        matches: (String) -> Boolean
+    ): List<Map.Entry<String, Int>> {
+        if (limit <= 0) return emptyList()
+        val top = ArrayList<Map.Entry<String, Int>>(limit)
+        for (entry in entries.entries) {
+            if (!matches(entry.key)) continue
+            var insertAt = 0
+            while (insertAt < top.size && top[insertAt].value >= entry.value) {
+                insertAt++
+            }
+            if (insertAt < limit) {
+                top.add(insertAt, entry)
+                if (top.size > limit) top.removeAt(top.lastIndex)
+            }
+        }
+        return top
     }
 
     /** Explicit spell-check API for completed tokens; never silently rewrites user text. */
