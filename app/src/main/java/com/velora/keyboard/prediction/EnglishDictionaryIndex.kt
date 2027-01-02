@@ -62,24 +62,27 @@ internal class EnglishDictionaryIndex(words: List<String>) {
 
     private fun editDistanceAtMost(left: String, right: String, maxDistance: Int): Int {
         if (abs(left.length - right.length) > maxDistance) return maxDistance + 1
+        var twoBack: IntArray? = null
         var previous = IntArray(right.length + 1) { it }
         var current = IntArray(right.length + 1)
         for (i in left.indices) {
             current[0] = i + 1
-            var rowMinimum = current[0]
             for (j in right.indices) {
                 val cost = if (left[i] == right[j]) 0 else 1
-                current[j + 1] = minOf(
+                var value = minOf(
                     previous[j + 1] + 1,
                     current[j] + 1,
                     previous[j] + cost
                 )
-                rowMinimum = minOf(rowMinimum, current[j + 1])
+                if (i > 0 && j > 0 && left[i] == right[j - 1] && left[i - 1] == right[j]) {
+                    value = minOf(value, (twoBack?.get(j - 1) ?: Int.MAX_VALUE) + 1)
+                }
+                current[j + 1] = value
             }
-            if (rowMinimum > maxDistance) return maxDistance + 1
-            val swap = previous
+            val oldPrevious = previous
             previous = current
-            current = swap
+            current = oldPrevious
+            twoBack = oldPrevious
         }
         return previous[right.length]
     }
