@@ -210,6 +210,22 @@ class MainActivity : Activity() {
             content.addView(row)
         }
 
+        val diagnosticsCard = TextView(this).apply {
+            text = AppStrings.text(this@MainActivity, "diagnostics")
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#F8FAFC"))
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(13), dp(16), dp(13))
+            background = roundedBackground("#172235", 14, "#334155")
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { showDiagnosticLogViewer() }
+        }
+        content.addView(diagnosticsCard, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(48)
+        ).apply { topMargin = dp(3); bottomMargin = dp(10) })
+
         val testTitle = TextView(this).apply {
             text = AppStrings.text(this@MainActivity, "live_test")
             textSize = 11f
@@ -254,6 +270,110 @@ class MainActivity : Activity() {
         rowVoiceStatus = TextView(this).apply { visibility = View.GONE }
         refreshAllStatuses()
         refreshKeyboardStatusBadges()
+    }
+
+    private fun showDiagnosticLogViewer() {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(12))
+            setBackgroundColor(Color.parseColor("#0B1220"))
+        }
+        val title = TextView(this).apply {
+            text = AppStrings.text(this@MainActivity, "diagnostic_log_viewer")
+            textSize = 18f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#F8FAFC"))
+            setPadding(0, 0, 0, dp(12))
+        }
+        val categories = listOf("ALL", "CRASH", "UI", "LAYOUT", "DICTIONARY", "CANDIDATE", "VOICE", "MEMORY", "PERFORMANCE")
+        val filter = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_item,
+                categories
+            ).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+        }
+        val logText = TextView(this).apply {
+            textSize = 11f
+            typeface = Typeface.MONOSPACE
+            setTextColor(Color.parseColor("#CBD5E1"))
+            setTextIsSelectable(true)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+        }
+        val logScroll = ScrollView(this).apply {
+            isFillViewport = true
+            setBackground(roundedBackground("#111C2D", 12, "#26364B"))
+            addView(logText, ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        panel.addView(title)
+        panel.addView(filter, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(44)
+        ).apply { bottomMargin = dp(8) })
+        panel.addView(logScroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, 0)
+        }
+        fun actionButton(label: String, color: String, click: () -> Unit) = Button(this).apply {
+            text = label
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#F8FAFC"))
+            background = roundedBackground(color, 10, "#334155")
+            setOnClickListener { click() }
+        }
+        val copy = actionButton(AppStrings.text(this, "copy_all_logs"), "#1E293B") {
+            val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText(
+                "VELORA Diagnostic Logs", ErrorDiagnosticLogger.getAllLogs(this@MainActivity)
+            ))
+            Toast.makeText(this, AppStrings.text(this, "logs_copied"), Toast.LENGTH_SHORT).show()
+        }
+        val clear = actionButton(AppStrings.text(this, "clear_logs"), "#7F1D1D") {
+            AlertDialog.Builder(this)
+                .setMessage(AppStrings.text(this, "clear_logs_confirm"))
+                .setNegativeButton(AppStrings.text(this, "cancel"), null)
+                .setPositiveButton(AppStrings.text(this, "clear_logs")) { _, _ ->
+                    ErrorDiagnosticLogger.clearAll(this)
+                    logText.text = ErrorDiagnosticLogger.getAllLogs(this)
+                }
+                .show()
+        }
+        val close = actionButton(AppStrings.text(this, "close"), "#1E293B") { dialog.dismiss() }
+        actions.addView(copy, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(5) })
+        actions.addView(clear, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(5) })
+        actions.addView(close, LinearLayout.LayoutParams(0, dp(44), 0.75f))
+        panel.addView(actions)
+
+        lateinit var dialog: AlertDialog
+        fun refreshLogs(category: String? = null) {
+            logText.text = ErrorDiagnosticLogger.getAllLogs(this, category)
+            logScroll.post { logScroll.scrollTo(0, 0) }
+        }
+        dialog = AlertDialog.Builder(this).setView(panel).create()
+        filter.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+            override fun onItemSelected(
+                parent: android.widget.AdapterView<*>?,
+                view: View?,
+                position: Int,
+                id: Long
+            ) {
+                refreshLogs(categories.getOrNull(position)?.takeUnless { it == "ALL" })
+            }
+        }
+        refreshLogs()
+        dialog.show()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setLayout(
+            android.view.WindowManager.LayoutParams.MATCH_PARENT,
+            android.view.WindowManager.LayoutParams.MATCH_PARENT
+        )
     }
 
     private fun showCustomWordsDialog() {
