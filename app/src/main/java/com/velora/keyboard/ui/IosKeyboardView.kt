@@ -1261,17 +1261,24 @@ class IosKeyboardView @JvmOverloads constructor(
         forceSuggestions: Boolean = false
     ) {
         val nextWords = words.take(3)
-        if (currentWords != nextWords) {
+        val wordsChanged = currentWords != nextWords
+        if (wordsChanged) {
             // Candidate text is drawn live; keep the cached toolbar chrome intact.
             currentWords = nextWords
         }
         if (forceSuggestions) isToolbarForced = false
         val nextToolbarVisible = !(hasActiveTyping || forceSuggestions) || isToolbarForced
-        if (isToolbarVisible != nextToolbarVisible) {
+        val toolbarVisibilityChanged = isToolbarVisible != nextToolbarVisible
+        if (toolbarVisibilityChanged) {
             isToolbarVisible = nextToolbarVisible
             invalidateTopBarLayer()
         }
-        invalidate()
+
+        // Backspace/repeat can request the same suggestions many times.
+        // Redraw only when visible pixels actually changed.
+        if (toolbarVisibilityChanged || (wordsChanged && !nextToolbarVisible)) {
+            invalidate()
+        }
     }
 
     private fun invalidateTopBarLayer() {
