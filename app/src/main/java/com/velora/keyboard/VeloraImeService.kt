@@ -150,6 +150,30 @@ class VeloraImeService : InputMethodService() {
                         updateSuggestions()
                     }
                     onSwitchToKeyboard = { switchPanel(ActivePanel.KEYBOARD) }
+                    onSearchModeChanged = { active ->
+                        if (active) {
+                            val stripHeight = (82f * resources.displayMetrics.density).toInt()
+                            val totalHeight = lastKeyboardHeight.takeIf { it > 0 } ?: keyboardView.height
+                            val keyboardHeight = (totalHeight - stripHeight)
+                                .coerceAtLeast((140f * resources.displayMetrics.density).toInt())
+                            keyboardView.layoutParams = (keyboardView.layoutParams as LinearLayout.LayoutParams).apply {
+                                height = keyboardHeight
+                            }
+                            panelContainer.removeView(emojiPanelView)
+                            panelContainer.addView(
+                                emojiPanelView, 0,
+                                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, stripHeight)
+                            )
+                            emojiPanelView.visibility = View.VISIBLE
+                            keyboardView.visibility = View.VISIBLE
+                            keyboardView.requestLayout()
+                            emojiPanelView.requestLayout()
+                        } else {
+                            emojiSearchTransition = true
+                            switchPanel(ActivePanel.KEYBOARD)
+                            emojiSearchTransition = false
+                        }
+                    }
                     onBackspaceClicked = {
                         currentInputConnection?.let { MyanmarComposer.smartDelete(it) }
                         updateSuggestions()
@@ -331,6 +355,9 @@ class VeloraImeService : InputMethodService() {
     private enum class ActivePanel { KEYBOARD, HANDWRITING, EMOJI, CLIPBOARD, VOICE, PALI }
     private var currentPanel = ActivePanel.KEYBOARD
     private var lastKeyboardHeight = 0
+    private var emojiSearchTransition = false
+    private val isEmojiSearchMode: Boolean
+        get() = emojiPanelViewDelegate.isInitialized() && emojiPanelView.isSearchMode
     private val suggestionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var suggestionJob: Job? = null
     private var panelPrewarmJob: Job? = null
@@ -348,9 +375,12 @@ class VeloraImeService : InputMethodService() {
     private fun syncPanelHeight(panel: View) {
         val height = lastKeyboardHeight
         if (height <= 0) return
+        val targetHeight = if (emojiPanelViewDelegate.isInitialized() && panel === emojiPanelView && isEmojiSearchMode) {
+            (82f * resources.displayMetrics.density).toInt()
+        } else height
         val params = panel.layoutParams ?: return
-        if (params.height != height) {
-            params.height = height
+        if (params.height != targetHeight) {
+            params.height = targetHeight
             panel.layoutParams = params
         }
     }
@@ -739,7 +769,7 @@ class VeloraImeService : InputMethodService() {
         }
 
         keyboardView.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
-            if (view.height > 0 && view.height != lastKeyboardHeight) {
+            if (view.height > 0 && !isEmojiSearchMode && view.height != lastKeyboardHeight) {
                 lastKeyboardHeight = view.height
                 updateInitializedPanelHeights(view.height)
             }
@@ -914,6 +944,10 @@ class VeloraImeService : InputMethodService() {
     }
 
     private fun switchPanel(target: ActivePanel) {
+        val preserveEmojiSearchHeight = emojiSearchTransition || isEmojiSearchMode
+        if (target != ActivePanel.EMOJI && isEmojiSearchMode) {
+            emojiPanelView.exitSearchMode(notify = false)
+        }
         // Construct only the requested panel; idle pre-warming handles the rest.
         val targetPanelView: View? = when (target) {
             ActivePanel.HANDWRITING -> ensureHandwritingPanel()
@@ -945,12 +979,22 @@ class VeloraImeService : InputMethodService() {
             val measuredKeyboardHeight = keyboardView.height.takeIf { it > 0 }
                 ?: keyboardView.measuredHeight.takeIf { it > 0 }
                 ?: lastKeyboardHeight
-            if (measuredKeyboardHeight > 0 && measuredKeyboardHeight != lastKeyboardHeight) {
+            if (!preserveEmojiSearchHeight && measuredKeyboardHeight > 0 && measuredKeyboardHeight != lastKeyboardHeight) {
                 lastKeyboardHeight = measuredKeyboardHeight
                 updateInitializedPanelHeights(measuredKeyboardHeight)
             }
 
             currentPanel = target
+            if (target == ActivePanel.KEYBOARD) {
+                keyboardView.layoutParams = (keyboardView.layoutParams as LinearLayout.LayoutParams).apply {
+                    height = LinearLayout.LayoutParams.WRAP_CONTENT
+                }
+                if (emojiPanelViewDelegate.isInitialized()) {
+                    emojiPanelView.layoutParams = (emojiPanelView.layoutParams as LinearLayout.LayoutParams).apply {
+                        height = lastKeyboardHeight.takeIf { it > 0 } ?: LinearLayout.LayoutParams.WRAP_CONTENT
+                    }
+                }
+            }
             keyboardView.visibility = if (target == ActivePanel.KEYBOARD) View.VISIBLE else View.GONE
             if (handwritingViewDelegate.isInitialized()) {
                 handwritingView.visibility = if (target == ActivePanel.HANDWRITING) View.VISIBLE else View.GONE
@@ -1326,6 +1370,10 @@ class VeloraImeService : InputMethodService() {
     }
 
     private fun handleKey(key: KeySpec, shifted: Boolean) {
+        if (currentPanel == ActivePanel.EMOJI && isEmojiSearchMode) {
+            handleEmojiSearchKey(key, shifted)
+            return
+        }
         // IosKeyboardView sends feedback on ACTION_DOWN; do not trigger it again on key commit.
         if (key.code != 32) lastSpaceTapTime = 0L
         val connection = currentInputConnection
@@ -1396,6 +1444,51 @@ class VeloraImeService : InputMethodService() {
                 if (textToCommit != null && connection != null) {
                     handleCommitCharacter(textToCommit)
                 }
+            }
+        }
+    }
+
+    private fun handleEmojiSearchKey(key: KeySpec, shifted: Boolean) {
+        suggestionsScheduledDuringKeyHandling = true
+        autoCapsUpdatedDuringKeyHandling = true
+        when (key.code) {
+            -5 -> emojiPanelView.deleteSearchCharacter()
+            -106 -> emojiPanelView.exitSearchMode()
+            10 -> {
+                emojiPanelView.exitSearchMode()
+                currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+                currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+                updateSuggestions()
+            }
+            32 -> emojiPanelView.appendSearchText(" ")
+            -4 -> {
+                shiftState = if (shiftState == ShiftState.OFF) ShiftState.SHIFTED else ShiftState.OFF
+                keyboardView.shiftState = shiftState
+            }
+            -101 -> {
+                val nextLayout = if (lastLanguageLayoutId == "my_mm_ios") "en_us_ios" else "my_mm_ios"
+                lastLanguageLayoutId = nextLayout
+                isSymbolsActive = false
+                isMyanmarActive = nextLayout == "my_mm_ios"
+                applyActiveLayout("EMOJI_SEARCH_LANGUAGE_SWITCH")
+            }
+            -2 -> {
+                isSymbolsActive = !isSymbolsActive
+                if (isSymbolsActive) {
+                    lastLanguageLayoutId = if (isMyanmarActive) "my_mm_ios" else "en_us_ios"
+                } else {
+                    isMyanmarActive = lastLanguageLayoutId == "my_mm_ios"
+                }
+                applyActiveLayout("EMOJI_SEARCH_SYMBOL_SWITCH")
+            }
+            -100, -102, -103, -104, -105, -108 -> Unit
+            else -> {
+                val textToSearch = when {
+                    shifted && !key.shift.isNullOrEmpty() -> key.shift
+                    shifted && key.commit != null -> key.commit.uppercase()
+                    else -> key.commit
+                }
+                if (!textToSearch.isNullOrEmpty()) emojiPanelView.appendSearchText(textToSearch)
             }
         }
     }
