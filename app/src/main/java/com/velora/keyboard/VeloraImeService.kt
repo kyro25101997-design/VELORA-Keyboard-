@@ -541,7 +541,7 @@ class VeloraImeService : InputMethodService() {
             syncPanelHeight(it)
         }
 
-    /** Build secondary panels after the keyboard's first frame, one panel per idle slice. */
+    /** Build lightweight secondary panels after the first frame; handwriting remains user-triggered. */
     private fun schedulePanelPrewarm() {
         panelPrewarmJob?.cancel()
         panelPrewarmJob = suggestionScope.launch {
