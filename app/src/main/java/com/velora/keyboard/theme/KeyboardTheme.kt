@@ -62,7 +62,7 @@ data class KeyboardTheme(
             ThemeMode.AUTO -> if (isSystemDark) iosDark() else iosLight()
             ThemeMode.IOS_LIGHT -> iosLight()
             ThemeMode.IOS_DARK -> iosDark()
-            ThemeMode.LIQUID_GLASS -> liquidGlassDark()
+            ThemeMode.LIQUID_GLASS -> if (isSystemDark) liquidGlassDark() else liquidGlassLight()
         }
 
         fun resolve(mode: String, isSystemDark: Boolean): KeyboardTheme {

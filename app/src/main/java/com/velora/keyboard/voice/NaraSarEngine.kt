@@ -39,10 +39,14 @@ class NaraSarEngine(private val context: Context) {
         private const val SAMPLE_RATE = 16_000
         private const val MAX_RECORDING_SECONDS = 30
         private const val MIN_MODEL_BYTES = 300_000_000L
+        private const val IDLE_UNLOAD_DELAY_MS = 60_000L
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val idleUnloadRunnable = Runnable {
+        engineScope.launch(Dispatchers.IO) { unloadIfIdle() }
+    }
     /**
      * Nara SAR files are stored independently from ML Kit's managed handwriting model.
      * Public location: Download/VELORA_Voice_Model/
@@ -98,6 +102,7 @@ class NaraSarEngine(private val context: Context) {
 
     @Synchronized
     fun invalidateLoadedState() {
+        mainHandler.removeCallbacks(idleUnloadRunnable)
         try { ortSession?.close() } catch (error: Exception) {
             ErrorDiagnosticLogger.logSilent("Nara SAR stale ONNX session close error", error)
         }
@@ -148,6 +153,7 @@ class NaraSarEngine(private val context: Context) {
         onReady: () -> Unit,
         onError: (String) -> Unit
     ) {
+        mainHandler.removeCallbacks(idleUnloadRunnable)
         if (isModelReady(context)) {
             postMain { onReady() }
             return
@@ -185,6 +191,9 @@ class NaraSarEngine(private val context: Context) {
                 if (failure == null) postMain { callback.onReady() }
                 else postMain { callback.onError(failure!!) }
             }
+            // If loading outlasted a previously scheduled idle timer, start a fresh
+            // 60-second window now that the native session is actually resident.
+            scheduleIdleUnload()
         }
     }
 
@@ -207,6 +216,7 @@ class NaraSarEngine(private val context: Context) {
     @SuppressLint("MissingPermission")
     @Synchronized
     fun startRecording(onAmplitude: (Float) -> Unit) {
+        mainHandler.removeCallbacks(idleUnloadRunnable)
         check(hasMicPermission()) { "Microphone Permission မရသေးပါ။ VELORA App ထဲမှ ဖွင့်ပေးပါ။" }
         check(ortSession != null) { "Nara SAR Model မဖွင့်ရသေးပါ" }
         if (isRecording) return
@@ -277,7 +287,10 @@ class NaraSarEngine(private val context: Context) {
         // until ONNX inference and decoding have fully completed.
         isTranscribing = true
         stopRecorder()
-        val samples = synchronized(sampleLock) { recordedSamples.toFloatArray() }
+        // Copy once for inference, then release the boxed Float list immediately.
+        val samples = synchronized(sampleLock) {
+            recordedSamples.toFloatArray().also { recordedSamples.clear() }
+        }
         try {
             engineScope.launch(Dispatchers.Default) {
                 try {
@@ -289,7 +302,9 @@ class NaraSarEngine(private val context: Context) {
                     Log.e(TAG, "Transcription failed", error)
                     postMain { onError("VOICE_TRANSCRIPTION_FAILED") }
                 } finally {
+                    samples.fill(0f)
                     isTranscribing = false
+                    scheduleIdleUnload()
                 }
             }
         } catch (error: Exception) {
@@ -301,6 +316,28 @@ class NaraSarEngine(private val context: Context) {
     fun cancelRecording() {
         stopRecorder()
         synchronized(sampleLock) { recordedSamples.clear() }
+        scheduleIdleUnload()
+    }
+
+    /** Start a 60-second idle timer after the voice panel is closed or capture stops. */
+    fun scheduleIdleUnload() {
+        mainHandler.removeCallbacks(idleUnloadRunnable)
+        mainHandler.postDelayed(idleUnloadRunnable, IDLE_UNLOAD_DELAY_MS)
+    }
+
+    /** Release the native ONNX session immediately when the system reports memory pressure. */
+    @Synchronized
+    fun unloadIfIdle() {
+        if (isRecording || isTranscribing || isPreparing) return
+        try {
+            ortSession?.close()
+        } catch (error: Exception) {
+            ErrorDiagnosticLogger.logSilent("Nara SAR idle ONNX session unload error", error)
+            Log.w(TAG, "Error unloading idle ONNX session", error)
+        }
+        ortSession = null
+        ortEnv = null
+        inputName = null
     }
 
     @Synchronized
@@ -403,7 +440,9 @@ class NaraSarEngine(private val context: Context) {
 
     @Synchronized
     fun release() {
+        mainHandler.removeCallbacks(idleUnloadRunnable)
         cancelRecording()
+        mainHandler.removeCallbacks(idleUnloadRunnable)
         try {
             ortSession?.close()
         } catch (error: Exception) {

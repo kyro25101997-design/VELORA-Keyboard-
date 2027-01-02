@@ -41,10 +41,12 @@ class IosKeyboardView @JvmOverloads constructor(
     var theme: KeyboardTheme = KeyboardTheme.IOS_LIGHT
         set(value) {
             field = value
+            pressedShaderCache.clear()
             cachedGlassShader = if (height > 0 && value.bgColor != value.bgGradientEndColor) {
                 LinearGradient(0f, 0f, 0f, height.toFloat(), value.bgColor, value.bgGradientEndColor, Shader.TileMode.CLAMP)
             } else null
             invalidateStaticLayer()
+            invalidateTopBarLayer()
             pressedKey?.let(::preparePressedKeyShaders)
             previewKey?.let(::preparePreviewBubble)
             activePopupKey?.let(::calculatePopupBounds)
@@ -67,7 +69,6 @@ class IosKeyboardView @JvmOverloads constructor(
     var layoutSpec: KeyboardLayoutSpec? = null
         set(value) {
             field = value
-            invalidateStaticLayer(rebuildNow = false)
             currentLoadedLayoutId = value?.id ?: currentLoadedLayoutId
             pressedKey = null
             activePopupKey = null
@@ -75,6 +76,10 @@ class IosKeyboardView @JvmOverloads constructor(
             pressedTextPlacement = null
             previewTextPlacement = null
             popupTextPlacements.clear()
+            // Rebuild row/key geometry and all display-label metrics synchronously.
+            // This prevents a blank hardware-layer frame while requestLayout is pending.
+            computeBounds(width.toFloat(), height.toFloat())
+            invalidateStaticLayer(rebuildNow = true)
             requestLayout()
             invalidate()
         }
@@ -155,6 +160,18 @@ class IosKeyboardView @JvmOverloads constructor(
     private var pressedFillShader: LinearGradient? = null
     private var pressedGlossShader: LinearGradient? = null
     private var pressedBorderShader: LinearGradient? = null
+    private data class PressedShaderBundle(
+        val theme: KeyboardTheme,
+        val top: Float,
+        val bottom: Float,
+        val fillTop: Int,
+        val fillBottom: Int,
+        val borderTop: Int,
+        val fill: LinearGradient,
+        val gloss: LinearGradient,
+        val border: LinearGradient
+    )
+    private val pressedShaderCache = java.util.IdentityHashMap<KeySpec, PressedShaderBundle>(48)
     private var popupShaderTheme: KeyboardTheme? = null
     private var popupShaderTop = Float.NaN
     private var popupShaderBottom = Float.NaN
@@ -162,6 +179,11 @@ class IosKeyboardView @JvmOverloads constructor(
     private var popupBorderShader: LinearGradient? = null
     private var staticLayerBitmap: Bitmap? = null
     private var staticLayerCanvas: Canvas? = null
+    private var topBarLayerBitmap: Bitmap? = null
+    private var topBarLayerCanvas: Canvas? = null
+    private var isTopBarLayerDirty = true
+    private var rowHitTops = FloatArray(0)
+    private var rowHitBottoms = FloatArray(0)
     private var isStaticLayerDirty = true
     private var staticLayerValid = false
     private val cachedTextWidths = HashMap<String, FloatArray>(96)
@@ -190,40 +212,42 @@ class IosKeyboardView @JvmOverloads constructor(
     private val pressedTextRect = RectF()
 
     private fun invalidateStaticLayer(rebuildNow: Boolean = true) {
+        // Keep the last complete bitmap alive until its replacement is ready.
+        // onDraw() will synchronously rebuild or draw the keyboard directly.
         isStaticLayerDirty = true
         staticLayerValid = false
-        staticLayerCanvas = null
-        staticLayerBitmap?.recycle()
-        staticLayerBitmap = null
         if (rebuildNow && width > 0 && height > 0) rebuildStaticLayer()
     }
 
     private fun rebuildStaticLayer() {
         val rows = layoutSpec?.rows ?: return
         if (width <= 0 || height <= 0) return
+        var replacement: Bitmap? = null
         try {
-            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-            val layerCanvas = Canvas(bitmap)
+            replacement = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val replacementCanvas = Canvas(replacement)
             cachedTextWidths.clear()
             cachedTextBounds.clear()
             cacheTextMetrics(rows)
             cacheKeyMetrics(rows)
-            drawStaticKeyboardLayer(layerCanvas, rows)
-            staticLayerBitmap?.recycle()
-            staticLayerBitmap = bitmap
-            staticLayerCanvas = layerCanvas
+            drawStaticKeyboardLayer(replacementCanvas, rows)
+
+            // Publish the complete replacement first; only then release the old bitmap.
+            val previous = staticLayerBitmap
+            staticLayerBitmap = replacement
+            staticLayerCanvas = replacementCanvas
+            replacement = null
             isStaticLayerDirty = false
             staticLayerValid = true
+            if (previous != null && previous !== staticLayerBitmap && !previous.isRecycled) {
+                previous.recycle()
+            }
         } catch (_: OutOfMemoryError) {
-            staticLayerBitmap?.recycle()
-            staticLayerBitmap = null
-            staticLayerCanvas = null
+            replacement?.takeIf { !it.isRecycled }?.recycle()
             isStaticLayerDirty = true
             staticLayerValid = false
         } catch (_: RuntimeException) {
-            staticLayerBitmap?.recycle()
-            staticLayerBitmap = null
-            staticLayerCanvas = null
+            replacement?.takeIf { !it.isRecycled }?.recycle()
             isStaticLayerDirty = true
             staticLayerValid = false
         }
@@ -348,7 +372,6 @@ class IosKeyboardView @JvmOverloads constructor(
                     faceRect.right - 3f * density, faceRect.top + 8.5f * density, hintPaint)
             }
         }
-        if (isToolbarVisible) drawTopBar(canvas)
     }
 
     // Keep background, key fills and glass highlights on separate Paint instances.
@@ -472,6 +495,7 @@ class IosKeyboardView @JvmOverloads constructor(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        pressedShaderCache.clear()
         computeBounds(w.toFloat(), h.toFloat())
         pressedKey?.let(::preparePressedKeyShaders)
         pressedKey?.let(::preparePressedKeyTextPlacement)
@@ -488,6 +512,7 @@ class IosKeyboardView @JvmOverloads constructor(
             null
         }
         invalidateStaticLayer()
+        invalidateTopBarLayer()
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -506,11 +531,17 @@ class IosKeyboardView @JvmOverloads constructor(
         val keysAreaH = totalH - topBarHeight - bottomPadding
         if (rows.isEmpty() || totalW <= 0f || keysAreaH <= 0f) return
         val rowHeight = (keysAreaH - vGap * (rows.size + 1)) / rows.size
+        if (rowHitTops.size != rows.size) {
+            rowHitTops = FloatArray(rows.size)
+            rowHitBottoms = FloatArray(rows.size)
+        }
         val english = currentLoadedLayoutId == "en_us_ios" && rows.size >= 3
         val gap = hGap
         val standardWidth = ((totalW - gap * 9f) / 10f).coerceAtLeast(1f)
         var y = topBarHeight + vGap
         for ((rowIndex, row) in rows.withIndex()) {
+            rowHitTops[rowIndex] = y
+            rowHitBottoms[rowIndex] = y + rowHeight
             val visible = if (isShifted) row.filterNot { it.hideWhenShifted } else row
             for (key in row) if (isShifted && key.hideWhenShifted) key.rect.setEmpty()
             if (visible.isEmpty()) { y += rowHeight + vGap; continue }
@@ -596,7 +627,11 @@ class IosKeyboardView @JvmOverloads constructor(
     }
 
     private fun getKeyLabelTextSize(label: String, longLabel: Boolean): Float {
+        // Keep ိ and ီ aligned with regular key labels instead of enlarging them as small marks.
+        if (label == "\u102D" || label == "\u102E") return if (isLandscape) 20f else 23f
         if (isMyanmarSmallMarkLabel(label)) return if (isLandscape) 20f else 25f
+        // ၎င်း is a long shifted label; keep it visually balanced in both orientations.
+        if (label == "၎င်း") return if (isLandscape) 17f else 19f
         return if (isLandscape) {
             if (longLabel) 17f else 18f
         } else {
@@ -700,12 +735,12 @@ class IosKeyboardView @JvmOverloads constructor(
             (maxTextWidth / measuredWidth).coerceAtLeast(scaleFloor)
         } else 1f
         val isTallMedial = rawText == "\u103B" || rawText == "\u103C"
-        val maxMarkInkHeight = targetRect.height() * 0.52f
+        val maxMarkInkHeight = targetRect.height() * if (rawText == "\u103C") 0.60f else 0.52f
         val heightScale = if (isTallMedial && ink.height() > maxMarkInkHeight && ink.height() > 0) {
             maxMarkInkHeight / ink.height().toFloat()
         } else 1f
-        val medialScale = if (rawText == "\u103C") 0.85f else 1f
-        val scaleFactor = min(min(widthScale, heightScale), medialScale)
+        // Do not shrink ြ independently; let the glyph's measured bounds control fitting.
+        val scaleFactor = min(widthScale, heightScale)
         val drawX = targetRect.centerX() - ink.exactCenterX() * scaleFactor
         val previousSize = paint.textSize
         paint.textSize = baseTextSize * scaleFactor
@@ -757,13 +792,24 @@ class IosKeyboardView @JvmOverloads constructor(
     }
 
     override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
+        android.os.Trace.beginSection("VELORA.keyboard.draw")
         try {
-            val bitmap = staticLayerBitmap
-            if (staticLayerValid && bitmap != null) {
-                canvas.drawBitmap(bitmap, 0f, 0f, null)
+            super.onDraw(canvas)
+            if (isStaticLayerDirty || !staticLayerValid || staticLayerBitmap == null) {
+                rebuildStaticLayer()
             }
-            if (!isToolbarVisible) drawTopBar(canvas)
+            val bitmap = staticLayerBitmap
+            if (staticLayerValid && bitmap != null && !bitmap.isRecycled) {
+                canvas.drawBitmap(bitmap, 0f, 0f, null)
+            } else {
+                // Never leave the keyboard blank if bitmap allocation/rebuild fails.
+                layoutSpec?.rows?.let { rows -> drawStaticKeyboardLayer(canvas, rows) }
+            }
+            ensureTopBarLayer()
+            val topBarBitmap = topBarLayerBitmap
+            if (topBarBitmap != null) canvas.drawBitmap(topBarBitmap, 0f, 0f, null)
+            else drawTopBar(canvas)
+            if (!isToolbarVisible) drawTopBarSuggestions(canvas)
             pressedKey?.let { key ->
                 if (!isShifted || !key.hideWhenShifted) {
                     drawKeyCap(canvas, key, key.rect, true, isShifted || isCapsLock)
@@ -788,6 +834,8 @@ class IosKeyboardView @JvmOverloads constructor(
             }
         } catch (error: Exception) {
             ErrorDiagnosticLogger.logUi("Canvas draw failure in IosKeyboardView", error)
+        } finally {
+            android.os.Trace.endSection()
         }
     }
 
@@ -1001,14 +1049,24 @@ class IosKeyboardView @JvmOverloads constructor(
         fillBottom: Int
     ) {
         val topRim = if (theme.isDark) 0xE6FFFFFF.toInt() else theme.glassBorderTopColor
-        if (pressedKeyShaderKey === key &&
-            pressedKeyShaderTheme === theme &&
-            pressedKeyShaderTop == rect.top &&
-            pressedKeyShaderBottom == rect.bottom &&
-            pressedKeyShaderFillTop == fillTop &&
-            pressedKeyShaderFillBottom == fillBottom &&
-            pressedKeyShaderBorderTop == topRim
-        ) return
+        val cached = pressedShaderCache[key]
+        if (cached != null && cached.theme === theme &&
+            cached.top == rect.top && cached.bottom == rect.bottom &&
+            cached.fillTop == fillTop && cached.fillBottom == fillBottom &&
+            cached.borderTop == topRim
+        ) {
+            pressedKeyShaderKey = key
+            pressedKeyShaderTheme = theme
+            pressedKeyShaderTop = rect.top
+            pressedKeyShaderBottom = rect.bottom
+            pressedKeyShaderFillTop = fillTop
+            pressedKeyShaderFillBottom = fillBottom
+            pressedKeyShaderBorderTop = topRim
+            pressedFillShader = cached.fill
+            pressedGlossShader = cached.gloss
+            pressedBorderShader = cached.border
+            return
+        }
 
         pressedKeyShaderKey = key
         pressedKeyShaderTheme = theme
@@ -1033,6 +1091,13 @@ class IosKeyboardView @JvmOverloads constructor(
             0f, borderTop, 0f, borderBottom,
             intArrayOf(topRim, theme.glassBorderMidColor, theme.glassBorderBottomColor),
             floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP
+        )
+        // Keep a small, view-lifetime cache so rapid typing across different keys
+        // reuses each key's gradients instead of allocating three shaders per press.
+        if (pressedShaderCache.size >= 64) pressedShaderCache.clear()
+        pressedShaderCache[key] = PressedShaderBundle(
+            theme, rect.top, rect.bottom, fillTop, fillBottom, topRim,
+            pressedFillShader!!, pressedGlossShader!!, pressedBorderShader!!
         )
     }
 
@@ -1131,26 +1196,47 @@ class IosKeyboardView @JvmOverloads constructor(
 
             val contentWidth = (viewW - backWidth).coerceAtLeast(1f)
             val slotWidth = contentWidth / 3f
+            for (i in 1 until 3) {
+                val dividerX = backWidth + slotWidth * i
+                canvas.drawLine(dividerX, barH * 0.25f, dividerX, barH * 0.75f, dividerPaint)
+            }
+        }
+    }
+
+    /**
+     * Suggestions change on nearly every edit. Draw them on the live canvas so
+     * updating candidates never invalidates and rerenders the stable toolbar layer.
+     */
+    private fun drawTopBarSuggestions(canvas: Canvas) {
+        android.os.Trace.beginSection("VELORA.toolbar.suggestions")
+        try {
+            val barH = topBarHeight
+            val viewW = width.toFloat()
+            if (viewW <= 0f || barH <= 0f || isToolbarVisible) return
+
+            val backWidth = 48f * density
+            val contentWidth = (viewW - backWidth).coerceAtLeast(1f)
+            val slotWidth = contentWidth / 3f
+            val baseTextSize = 15f * density
             textPaint.color = theme.textColor
             textPaint.alpha = 255
-            val baseTextSize = 15f * density
+
             for (i in 0 until 3) {
+                val word = currentWords.getOrNull(i).orEmpty()
+                if (word.isEmpty()) continue
+
                 val left = backWidth + slotWidth * i
                 val right = left + slotWidth
-                if (i > 0) {
-                    canvas.drawLine(left, barH * 0.25f, left, barH * 0.75f, dividerPaint)
+                val maxWidth = (slotWidth - 10f * density).coerceAtLeast(1f)
+                textPaint.textSize = baseTextSize
+                val measuredWidth = textPaint.measureText(word)
+                if (measuredWidth > maxWidth) {
+                    textPaint.textSize = (baseTextSize * (maxWidth / measuredWidth))
+                        .coerceAtLeast(10.5f * density)
                 }
-                val word = currentWords.getOrNull(i).orEmpty()
-                if (word.isNotEmpty()) {
-                    val maxWidth = (slotWidth - 10f * density).coerceAtLeast(1f)
-                    textPaint.textSize = baseTextSize
-                    val measuredWidth = textPaint.measureText(word)
-                    if (measuredWidth > maxWidth) {
-                        textPaint.textSize = (baseTextSize * (maxWidth / measuredWidth))
-                            .coerceAtLeast(10.5f * density)
-                    }
-                    val baseline = barH / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
-                    canvas.save()
+                val baseline = barH / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
+                val saveCount = canvas.save()
+                try {
                     canvas.clipRect(
                         left + 4f * density,
                         0f,
@@ -1158,19 +1244,28 @@ class IosKeyboardView @JvmOverloads constructor(
                         barH
                     )
                     canvas.drawText(word, (left + right) / 2f, baseline, textPaint)
-                    canvas.restore()
+                } finally {
+                    canvas.restoreToCount(saveCount)
                 }
             }
+            textPaint.alpha = 255
+        } finally {
+            android.os.Trace.endSection()
         }
     }
 
     fun showToolbar() {
-        isToolbarForced = true
-        if (!isToolbarVisible) {
-            isToolbarVisible = true
-            invalidateStaticLayer()
+        android.os.Trace.beginSection("VELORA.toolbar.show")
+        try {
+            isToolbarForced = true
+            if (!isToolbarVisible) {
+                isToolbarVisible = true
+                invalidateTopBarLayer()
+            }
+            invalidate()
+        } finally {
+            android.os.Trace.endSection()
         }
-        invalidate()
     }
 
     fun showSuggestions(
@@ -1178,14 +1273,74 @@ class IosKeyboardView @JvmOverloads constructor(
         hasActiveTyping: Boolean,
         forceSuggestions: Boolean = false
     ) {
-        currentWords = words.take(3)
+        val nextWords = words.take(3)
+        val wordsChanged = currentWords != nextWords
+        if (wordsChanged) {
+            // Candidate text is drawn live; keep the cached toolbar chrome intact.
+            currentWords = nextWords
+        }
         if (forceSuggestions) isToolbarForced = false
         val nextToolbarVisible = !(hasActiveTyping || forceSuggestions) || isToolbarForced
-        if (isToolbarVisible != nextToolbarVisible) {
+        val toolbarVisibilityChanged = isToolbarVisible != nextToolbarVisible
+        if (toolbarVisibilityChanged) {
             isToolbarVisible = nextToolbarVisible
-            invalidateStaticLayer()
+            invalidateTopBarLayer()
         }
-        invalidate()
+
+        // Backspace/repeat can request the same suggestions many times.
+        // Redraw only when visible pixels actually changed.
+        if (toolbarVisibilityChanged || (wordsChanged && !nextToolbarVisible)) {
+            invalidate()
+        }
+    }
+
+    private fun invalidateTopBarLayer() {
+        isTopBarLayerDirty = true
+    }
+
+    /** Cache top-bar text/icons separately from the frequently redrawn key layer. */
+    private fun ensureTopBarLayer() {
+        if (!isTopBarLayerDirty || width <= 0 || topBarHeight <= 0f) return
+        android.os.Trace.beginSection("VELORA.toolbar.render")
+        try {
+            val bitmapWidth = width
+            val bitmapHeight = topBarHeight.toInt().coerceAtLeast(1)
+            try {
+                var bitmap = topBarLayerBitmap
+                if (bitmap == null || bitmap.isRecycled || bitmap.width != bitmapWidth || bitmap.height != bitmapHeight) {
+                    android.os.Trace.beginSection("VELORA.toolbar.bitmap")
+                    try {
+                        bitmap?.recycle()
+                        bitmap = Bitmap.createBitmap(bitmapWidth, bitmapHeight, Bitmap.Config.ARGB_8888)
+                        topBarLayerBitmap = bitmap
+                        topBarLayerCanvas = Canvas(bitmap)
+                    } finally {
+                        android.os.Trace.endSection()
+                    }
+                }
+                val readyBitmap = bitmap ?: return
+                val layerCanvas = topBarLayerCanvas ?: Canvas(readyBitmap).also { topBarLayerCanvas = it }
+                android.os.Trace.beginSection("VELORA.toolbar.draw")
+                try {
+                    drawTopBar(layerCanvas)
+                } finally {
+                    android.os.Trace.endSection()
+                }
+                isTopBarLayerDirty = false
+            } catch (_: OutOfMemoryError) {
+                topBarLayerBitmap?.recycle()
+                topBarLayerBitmap = null
+                topBarLayerCanvas = null
+                isTopBarLayerDirty = true
+            } catch (_: RuntimeException) {
+                topBarLayerBitmap?.recycle()
+                topBarLayerBitmap = null
+                topBarLayerCanvas = null
+                isTopBarLayerDirty = true
+            }
+        } finally {
+            android.os.Trace.endSection()
+        }
     }
 
     private fun findTopBarTarget(x: Float): Int {
@@ -1339,6 +1494,7 @@ class IosKeyboardView @JvmOverloads constructor(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        android.os.Trace.beginSection("VELORA.touch.event")
         try {
             if (event.y <= topBarHeight || topBarPressedTarget >= 0) {
                 when (event.actionMasked) {
@@ -1601,6 +1757,8 @@ class IosKeyboardView @JvmOverloads constructor(
             activePopupKey = null
             invalidate()
             return true
+        } finally {
+            android.os.Trace.endSection()
         }
     }
 
@@ -1664,10 +1822,28 @@ class IosKeyboardView @JvmOverloads constructor(
      * half the normal key gap, so neighboring character keys do not overlap.
      */
     private fun findKey(x: Float, y: Float, preferredKey: KeySpec? = null): KeySpec? {
+        android.os.Trace.beginSection("VELORA.touch.hit_test")
+        try {
+            return findKeyInternal(x, y, preferredKey)
+        } finally {
+            android.os.Trace.endSection()
+        }
+    }
+
+    private fun findKeyInternal(
+        x: Float,
+        y: Float,
+        preferredKey: KeySpec? = null
+    ): KeySpec? {
         val rows = layoutSpec?.rows ?: return null
 
-        // A real key face always wins over any soft-touch or lock region.
-        for (row in rows) {
+        // Rows occupy fixed vertical bands. Skip unrelated rows before inspecting
+        // their keys, keeping the touch path allocation-free.
+        for (rowIndex in rows.indices) {
+            if (rowIndex >= rowHitTops.size || rowIndex >= rowHitBottoms.size) continue
+            if (y < rowHitTops[rowIndex] || y > rowHitBottoms[rowIndex]) continue
+            val row = rows[rowIndex]
+            // A real key face always wins over any soft-touch or lock region.
             for (key in row) {
                 if (isShifted && key.hideWhenShifted) continue
                 if (key.rect.contains(x, y)) return key
@@ -1692,7 +1868,12 @@ class IosKeyboardView @JvmOverloads constructor(
         val hitSlop = 1.5f * density
         var bestKey: KeySpec? = null
         var bestDistance = Float.MAX_VALUE
-        for (row in rows) {
+        for (rowIndex in rows.indices) {
+            if (rowIndex >= rowHitTops.size || rowIndex >= rowHitBottoms.size) continue
+            if (y < rowHitTops[rowIndex] - hitSlop ||
+                y > rowHitBottoms[rowIndex] + hitSlop
+            ) continue
+            val row = rows[rowIndex]
             for (key in row) {
                 if (isShifted && key.hideWhenShifted) continue
                 val rect = key.rect
@@ -1726,6 +1907,11 @@ class IosKeyboardView @JvmOverloads constructor(
         staticLayerBitmap = null
         staticLayerCanvas = null
         staticLayerValid = false
+        pressedShaderCache.clear()
+        topBarLayerBitmap?.recycle()
+        topBarLayerBitmap = null
+        topBarLayerCanvas = null
+        isTopBarLayerDirty = true
         super.onDetachedFromWindow()
     }
 }

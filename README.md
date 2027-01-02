@@ -94,3 +94,24 @@ app/build/outputs/apk/debug/app-debug.apk
 - **Digital Ink Recognition:** [Google ML Kit Digital Ink Recognition](https://developers.google.com/ml-kit/vision/digital-ink-recognition).
 
 Third-party models and libraries remain subject to their respective licenses and terms. Please review those terms before redistribution.
+
+
+### English Dictionary
+
+- The bundled English lexicon is based on the SCOWL size-60 word list distributed by [devoxel/octo_wordlist](https://github.com/devoxel/octo_wordlist), including common English spelling variants.
+- Copyright 2000–2014 Kevin Atkinson. Permission is granted to use, copy, modify, distribute, and sell the word lists and derived output without fee, provided the copyright notice and permission notice are included in supporting documentation.
+- The source package also includes the MIT-licensed packaging work by Aaron Delaney (2015).
+- The dictionary is bundled for offline prefix suggestions. It is not a guarantee that every proper noun, technical term, inflection, or regional spelling in existence is included.
+
+### Offline Myanmar, Pali & English–Pali Dictionaries
+
+- **Myanmar lexicon:** Expanded offline word list merged from the eight parts of speech in myanmartools/myanmar-words (pinned source commit 1e76a0d548dfbfdb45bb1f91896dc68467bfe5e5). The bundled normalized list currently contains 26,178 unique Myanmar entries. The upstream dataset is MIT-licensed; its notice is included in app/src/main/assets/dict/MYANMAR-WORDS-LICENSE.txt.
+- **Myanmar prediction:** Prefix lookup uses a sorted Unicode index. User-learned words and word-pair frequencies are stored locally and ranked ahead of general dictionary candidates.
+- **Myanmar-script Pali lexicon:** Uses the bundled Pali terms and Pali phrase lists, with a separate prefix index so Pali candidates can be suggested while typing Myanmar-script Pali.
+- **Pali phrase prediction:** Predicts the next Pali token from bundled canonical phrases and local user-learned word pairs.
+- **English–Pali glossary:** The bundled english_pali.tsv contains 117 curated English-to-Myanmar-script Pali equivalents. Typing a matching English prefix can offer the Pali equivalent as a selectable candidate.
+- **Spelling assistance:** English, Myanmar, and Pali indexes provide conservative one-edit correction candidates when a prefix has no normal match. Suggestions never silently alter typed text; the user must select a correction.
+- Large dictionaries are initialized lazily, and prefix lookup runs in the background suggestion worker to avoid adding work to the per-keypress commit path.
+
+**Coverage note:** These are offline lexicons and prediction resources, not a claim that every Myanmar or Pali word, inflection, proper noun, or English–Pali translation in existence is included. The English–Pali glossary and Myanmar-script Pali terms are curated starter datasets and can be expanded with additional redistributable sources.
+

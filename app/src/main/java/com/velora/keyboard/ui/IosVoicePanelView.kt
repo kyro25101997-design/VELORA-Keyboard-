@@ -137,8 +137,9 @@ class IosVoicePanelView @JvmOverloads constructor(
 
         statusText = TextView(context).apply {
             text = ""
-            textSize = 14f
+            textSize = 12f
             gravity = Gravity.CENTER
+            maxLines = 2
             visibility = View.GONE
         }
         timerText = TextView(context).apply {
@@ -156,13 +157,13 @@ class IosVoicePanelView @JvmOverloads constructor(
             setPadding((8f * density).toInt(), (4f * density).toInt(), (8f * density).toInt(), (4f * density).toInt())
         }
         waveView = AudioWaveformView(context).apply {
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (44f * density).toInt()).apply {
-                topMargin = (8f * density).toInt()
-                bottomMargin = (8f * density).toInt()
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (36f * density).toInt()).apply {
+                topMargin = (4f * density).toInt()
+                bottomMargin = (4f * density).toInt()
             }
         }
         micContainer = FrameLayout(context).apply {
-            layoutParams = LayoutParams((82f * density).toInt(), (82f * density).toInt())
+            layoutParams = LayoutParams((76f * density).toInt(), (76f * density).toInt())
             background = null
             clipChildren = false
             clipToPadding = false
@@ -175,7 +176,7 @@ class IosVoicePanelView @JvmOverloads constructor(
             scaleType = ImageView.ScaleType.CENTER
             background = null
             setImageDrawable(KeyIconRenderer.createIconDrawable(context, -105, Color.WHITE, 28f))
-            layoutParams = FrameLayout.LayoutParams((66f * density).toInt(), (66f * density).toInt(), Gravity.CENTER)
+            layoutParams = FrameLayout.LayoutParams((60f * density).toInt(), (60f * density).toInt(), Gravity.CENTER)
             setOnClickListener {
                 com.velora.keyboard.feedback.KeyFeedbackManager.performFeedback(this, 32)
                 onMicToggleClicked?.invoke()
@@ -184,9 +185,10 @@ class IosVoicePanelView @JvmOverloads constructor(
         micContainer.addView(micButton)
         creditText = TextView(context).apply {
             text = AppStrings.text(context, "voice_idle_prompt")
-            textSize = 11f
+            textSize = 11.5f
             gravity = Gravity.CENTER
-            setPadding(0, (6f * density).toInt(), 0, (6f * density).toInt())
+            maxLines = 2
+            setPadding(0, (4f * density).toInt(), 0, (4f * density).toInt())
         }
         val bottomRow = LinearLayout(context).apply {
             orientation = HORIZONTAL
@@ -197,7 +199,7 @@ class IosVoicePanelView @JvmOverloads constructor(
                 (8f * density).toInt(),
                 (4f * density).toInt()
             )
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (50f * density).toInt())
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(42))
         }
         btnKeyboardIcon = ImageView(context).apply {
             scaleType = ImageView.ScaleType.CENTER
@@ -236,9 +238,10 @@ class IosVoicePanelView @JvmOverloads constructor(
         controlsRow = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (34f * density).toInt()).apply {
-                topMargin = (4f * density).toInt()
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = 0
             }
+            minimumHeight = dp(32)
         }
         fun control(label: String, action: () -> Unit): TextView = TextView(context).apply {
             text = label
@@ -250,8 +253,9 @@ class IosVoicePanelView @JvmOverloads constructor(
                 setColor(0x332E3B50)
                 setStroke((1f * density).toInt(), 0x335F7898)
             }
-            setPadding((14f * density).toInt(), 0, (14f * density).toInt(), 0)
-            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT).apply {
+            setPadding(dp(12), dp(7), dp(12), dp(7))
+            minHeight = dp(32)
+            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
                 marginStart = (4f * density).toInt(); marginEnd = (4f * density).toInt()
             }
             setOnClickListener { action() }
@@ -281,11 +285,19 @@ class IosVoicePanelView @JvmOverloads constructor(
         centerMicContainer.addView(waveView)
         centerMicContainer.addView(micContainer)
         centerMicContainer.addView(creditText)
-        centerMicContainer.addView(controlsRow)
 
-        addView(headerContainer)
+        // Reserve the action controls and bottom bar outside the weighted center area.
+        controlsRow.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(4)
+        }
+        bottomRow.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(42))
+
+        addView(headerContainer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         addView(centerMicContainer, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
-        addView(bottomRow, LayoutParams(LayoutParams.MATCH_PARENT, (50f * density).toInt()))
+        addView(controlsRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(4)
+        })
+        addView(bottomRow, LayoutParams(LayoutParams.MATCH_PARENT, dp(42)))
 
         downloadGate = LinearLayout(context).apply {
             orientation = VERTICAL
@@ -342,6 +354,83 @@ class IosVoicePanelView @JvmOverloads constructor(
         downloadGate.addView(downloadButton)
         addView(downloadGate, 0, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         downloadGate.visibility = View.GONE
+    }
+
+    private fun dp(value: Int): Int = (value * density).toInt()
+
+    /**
+     * Keep the action row and bottom bar reserved; scale only the flexible voice content.
+     * The microphone remains proportional to the available panel height but is bounded
+     * so compact keyboard heights cannot consume the action controls' space.
+     */
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (h <= 0) return
+
+        val panelHeightDp = h / density
+        val scale = (panelHeightDp / 240f).coerceIn(0.78f, 1.08f)
+        val micSize = (h * 0.24f).toInt().coerceIn(dp(44), dp(68))
+        val micFrameSize = micSize + dp(12)
+
+        (micContainer.layoutParams as? LayoutParams)?.let { params ->
+            if (params.width != micFrameSize || params.height != micFrameSize) {
+                params.width = micFrameSize
+                params.height = micFrameSize
+                micContainer.layoutParams = params
+            }
+        }
+        (micButton.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
+            if (params.width != micSize || params.height != micSize) {
+                params.width = micSize
+                params.height = micSize
+                micButton.layoutParams = params
+            }
+        }
+
+        creditText.textSize = (11f + scale * 1.8f).coerceIn(11f, 13f)
+        creditText.setPadding(0, (dp(4) * scale).toInt(), 0, (dp(4) * scale).toInt())
+        waveView.layoutParams?.let { params ->
+            val waveHeight = (dp(36) * scale).toInt().coerceAtLeast(dp(24))
+            val margin = (dp(4) * scale).toInt()
+            if (params.height != waveHeight || (params as? LayoutParams)?.topMargin != margin ||
+                (params as? LayoutParams)?.bottomMargin != margin) {
+                params.height = waveHeight
+                (params as? LayoutParams)?.let {
+                    it.topMargin = margin
+                    it.bottomMargin = margin
+                }
+                waveView.layoutParams = params
+            }
+        }
+        statusText.textSize = (11f + scale).coerceIn(11f, 13f)
+        timerText.textSize = (11f + scale).coerceIn(11f, 12f)
+        (getChildAt(1)?.layoutParams as? LayoutParams)?.let { params ->
+            val top = (dp(6) * scale).toInt()
+            if (params.topMargin != top) {
+                params.topMargin = top
+                getChildAt(1).layoutParams = params
+            }
+        }
+        for (index in 0 until controlsRow.childCount) {
+            (controlsRow.getChildAt(index) as? TextView)?.let { button ->
+                button.textSize = (10f + scale).coerceIn(10f, 11f)
+                button.setPadding((dp(12) * scale).toInt(), (dp(6) * scale).toInt(),
+                    (dp(12) * scale).toInt(), (dp(6) * scale).toInt())
+            }
+        }
+        (controlsRow.layoutParams as? LayoutParams)?.let { params ->
+            val top = (dp(2) * scale).toInt()
+            if (params.topMargin != top) {
+                params.topMargin = top
+                controlsRow.layoutParams = params
+            }
+        }
+        (getChildAt(childCount - 1)?.layoutParams as? LayoutParams)?.let { params ->
+            if (params.height != dp(42)) {
+                params.height = dp(42)
+                getChildAt(childCount - 1).layoutParams = params
+            }
+        }
     }
 
     fun showDownloadGate(isDownloading: Boolean, status: String, progress: Int?) {
