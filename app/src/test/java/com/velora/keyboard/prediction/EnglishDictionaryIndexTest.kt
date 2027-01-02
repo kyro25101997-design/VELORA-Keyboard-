@@ -1,0 +1,32 @@
+package com.velora.keyboard.prediction
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class EnglishDictionaryIndexTest {
+    @Test
+    fun prefixLookupIsCaseInsensitiveAndReturnsShortRelevantMatches() {
+        val index = EnglishDictionaryIndex(listOf("Application", "apply", "Apple", "app", "APP", "banana"))
+        assertEquals(listOf("app", "apple", "apply", "application"), index.findPrefix("APP", 10))
+    }
+
+    @Test
+    fun apostropheSpellingsAreIncluded() {
+        val index = EnglishDictionaryIndex(listOf("can't", "cant", "won't", "wont"))
+        assertEquals(listOf("can't", "cant"), index.findPrefix("can", 10))
+    }
+
+    @Test
+    fun invalidTokensAndDuplicatesAreFiltered() {
+        val index = EnglishDictionaryIndex(listOf("color", "COLOR", "café", "word2", "word"))
+        assertEquals(2, index.size())
+        assertTrue(index.findPrefix("ca", 10).contains("color"))
+    }
+
+    @Test
+    fun nonMatchingPrefixReturnsNoResults() {
+        val index = EnglishDictionaryIndex(listOf("hello", "world"))
+        assertTrue(index.findPrefix("xyz", 3).isEmpty())
+    }
+}
