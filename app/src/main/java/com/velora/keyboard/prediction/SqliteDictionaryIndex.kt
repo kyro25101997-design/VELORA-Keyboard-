@@ -1,44 +1,73 @@
 package com.velora.keyboard.prediction
 
+import android.app.ActivityManager
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.os.Build
-import android.system.Os
 import android.system.ErrnoException
+import android.system.Os
 import android.util.LruCache
 import java.io.File
 import java.io.IOException
 
 /**
  * Read-only, disk-backed Myanmar/Pali prefix dictionary.
- * Queries are expected to run on the prediction dispatcher, never on the IME main thread.
+ * All database work must run off the IME main thread.
  */
 internal class SqliteDictionaryIndex(context: Context) {
     private val appContext = context.applicationContext
-    private val cache = LruCache<String, List<String>>(600)
+
+    private val isLowRamDevice: Boolean by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val manager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val memoryInfo = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+        manager.isLowRamDevice || memoryInfo.totalMem <= LOW_RAM_THRESHOLD_BYTES
+    }
+
+    private val cache by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        LruCache<String, List<String>>(if (isLowRamDevice) LOW_RAM_CACHE_ENTRIES else NORMAL_CACHE_ENTRIES)
+    }
 
     private val databaseDelegate = lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        val dbFile = File(appContext.noBackupFilesDir, "velora_dict.db")
+        val dbFile = File(appContext.noBackupFilesDir, DATABASE_NAME)
         val prefs = appContext.getSharedPreferences("velora_dict_meta", Context.MODE_PRIVATE)
         val version = appVersionCode()
 
         if (!dbFile.exists() || prefs.getLong("db_ver", -1L) != version) {
-            val tempFile = File(dbFile.parentFile, "${dbFile.name}.tmp")
+            val tempFile = File(dbFile.parentFile, "$DATABASE_NAME.tmp")
             if (tempFile.exists()) tempFile.delete()
-            appContext.assets.open("dict/velora_dict.db").use { input ->
-                tempFile.outputStream().buffered().use { output -> input.copyTo(output) }
-            }
             try {
-                // Same-directory rename atomically replaces the previous database.
-                Os.rename(tempFile.absolutePath, dbFile.absolutePath)
-            } catch (error: ErrnoException) {
+                appContext.assets.open("dict/$DATABASE_NAME").use { input ->
+                    tempFile.outputStream().buffered().use { output -> input.copyTo(output) }
+                }
+                if (!tempFile.isFile || tempFile.length() == 0L) {
+                    throw IOException("Bundled dictionary database is empty")
+                }
+                try {
+                    // Same-directory rename atomically replaces the previous database.
+                    Os.rename(tempFile.absolutePath, dbFile.absolutePath)
+                } catch (error: ErrnoException) {
+                    throw IOException("Unable to atomically install VELORA dictionary database", error)
+                }
+                // Store the version only after the new file has been installed successfully.
+                check(prefs.edit().putLong("db_ver", version).commit()) {
+                    "Unable to persist VELORA dictionary database version"
+                }
+            } catch (error: Exception) {
                 tempFile.delete()
-                throw IOException("Unable to atomically install VELORA dictionary database", error)
+                throw error
             }
-            prefs.edit().putLong("db_ver", version).commit()
         }
 
-        SQLiteDatabase.openDatabase(dbFile.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
+        SQLiteDatabase.openDatabase(
+            dbFile.absolutePath,
+            null,
+            SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS
+        ).apply {
+            // Connection-local settings: cap SQLite's page cache and avoid mmap growth.
+            rawQuery("PRAGMA cache_size = -512", null).use { it.moveToFirst() }
+            rawQuery("PRAGMA temp_store = MEMORY", null).use { it.moveToFirst() }
+            rawQuery("PRAGMA mmap_size = 0", null).use { it.moveToFirst() }
+        }
     }
 
     private fun appVersionCode(): Long {
@@ -52,6 +81,15 @@ internal class SqliteDictionaryIndex(context: Context) {
 
     private val database: SQLiteDatabase
         get() = databaseDelegate.value
+
+    /** Pre-copy and open the database from Dispatchers.IO during IME startup. */
+    @Synchronized
+    fun warmUp() {
+        check(!database.isReadOnly || database.isOpen) { "Dictionary database failed to open" }
+        database.rawQuery("SELECT COUNT(*) FROM words", null).use { cursor ->
+            check(cursor.moveToFirst()) { "Dictionary database has no words table" }
+        }
+    }
 
     @Synchronized
     fun findPrefix(lang: String, prefix: String, limit: Int = 12): List<String> {
@@ -80,8 +118,8 @@ internal class SqliteDictionaryIndex(context: Context) {
         return immutable
     }
 
+    /** Lexicographic Unicode-code-point successor for a prefix range. */
     private fun prefixUpperBound(prefix: String): String? {
-        if (prefix.isEmpty()) return null
         var offset = prefix.length
         while (offset > 0) {
             val codePoint = prefix.codePointBefore(offset)
@@ -95,8 +133,20 @@ internal class SqliteDictionaryIndex(context: Context) {
     }
 
     @Synchronized
+    fun clearCache() {
+        if (cache.size() > 0) cache.evictAll()
+    }
+
+    @Synchronized
     fun close() {
         if (databaseDelegate.isInitialized()) databaseDelegate.value.close()
-        cache.evictAll()
+        if (cache.size() > 0) cache.evictAll()
+    }
+
+    private companion object {
+        const val DATABASE_NAME = "velora_dict.db"
+        const val LOW_RAM_THRESHOLD_BYTES = 4_500_000_000L
+        const val LOW_RAM_CACHE_ENTRIES = 200
+        const val NORMAL_CACHE_ENTRIES = 600
     }
 }
