@@ -556,8 +556,7 @@ class IosHandwritingView @JvmOverloads constructor(
                     if (event.actionMasked == MotionEvent.ACTION_UP && candidate != null &&
                         candidateRects.getOrNull(index)?.contains(x, y) == true
                     ) {
-                        currentComposingCandidate = ""
-                        onTextCommitted?.invoke(candidate)
+                        commitCandidateOnce(candidate)
                         clearCanvas()
                     }
                     invalidate()
@@ -664,13 +663,28 @@ class IosHandwritingView @JvmOverloads constructor(
     }
 
     private fun commitCurrentCandidate() {
+        commitCurrentCandidateOnce()
+    }
+
+    /**
+     * Clears the composing preview before committing its text. This prevents
+     * InputConnection.finishComposingText() and commitText() from inserting the
+     * same handwriting candidate twice when a panel is closed or a key is pressed.
+     */
+    fun commitCurrentCandidateOnce(): Boolean {
         val candidate = currentComposingCandidate
-        if (candidate.isEmpty()) return
+        if (candidate.isEmpty()) return false
+        commitCandidateOnce(candidate)
+        return true
+    }
+
+    private fun commitCandidateOnce(candidate: String) {
         currentComposingCandidate = ""
+        onPartialPreview?.invoke("")
         onTextCommitted?.invoke(candidate)
     }
 
-    /** Called after the InputConnection has finalized the active composing preview. */
+    /** Clears the view-side candidate after an external InputConnection finalization. */
     fun markCurrentCandidateCommitted() {
         currentComposingCandidate = ""
     }
