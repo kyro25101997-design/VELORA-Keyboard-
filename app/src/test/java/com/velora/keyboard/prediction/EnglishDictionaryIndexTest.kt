@@ -21,7 +21,7 @@ class EnglishDictionaryIndexTest {
     fun invalidTokensAndDuplicatesAreFiltered() {
         val index = EnglishDictionaryIndex(listOf("color", "COLOR", "café", "word2", "word"))
         assertEquals(2, index.size())
-        assertTrue(index.findPrefix("ca", 10).contains("color"))
+        assertTrue(index.findPrefix("co", 10).contains("color"))
     }
 
     @Test
