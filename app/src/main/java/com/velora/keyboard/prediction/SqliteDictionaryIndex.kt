@@ -21,7 +21,7 @@ internal class SqliteDictionaryIndex(context: Context) {
         val version = appVersionCode()
 
         if (!dbFile.exists() || prefs.getLong("db_ver", -1L) != version) {
-            val tempFile = File(dbFile.parentFile, "\${dbFile.name}.tmp")
+            val tempFile = File(dbFile.parentFile, "${dbFile.name}.tmp")
             if (tempFile.exists()) tempFile.delete()
             appContext.assets.open("dict/velora_dict.db").use { input ->
                 tempFile.outputStream().buffered().use { output -> input.copyTo(output) }
