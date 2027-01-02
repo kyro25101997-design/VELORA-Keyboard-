@@ -264,7 +264,7 @@ class MainActivity : Activity() {
         }
         fun createSpinnerAdapter(items: List<String>): ArrayAdapter<String> =
             object : ArrayAdapter<String>(this@MainActivity, android.R.layout.simple_spinner_item, items) {
-                private fun styledText(position: Int, convertView: View?, parent: android.view.ViewGroup?): View {
+                private fun styledText(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
                     return (convertView as? TextView ?: TextView(this@MainActivity)).apply {
                         text = items[position]
                         textSize = 14f
@@ -274,9 +274,9 @@ class MainActivity : Activity() {
                         background = roundedBackground("#172235", 10, "#334155")
                     }
                 }
-                override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup?): View =
+                override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View =
                     styledText(position, convertView, parent)
-                override fun getDropDownView(position: Int, convertView: View?, parent: android.view.ViewGroup?): View =
+                override fun getDropDownView(position: Int, convertView: View?, parent: android.view.ViewGroup): View =
                     styledText(position, convertView, parent)
             }
         val languageSpinner = Spinner(this).apply {
@@ -504,7 +504,8 @@ class MainActivity : Activity() {
         dialog.setOnDismissListener { manager.close() }
         dialog.setOnShowListener {
             dialog.window?.setBackgroundDrawable(roundedBackground("#121D2E", 18, "#334155"))
-            dialog.findViewById<TextView>(android.R.id.alertTitle)?.setTextColor(Color.parseColor("#F8FAFC"))
+            dialog.findViewById<TextView>(resources.getIdentifier("alertTitle", "id", "android"))
+                ?.setTextColor(Color.parseColor("#F8FAFC"))
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.apply {
                 setTextColor(Color.parseColor("#38BDF8"))
                 typeface = Typeface.DEFAULT_BOLD
