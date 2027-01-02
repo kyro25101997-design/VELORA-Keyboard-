@@ -48,6 +48,7 @@ import com.velora.keyboard.voice.NaraSarEngine
 import com.velora.keyboard.voice.NaraSarRuntime
 import com.velora.keyboard.voice.VoiceDownloadService
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -1457,6 +1458,9 @@ class VeloraImeService : InputMethodService() {
                     hasActiveTyping = hasActiveTyping,
                     forceSuggestions = hasActiveTyping
                 )
+            } catch (cancelled: CancellationException) {
+                // Rapid typing intentionally cancels stale suggestion jobs; this is not an error.
+                throw cancelled
             } catch (error: Exception) {
                 ErrorDiagnosticLogger.logCandidate("TopBar suggestion update failed", error)
             }
