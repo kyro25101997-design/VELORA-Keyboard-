@@ -31,6 +31,12 @@ class EnglishDictionaryIndexTest {
     }
 
     @Test
+    fun adjacentTranspositionIsOneSpellingError() {
+        val index = EnglishDictionaryIndex(listOf("hello", "help", "world"))
+        assertTrue(index.findCorrections("hlelo", 1, 3).contains("hello"))
+    }
+
+    @Test
     fun nonMatchingPrefixReturnsNoResults() {
         val index = EnglishDictionaryIndex(listOf("hello", "world"))
         assertTrue(index.findPrefix("xyz", 3).isEmpty())
