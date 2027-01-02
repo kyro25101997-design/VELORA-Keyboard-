@@ -6,7 +6,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.IntentFilter
-import android.app.Activity
 import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Intent
@@ -34,6 +33,8 @@ import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.velora.keyboard.diagnostic.ErrorDiagnosticLogger
 import com.velora.keyboard.i18n.AppStrings
@@ -44,7 +45,7 @@ import com.velora.keyboard.prediction.CustomDictionaryManager
 import com.velora.keyboard.voice.NaraSarEngine
 import com.velora.keyboard.voice.VoiceDownloadService
 
-class MainActivity : Activity() {
+class MainActivity : ComponentActivity() {
 
     private lateinit var voiceEngine: NaraSarEngine
     private lateinit var btnVoiceSetup: Button
@@ -65,6 +66,50 @@ class MainActivity : Activity() {
     private lateinit var activeBadge: TextView
     private lateinit var voiceCardStatus: TextView
     private lateinit var otpStatusShortcut: TextView
+    private var customDictionaryManager: CustomDictionaryManager? = null
+    private var customWordsRefresh: (() -> Unit)? = null
+
+    private val saveCustomWordsFile = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            val manager = customDictionaryManager ?: CustomDictionaryManager(this)
+            val ownsManager = customDictionaryManager == null
+            try {
+                val output = contentResolver.openOutputStream(uri)
+                if (output == null) Toast.makeText(this, "Unable to save JSON file", Toast.LENGTH_SHORT).show()
+                else {
+                    output.bufferedWriter(Charsets.UTF_8).use { it.write(manager.exportJson()) }
+                    Toast.makeText(this, "Custom words saved", Toast.LENGTH_SHORT).show()
+                }
+            } catch (_: Exception) {
+                Toast.makeText(this, "Unable to save JSON file", Toast.LENGTH_SHORT).show()
+            } finally {
+                if (ownsManager) manager.close()
+            }
+        }
+    }
+
+    private val loadCustomWordsFile = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) try {
+            val json = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+            if (json.isNullOrBlank()) Toast.makeText(this, "Invalid or empty JSON file", Toast.LENGTH_SHORT).show()
+            else {
+                val manager = customDictionaryManager ?: CustomDictionaryManager(this)
+                val ownsManager = customDictionaryManager == null
+                val count = manager.importJson(json)
+                if (count > 0) {
+                    customWordsRefresh?.invoke()
+                    Toast.makeText(this, "Loaded $count custom entries", Toast.LENGTH_SHORT).show()
+                } else Toast.makeText(this, "No valid custom entries found", Toast.LENGTH_SHORT).show()
+                if (ownsManager) manager.close()
+            }
+        } catch (_: Exception) {
+            Toast.makeText(this, "Unable to load JSON file", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -378,6 +423,7 @@ class MainActivity : Activity() {
 
     private fun showCustomWordsDialog() {
         val manager = CustomDictionaryManager(this)
+        customDictionaryManager = manager
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(8), dp(18), dp(12))
@@ -587,6 +633,28 @@ class MainActivity : Activity() {
         transferRow.addView(importButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(6) })
         content.addView(transferRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
 
+        val fileTransferRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        fileTransferRow.addView(Button(this).apply {
+            text = "Save .json File"
+            textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#F8FAFC"))
+            background = roundedBackground("#14532D", 10, "#166534")
+            setOnClickListener { saveCustomWordsFile.launch("velora_custom_words.json") }
+        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(6) })
+        fileTransferRow.addView(Button(this).apply {
+            text = "Load .json File"
+            textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#F8FAFC"))
+            background = roundedBackground("#1D4ED8", 10, "#1E40AF")
+            setOnClickListener { loadCustomWordsFile.launch(arrayOf("application/json", "text/*")) }
+        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(6) })
+        content.addView(fileTransferRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+
         addLabel(AppStrings.text(this, "custom_words_title"))
         content.addView(entriesContainer, LinearLayout.LayoutParams(-1, -2))
         typeSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
@@ -621,7 +689,12 @@ class MainActivity : Activity() {
             .setView(scroll)
             .setNegativeButton(AppStrings.text(this, "close"), null)
             .create()
-        dialog.setOnDismissListener { manager.close() }
+        customWordsRefresh = ::refreshEntries
+        dialog.setOnDismissListener {
+            customWordsRefresh = null
+            if (customDictionaryManager === manager) customDictionaryManager = null
+            manager.close()
+        }
         dialog.setOnShowListener {
             dialog.window?.setBackgroundDrawable(roundedBackground("#121D2E", 18, "#334155"))
             dialog.findViewById<TextView>(resources.getIdentifier("alertTitle", "id", "android"))
