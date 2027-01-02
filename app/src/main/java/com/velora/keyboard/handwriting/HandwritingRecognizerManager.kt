@@ -16,7 +16,12 @@ class HandwritingRecognizerManager {
     private var myModel: DigitalInkRecognitionModel? = null
     private var enModel: DigitalInkRecognitionModel? = null
     private var modelsReady = false
-    private var requestId = 0
+    @Volatile private var requestId = 0
+    private val recognizerLock = Any()
+    private val activeRecognitionCounts = java.util.IdentityHashMap<DigitalInkRecognizer, Int>()
+    private val recognizersPendingClose = java.util.Collections.newSetFromMap(
+        java.util.IdentityHashMap<DigitalInkRecognizer, Boolean>()
+    )
 
     var isModelReady: Boolean = false
         private set
@@ -155,11 +160,16 @@ class HandwritingRecognizerManager {
             return
         }
         try {
-            recognizer?.close()
-            recognizer = DigitalInkRecognition.getClient(
-                DigitalInkRecognizerOptions.builder(model).build()
-            )
-            isModelReady = true
+            synchronized(recognizerLock) {
+                if (request != requestId) return
+                val replacement = DigitalInkRecognition.getClient(
+                    DigitalInkRecognizerOptions.builder(model).build()
+                )
+                val previous = recognizer
+                recognizer = replacement
+                previous?.let(::closeWhenUnusedLocked)
+                isModelReady = true
+            }
             onStatusChanged(if (isMyanmar) "HW_READY_MY" else "HW_READY_EN", true)
         } catch (error: Exception) {
             isModelReady = false
@@ -169,28 +179,75 @@ class HandwritingRecognizerManager {
     }
 
     fun recognize(ink: Ink, onResults: (List<String>) -> Unit) {
-        val activeRecognizer = recognizer
-        if (!isModelReady || activeRecognizer == null || ink.strokes.isEmpty()) {
+        if (ink.strokes.isEmpty()) {
             onResults(emptyList())
             return
         }
-        activeRecognizer.recognize(ink)
-            .addOnSuccessListener { result ->
-                onResults(result.candidates.map { it.text }.take(3))
+        val activeRecognizer = synchronized(recognizerLock) {
+            val current = recognizer
+            if (!isModelReady || current == null) null else {
+                activeRecognitionCounts[current] = (activeRecognitionCounts[current] ?: 0) + 1
+                current
             }
-            .addOnFailureListener { error ->
-                ErrorDiagnosticLogger.logSilent("ML Kit Handwriting recognition error", error)
-                onResults(emptyList())
+        }
+        if (activeRecognizer == null) {
+            onResults(emptyList())
+            return
+        }
+        try {
+            activeRecognizer.recognize(ink)
+                .addOnSuccessListener { result ->
+                    finishRecognition(activeRecognizer)
+                    onResults(result.candidates.map { it.text }.take(3))
+                }
+                .addOnFailureListener { error ->
+                    finishRecognition(activeRecognizer)
+                    ErrorDiagnosticLogger.logSilent("ML Kit Handwriting recognition error", error)
+                    onResults(emptyList())
+                }
+        } catch (error: Exception) {
+            finishRecognition(activeRecognizer)
+            ErrorDiagnosticLogger.logSilent("ML Kit Handwriting recognition start error", error)
+            onResults(emptyList())
+        }
+    }
+
+    private fun closeWhenUnusedLocked(target: DigitalInkRecognizer) {
+        if ((activeRecognitionCounts[target] ?: 0) == 0) {
+            runCatching { target.close() }.onFailure {
+                ErrorDiagnosticLogger.logSilent("ML Kit recognizer close error", it)
             }
+            recognizersPendingClose.remove(target)
+        } else {
+            recognizersPendingClose.add(target)
+        }
+    }
+
+    private fun finishRecognition(target: DigitalInkRecognizer) {
+        synchronized(recognizerLock) {
+            val remaining = (activeRecognitionCounts[target] ?: 1) - 1
+            if (remaining <= 0) {
+                activeRecognitionCounts.remove(target)
+                if (recognizersPendingClose.remove(target)) {
+                    runCatching { target.close() }.onFailure {
+                        ErrorDiagnosticLogger.logSilent("Deferred ML Kit recognizer close error", it)
+                    }
+                }
+            } else {
+                activeRecognitionCounts[target] = remaining
+            }
+        }
     }
 
     fun close() {
-        requestId++
-        recognizer?.close()
-        recognizer = null
-        myModel = null
-        enModel = null
-        modelsReady = false
-        isModelReady = false
+        synchronized(recognizerLock) {
+            requestId++
+            recognizer?.let(::closeWhenUnusedLocked)
+            recognizer = null
+            myModel = null
+            enModel = null
+            modelsReady = false
+            isModelReady = false
+        }
     }
 }
