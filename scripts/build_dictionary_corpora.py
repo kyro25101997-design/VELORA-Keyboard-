@@ -22,8 +22,6 @@ SOURCES = [
  ("kanaung-wordlists", "https://codeload.github.com/kanaung/wordlists/tar.gz/refs/heads/master"),
  ("awesome-myanmar-wordlists", "https://codeload.github.com/chanmratekoko/Awesome-Myanmar-Wordlists-Dictionary-Collection/tar.gz/refs/heads/master"),
  ("ohbendy-pali-conjuncts", "https://raw.githubusercontent.com/ohbendy/Myanmar-font-resources/master/Burmese%20Pali%20conjuncts.txt"),
- ("datarrx-pali-corpus", "https://huggingface.co/datasets/DatarrX/pali-myanmar-dictionary-corpus/resolve/main/data.jsonl"),
- ("myandev-myanmar-english-pali", "https://huggingface.co/datasets/myandev/myanmar-english-pali-dictionary/resolve/main/myanmar_english_pali_dict.jsonl"),
 ]
 MY_RE = re.compile(r"[\u1000-\u109f\uAA60-\uAA7F]+")
 WORD_RE = re.compile(r"[\u1000-\u109f\uAA60-\uAA7F]+(?:[\u1039\u103a][\u1000-\u109f]+)*")
@@ -121,6 +119,30 @@ def process_archive(label: str, data: bytes):
             else:
                 read_file(member.name, payload)
 
+def process_huggingface(dataset: str, label: str):
+    api = f"https://huggingface.co/api/datasets/{dataset}/tree/main?recursive=true&expand=false"
+    try:
+        req = urllib.request.Request(api, headers={"User-Agent": UA})
+        with urllib.request.urlopen(req, timeout=180) as response:
+            files = json.loads(response.read().decode("utf-8"))
+    except Exception as e:
+        print("Hugging Face listing warning:", dataset, e); return
+    for item in files:
+        name = item.get("path", "")
+        suffix = Path(name).suffix.lower()
+        if suffix not in (".parquet", ".jsonl", ".json", ".csv", ".tsv"): continue
+        url = f"https://huggingface.co/datasets/{dataset}/resolve/main/" + urllib.parse.quote(name)
+        dest = CACHE / (label + "-" + re.sub(r"[^A-Za-z0-9_.-]", "_", name))
+        try:
+            if not dest.exists(): get(url, dest)
+            if suffix == ".parquet":
+                import pyarrow.parquet as pq
+                for row in pq.read_table(dest).to_pylist(): walk_json(row)
+            else:
+                read_file(name, dest.read_bytes())
+        except Exception as e:
+            print("Hugging Face file warning:", dataset, name, e)
+
 for label, url in SOURCES:
     dest = CACHE / (label + (".txt" if url.endswith(".txt") else ".bin"))
     print("Downloading", label, url)
@@ -130,6 +152,29 @@ for label, url in SOURCES:
         process_archive(label, data)
     else:
         read_file(label + (".jsonl" if ".jsonl" in url else ".txt"), data)
+
+# Pn Daza's Android dictionary README links the full database separately on Google Drive.
+try:
+    import gdown
+    pndaza_db = CACHE / "pndaza-pali-myanmar-dictionary.db"
+    if not pndaza_db.exists():
+        gdown.download(id="1xAAMVPrIBPpmb7VeI1k_Zl9WiTgwoVY8", output=str(pndaza_db), quiet=False)
+    if pndaza_db.exists() and pndaza_db.stat().st_size:
+        con = sqlite3.connect(str(pndaza_db))
+        for (table,) in con.execute("SELECT name FROM sqlite_master WHERE type='table'"):
+            try:
+                cur = con.execute('SELECT * FROM "' + table.replace('"','""') + '"')
+                for row in cur:
+                    for value in row:
+                        if isinstance(value, str): scan_text(value)
+            except Exception as e: print("Pn Daza SQLite warning:", table, e)
+        con.close()
+except Exception as e:
+    print("Pn Daza Drive database warning:", e)
+
+# Import every shard from both Hugging Face dataset repositories.
+process_huggingface("DatarrX/pali-myanmar-dictionary-corpus", "datarrx-pali")
+process_huggingface("myandev/myanmar-english-pali-dictionary", "myandev-myanmar-english-pali")
 
 def write_lines(name, rows):
     path = OUT / name
