@@ -233,6 +233,17 @@ object AppStrings {
             "voice_model_opening" -> if (my) "Nara SAR မော်ဒယ်ကို ဖွင့်နေသည်..." else "Loading Nara SAR model..."
             "voice_model_open_failed" -> if (my) "Nara SAR မော်ဒယ် ဖွင့်မရပါ။" else "Could not load the Nara SAR model."
             "voice_audio_too_short" -> if (my) "အသံကြာချိန် တိုလွန်းပါသည်။ စကားကို အနည်းငယ်ကြာအောင် ပြောပြီး ထပ်ကြိုးစားပါ။" else "The recording is too short. Please speak a little longer and try again."
+            "emoji_search_hint" -> if (my) "အီမိုဂျီ ရှာရန်" else "Search emoji"
+            "emoji_category_recent" -> if (my) "မကြာသေးမီက" else "Recents"
+            "emoji_category_smileys_emotion" -> if (my) "မျက်နှာနှင့် ခံစားချက်" else "Smileys & Emotion"
+            "emoji_category_people_body" -> if (my) "လူနှင့် ကိုယ်ခန္ဓာ" else "People & Body"
+            "emoji_category_animals_nature" -> if (my) "တိရစ္ဆာန်နှင့် သဘာဝ" else "Animals & Nature"
+            "emoji_category_food_drink" -> if (my) "အစားအစာနှင့် သောက်စရာ" else "Food & Drink"
+            "emoji_category_travel_places" -> if (my) "ခရီးသွားနှင့် နေရာများ" else "Travel & Places"
+            "emoji_category_activities" -> if (my) "လှုပ်ရှားမှုများ" else "Activities"
+            "emoji_category_objects" -> if (my) "အသုံးအဆောင်များ" else "Objects"
+            "emoji_category_symbols" -> if (my) "သင်္ကေတများ" else "Symbols"
+            "emoji_category_flags" -> if (my) "အလံများ" else "Flags"
             else -> key
         }
     }
