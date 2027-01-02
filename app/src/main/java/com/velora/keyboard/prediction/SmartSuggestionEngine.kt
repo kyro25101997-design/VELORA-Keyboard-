@@ -21,18 +21,17 @@ class SmartSuggestionEngine(private val context: Context) {
     private val userWordCounts = mutableMapOf<String, Int>()
     private val userBigramCounts = mutableMapOf<String, Int>()
 
-    private val sqliteIndex by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+    private val sqliteIndexDelegate = lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         SqliteDictionaryIndex(context.applicationContext)
     }
+    private val sqliteIndex by sqliteIndexDelegate
     // Only the small core list is retained for explicit, completed-word spell checks.
     private val coreMyanmarDictionary by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         UnicodeDictionaryIndex(loadAssetLines("dict/my_mm_words.txt"))
     }
     private val paliPhrasePredictor by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        PaliPhrasePredictor(
-            loadAssetLines("dict/pali_words.txt") +
-                loadAssetLines("dict/pali_phrases.txt")
-        )
+        // Full Pali headwords live in SQLite; retain only the small phrase corpus in memory.
+        PaliPhrasePredictor(loadAssetLines("dict/pali_phrases.txt"))
     }
     private val englishDictionary by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         EnglishDictionaryIndex(loadAssetLines("dict/en_us_words.txt"))
@@ -151,6 +150,16 @@ class SmartSuggestionEngine(private val context: Context) {
             userBigramCounts[key] = (userBigramCounts[key] ?: 0) + 1
         }
         scheduleLearningSave()
+    }
+
+    /** Pre-copy/open the bundled SQLite dictionary; call from Dispatchers.IO. */
+    fun warmUp() {
+        sqliteIndex.warmUp()
+    }
+
+    /** Drop transient prefix results when Android reports memory pressure. */
+    fun clearCache() {
+        if (sqliteIndexDelegate.isInitialized()) sqliteIndex.clearCache()
     }
 
     /** Prefix predictions for the currently selected language. */
@@ -298,7 +307,7 @@ class SmartSuggestionEngine(private val context: Context) {
             // The executor may already be shutting down; no further writes are scheduled.
         }
         learningSaveExecutor.shutdown()
-        sqliteIndex.close()
+        if (sqliteIndexDelegate.isInitialized()) sqliteIndex.close()
     }
 
     fun isEnglishPaliTranslation(englishPrefix: String, paliCandidate: String): Boolean =
