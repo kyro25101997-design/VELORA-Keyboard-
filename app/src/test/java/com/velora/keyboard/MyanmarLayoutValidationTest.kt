@@ -70,7 +70,9 @@ class MyanmarLayoutValidationTest {
             visibleValues.containsAll(expectedSmallMarks)
         )
         val fullStopKey = keys.single { it.optString("label") == "။" }
-        assertEquals("Full-stop key must use standard key width", 1.0, fullStopKey.optDouble("weight"), 0.001)
+        assertEquals("Full-stop key keeps its original width", 1.35, fullStopKey.optDouble("weight"), 0.001)
+        val shiftedLiteraryKey = keys.single { it.optString("shift") == "၎င်း" }
+        assertEquals("၎င်း shifted key keeps standard key width", 1.0, shiftedLiteraryKey.optDouble("weight"), 0.001)
 
         assertTrue("Missing Pali/literary keys", visibleValues.containsAll(expectedPali))
         assertTrue(
@@ -93,6 +95,7 @@ class MyanmarLayoutValidationTest {
             for (keyIndex in 0 until row.length()) {
                 val key = row.getJSONObject(keyIndex)
                 val expectedWeight = when {
+                    key.optString("label") == "။" -> 1.35
                     key.optInt("code") == -1 || key.optInt("code") == -5 -> 1.5
                     else -> 1.0
                 }

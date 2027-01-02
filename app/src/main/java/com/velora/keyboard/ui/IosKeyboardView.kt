@@ -597,6 +597,8 @@ class IosKeyboardView @JvmOverloads constructor(
 
     private fun getKeyLabelTextSize(label: String, longLabel: Boolean): Float {
         if (isMyanmarSmallMarkLabel(label)) return if (isLandscape) 20f else 25f
+        // ၎င်း is a long shifted label; keep it visually balanced in both orientations.
+        if (label == "၎င်း") return if (isLandscape) 17f else 19f
         return if (isLandscape) {
             if (longLabel) 17f else 18f
         } else {
