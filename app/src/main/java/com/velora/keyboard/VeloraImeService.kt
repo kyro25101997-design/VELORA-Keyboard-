@@ -22,6 +22,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import android.widget.LinearLayout
 import com.velora.keyboard.clipboard.ClipboardHistoryManager
 import com.velora.keyboard.diagnostic.ErrorDiagnostic
@@ -62,6 +63,33 @@ import kotlinx.coroutines.withContext
 
 internal const val ACTION_REQUEST_VOICE_MIC_PERMISSION = "com.velora.keyboard.ACTION_REQUEST_VOICE_MIC_PERMISSION"
 
+/**
+ * Clears a handwriting composing preview without finalizing the composing span.
+ * Keeping this operation batched avoids exposing an intermediate editor state.
+ */
+internal fun clearHandwritingPreviewAtomically(ic: InputConnection) {
+    ic.beginBatchEdit()
+    try {
+        ic.setComposingText("", 1)
+    } finally {
+        ic.endBatchEdit()
+    }
+}
+
+/**
+ * Atomically replaces the active handwriting composing span with its final text.
+ * Never finish the composing span separately before commitText().
+ */
+internal fun commitHandwritingCandidateAtomically(ic: InputConnection, selectedWord: String) {
+    ic.beginBatchEdit()
+    try {
+        ic.setComposingText("", 1)
+        ic.commitText(selectedWord, 1)
+    } finally {
+        ic.endBatchEdit()
+    }
+}
+
 class VeloraImeService : InputMethodService() {
 
     private lateinit var keyboardView: IosKeyboardView
@@ -74,12 +102,7 @@ class VeloraImeService : InputMethodService() {
                     onPartialPreview = { previewText ->
                         currentInputConnection?.let { ic ->
                             if (previewText.isEmpty()) {
-                                ic.beginBatchEdit()
-                                try {
-                                    ic.setComposingText("", 1)
-                                } finally {
-                                    ic.endBatchEdit()
-                                }
+                                clearHandwritingPreviewAtomically(ic)
                             } else {
                                 ic.setComposingText(previewText, 1)
                             }
@@ -88,13 +111,7 @@ class VeloraImeService : InputMethodService() {
                     onTextCommitted = { selectedWord ->
                         currentInputConnection?.let { ic ->
                             // Replace the composing preview and commit the candidate in one host-editor transaction.
-                            ic.beginBatchEdit()
-                            try {
-                                ic.setComposingText("", 1)
-                                ic.commitText(selectedWord, 1)
-                            } finally {
-                                ic.endBatchEdit()
-                            }
+                            commitHandwritingCandidateAtomically(ic, selectedWord)
                             MyanmarComposer.resetState()
                             FeedbackManager.performKeyFeedback(this@VeloraImeService, handwritingView, 0)
                             lastHandwritingCommit = selectedWord
