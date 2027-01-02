@@ -969,7 +969,7 @@ class VeloraImeService : InputMethodService() {
                     lastLanguageLayoutId = "my_mm_ios"
                 }
             }
-            if (::keyboardView.isInitialized) applyActiveLayout("INPUT_TYPE_AUTO_LAYOUT")
+            // switchPanel(KEYBOARD) below applies the selected layout once.
         }
         if (::keyboardView.isInitialized) {
             val action = (editor?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
