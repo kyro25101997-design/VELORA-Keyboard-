@@ -31,6 +31,17 @@ EN_RE = re.compile(r"[A-Za-z][A-Za-z'’-]{1,}")
 my_words, pali_words, pali_phrases, ep_rows = [], [], [], []
 raw_files = []
 
+# Keep all dictionaries already shipped by the #683 baseline.
+for filename, target in [
+    ("my_mm_words_full.txt", my_words),
+    ("pali_words_full.txt", pali_words),
+    ("pali_phrases.txt", pali_phrases),
+    ("english_pali.tsv", ep_rows),
+]:
+    existing = OUT / filename
+    if existing.exists():
+        target.extend(existing.read_text(encoding="utf-8", errors="ignore").splitlines())
+
 def get(url: str, dest: Path):
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     with urllib.request.urlopen(req, timeout=180) as response, dest.open("wb") as f:
