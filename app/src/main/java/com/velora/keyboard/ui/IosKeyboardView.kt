@@ -1757,9 +1757,8 @@ class IosKeyboardView @JvmOverloads constructor(
         // Rows occupy fixed vertical bands. Skip unrelated rows before inspecting
         // their keys, keeping the touch path allocation-free.
         for (rowIndex in rows.indices) {
-            if (y < rowHitTops.getOrElse(rowIndex) { Float.NEGATIVE_INFINITY } ||
-                y > rowHitBottoms.getOrElse(rowIndex) { Float.POSITIVE_INFINITY }
-            ) continue
+            if (rowIndex >= rowHitTops.size || rowIndex >= rowHitBottoms.size) continue
+            if (y < rowHitTops[rowIndex] || y > rowHitBottoms[rowIndex]) continue
             val row = rows[rowIndex]
             // A real key face always wins over any soft-touch or lock region.
             for (key in row) {
@@ -1787,8 +1786,9 @@ class IosKeyboardView @JvmOverloads constructor(
         var bestKey: KeySpec? = null
         var bestDistance = Float.MAX_VALUE
         for (rowIndex in rows.indices) {
-            if (y < rowHitTops.getOrElse(rowIndex) { Float.NEGATIVE_INFINITY } - hitSlop ||
-                y > rowHitBottoms.getOrElse(rowIndex) { Float.POSITIVE_INFINITY } + hitSlop
+            if (rowIndex >= rowHitTops.size || rowIndex >= rowHitBottoms.size) continue
+            if (y < rowHitTops[rowIndex] - hitSlop ||
+                y > rowHitBottoms[rowIndex] + hitSlop
             ) continue
             val row = rows[rowIndex]
             for (key in row) {
