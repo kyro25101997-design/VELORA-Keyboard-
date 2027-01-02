@@ -201,7 +201,7 @@ class NaraSarEngine(private val context: Context) {
     private fun loadOnnxSession() = synchronized(sessionLock) {
         val environment = OrtEnvironment.getEnvironment()
         val options = OrtSession.SessionOptions()
-        options.setCpuMemArena(false)
+        options.setCPUArenaAllocator(false)
         options.setMemoryPatternOptimization(false)
         options.setIntraOpNumThreads(2)
         var newSession: OrtSession? = null
