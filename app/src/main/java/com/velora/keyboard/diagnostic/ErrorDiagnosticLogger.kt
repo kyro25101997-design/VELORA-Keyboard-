@@ -1,133 +1,153 @@
 package com.velora.keyboard.diagnostic
 
+import android.app.ActivityManager
 import android.content.Context
+import android.os.Build
+import android.os.Debug
+import android.os.Process
 import org.json.JSONArray
-import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.io.PrintWriter
+import java.io.StringWriter
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /**
- * Small persistent diagnostic history for VELORA.
- * Stores error metadata and stack traces only; never stores typed text or clipboard contents.
+ * Synchronous, bounded diagnostic log. Never records typed text, clipboard contents,
+ * passwords, or OTP values. Crash records are flushed before the previous handler runs.
  */
 object ErrorDiagnosticLogger {
-    private const val PREFS_NAME = "velora_error_diagnostics"
-    private const val ENTRIES_KEY = "error_entries_json"
-    private const val MAX_ENTRIES = 25
+    private const val DIRECTORY = "diagnostics"
+    private const val LOG_NAME = "runtime_diagnostics.log"
+    private const val ROTATED_NAME = "runtime_diagnostics.log.1"
+    private const val MAX_LOG_BYTES = 256 * 1024L
 
     @Volatile private var appContext: Context? = null
     @Volatile private var handlerInstalled = false
-    
+
     @Synchronized
     fun init(context: Context) {
         appContext = context.applicationContext
         if (handlerInstalled) return
-
         val previous = Thread.getDefaultUncaughtExceptionHandler()
-        val diagnosticHandler = Thread.UncaughtExceptionHandler { thread, throwable ->
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             try {
-                logCrash(thread, throwable)
+                logCrash(thread, error)
             } catch (_: Throwable) {
-                // Diagnostics must never prevent Android's original crash handler from running.
+                // Preserve the platform crash path even if storage is unavailable.
             }
-            previous?.uncaughtException(thread, throwable)
+            previous?.uncaughtException(thread, error)
         }
-        Thread.setDefaultUncaughtExceptionHandler(diagnosticHandler)
         handlerInstalled = true
     }
 
     fun logCrash(thread: Thread, error: Throwable) =
-        record("CRASH", "Uncaught exception on thread ${thread.name}", error)
+        record("CRASH", "Uncaught exception on thread ${thread.name}", error, forceSync = true)
 
-    fun logSilent(message: String, error: Throwable? = null) =
-        record("SILENT", message, error)
+    fun logUi(message: String, error: Throwable? = null) = record("UI", message, error)
+    fun logLayout(message: String, error: Throwable? = null) = record("LAYOUT", message, error)
+    fun logDictionary(message: String, error: Throwable? = null) = record("DICTIONARY", message, error)
+    fun logCandidate(message: String, error: Throwable? = null) = record("CANDIDATE", message, error)
+    fun logVoice(message: String, error: Throwable? = null) = record("VOICE", message, error)
+    fun logPerformance(message: String, error: Throwable? = null) = record("PERFORMANCE", message, error)
+    fun logSilent(message: String, error: Throwable? = null) = logUi(message, error)
+    fun logTouch(message: String, error: Throwable? = null) = logUi("TOUCH: $message", error)
 
-    fun logUi(message: String, error: Throwable? = null) =
-        record("UI", message, error)
+    fun logMemory(message: String, error: Throwable? = null) =
+        record("MEMORY", "$message\n${memorySnapshot()}", error)
 
-    fun logLayout(message: String, error: Throwable? = null) =
-        record("LAYOUT", message, error)
-
-    fun logCandidate(message: String, error: Throwable? = null) =
-        record("CANDIDATE", message, error)
-
-    fun logTouch(message: String, error: Throwable? = null) =
-        record("TOUCH", message, error)
-
-    fun logPerformance(message: String) =
-        record("PERFORMANCE", message, null)
+    private fun memorySnapshot(): String {
+        val context = appContext ?: return "RAM: unavailable"
+        return try {
+            val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val info = ActivityManager.MemoryInfo()
+            manager.getMemoryInfo(info)
+            val mb = 1024L * 1024L
+            val total = if (Build.VERSION.SDK_INT >= 16) info.totalMem / mb else 0L
+            val available = info.availMem / mb
+            val used = (total - available).coerceAtLeast(0L)
+            "RAM snapshot: used=${used}MB available=${available}MB total=${total}MB lowMemory=${info.lowMemory} " +
+                "appPss=${Debug.getPss() / 1024}MB pid=${Process.myPid()}"
+        } catch (error: Throwable) {
+            "RAM snapshot unavailable: ${error.javaClass.simpleName}: ${error.message}"
+        }
+    }
 
     @Synchronized
-    private fun record(category: String, message: String, error: Throwable?) {
+    private fun record(
+        category: String,
+        message: String,
+        error: Throwable?,
+        forceSync: Boolean = false
+    ) {
         try {
             val context = appContext ?: return
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val oldEntries = try {
-                JSONArray(prefs.getString(ENTRIES_KEY, "[]") ?: "[]")
-            } catch (_: Exception) {
-                JSONArray()
-            }
+            val directory = File(context.filesDir, DIRECTORY)
+            if (!directory.exists() && !directory.mkdirs()) return
+            val file = File(directory, LOG_NAME)
+            val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", Locale.US).format(Date())
+            val trace = error?.let {
+                StringWriter().also { writer -> it.printStackTrace(PrintWriter(writer)) }.toString()
+            }.orEmpty()
+            val block = buildString {
+                append("========== $stamp [$category] ==========\n")
+                append(message).append('\n')
+                if (error != null) {
+                    append("Exception: ${error.javaClass.name}\n")
+                    append("Message: ${error.message ?: "(no message)"}\n")
+                    append("Full stack trace:\n").append(trace)
+                }
+                append('\n')
+            }.toByteArray(Charsets.UTF_8)
 
-            val now = System.currentTimeMillis()
-            val topFrame = error?.stackTrace?.firstOrNull()?.toString() ?: "(no stack frame)"
-            val entry = JSONObject().apply {
-                put("time", now)
-                put("category", category)
-                put("message", message.take(1000))
-                put("exception", error?.javaClass?.name ?: "")
-                put("detail", error?.message?.take(1500) ?: "")
-                put("topFrame", topFrame.take(1000))
-                put("stack", error?.stackTraceToString()?.take(12000) ?: "")
+            if (file.exists() && file.length() + block.size > MAX_LOG_BYTES) {
+                val rotated = File(directory, ROTATED_NAME)
+                if (rotated.exists()) rotated.delete()
+                if (!file.renameTo(rotated)) {
+                    // If rename fails, truncate the active log safely rather than grow unbounded.
+                    FileOutputStream(file, false).use { it.write("Previous log rotated at $stamp\n".toByteArray()) }
+                }
             }
-
-            val next = JSONArray().put(entry)
-            for (index in 0 until oldEntries.length()) {
-                if (next.length() >= MAX_ENTRIES) break
-                oldEntries.optJSONObject(index)?.let(next::put)
+            FileOutputStream(file, true).use { stream ->
+                stream.write(block)
+                stream.flush()
+                if (forceSync) stream.fd.sync()
             }
-            // commit() is intentional: a crash record must be persisted before process death.
-            prefs.edit().putString(ENTRIES_KEY, next.toString()).commit()
         } catch (_: Throwable) {
-            // Logging is best-effort and must not destabilize keyboard input.
+            // Logging must never destabilize the IME.
         }
     }
 
     @Synchronized
     fun getAllErrors(context: Context): List<String> {
-        val prefs = (appContext ?: context.applicationContext)
-            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val entries = try {
-            JSONArray(prefs.getString(ENTRIES_KEY, "[]") ?: "[]")
-        } catch (_: Exception) {
-            JSONArray()
+        val directory = File((appContext ?: context.applicationContext).filesDir, DIRECTORY)
+        return listOf(File(directory, LOG_NAME), File(directory, ROTATED_NAME))
+            .filter { it.exists() }
+            .flatMap { file -> runCatching { file.readText().split("========== ").filter(String::isNotBlank).map { "========== $it" } }.getOrDefault(emptyList()) }
+            .asReversed()
+    }
+
+    @Synchronized
+    fun getAllLogs(context: Context, category: String? = null): String {
+        val directory = File((appContext ?: context.applicationContext).filesDir, DIRECTORY)
+        val files = listOf(File(directory, ROTATED_NAME), File(directory, LOG_NAME))
+        val blocks = files.filter { it.exists() }.flatMap { file ->
+            runCatching {
+                file.readText().split(Regex("(?=^========== )"), RegexOption.MULTILINE)
+                    .filter { it.isNotBlank() }
+            }.getOrDefault(emptyList())
         }
-        return buildList {
-            for (index in 0 until entries.length()) {
-                val item = entries.optJSONObject(index) ?: continue
-                val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
-                    .format(Date(item.optLong("time")))
-                add(buildString {
-                    append("[$timestamp] [${item.optString("category")}]\n")
-                    append(item.optString("message"))
-                    if (item.optString("exception").isNotEmpty()) {
-                        append("\n${item.optString("exception")}: ${item.optString("detail")}")
-                    }
-                    append("\nTop: ${item.optString("topFrame")}")
-                    if (item.optString("stack").isNotEmpty()) {
-                        append("\n\n${item.optString("stack")}")
-                    }
-                })
-            }
-        }
+        return blocks.filter { category.isNullOrBlank() || it.contains("[$category]") }
+            .joinToString("\n")
+            .ifBlank { "No diagnostic logs recorded yet." }
     }
 
     @Synchronized
     fun clearAll(context: Context) {
-        (appContext ?: context.applicationContext)
-            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .remove(ENTRIES_KEY)
-            .commit()
+        val directory = File((appContext ?: context.applicationContext).filesDir, DIRECTORY)
+        File(directory, LOG_NAME).delete()
+        File(directory, ROTATED_NAME).delete()
     }
 }
