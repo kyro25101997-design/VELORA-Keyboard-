@@ -762,8 +762,11 @@ class IosEmojiPanelView @JvmOverloads constructor(
     fun releaseTransientViewCaches() {
         recyclerView.stopScroll()
         recyclerView.setItemViewCacheSize(0)
-        recyclerView.removeAndRecycleViews()
+        // Detaching the adapter makes RecyclerView recycle attached children via its public API.
+        val currentAdapter = recyclerView.adapter
+        recyclerView.adapter = null
         recyclerView.recycledViewPool.clear()
+        recyclerView.adapter = currentAdapter
         recyclerView.setItemViewCacheSize(4)
         recyclerView.invalidate()
     }
