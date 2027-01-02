@@ -42,6 +42,7 @@ jobs:
       - name: Build and verify complete SQLite dictionaries
         env:
           REQUIRE_DATARRX: '1'
+          REQUIRE_ALL_SOURCES: '1'
           MIN_DATARRX_ROWS: '300000'
           VELORA_HTTP_TIMEOUT: '30'
           VELORA_SOURCE_CACHE_TTL: '604800'
