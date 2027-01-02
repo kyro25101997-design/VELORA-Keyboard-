@@ -78,14 +78,14 @@ internal fun clearHandwritingPreviewAtomically(ic: InputConnection) {
 }
 
 /**
- * Atomically replaces the active handwriting composing span with its final text.
- * Never finish the composing span separately before commitText().
+ * Atomically replaces the live handwriting preview with the selected word and
+ * finalizes that composing span exactly once. Handwriting never uses commitText().
  */
 internal fun commitHandwritingCandidateAtomically(ic: InputConnection, selectedWord: String) {
     ic.beginBatchEdit()
     try {
-        ic.setComposingText("", 1)
-        ic.commitText(selectedWord, 1)
+        ic.setComposingText(selectedWord, 1)
+        ic.finishComposingText()
     } finally {
         ic.endBatchEdit()
     }
@@ -139,12 +139,14 @@ class VeloraImeService : InputMethodService() {
                             handwritingView.post { handwritingView.setModelGateState(ready, status) }
                         }
                     }
-                    onInkRecognized = { ink ->
+                    onInkRecognized = { ink, generation ->
                         handwritingManager.recognize(ink) { candidates ->
                             if (candidates.isNotEmpty()) {
                                 handwritingView.post {
-                                    if (currentPanel == ActivePanel.HANDWRITING) {
-                                        handwritingView.showCandidates(candidates)
+                                    if (currentPanel == ActivePanel.HANDWRITING &&
+                                        handwritingView.isRecognitionGenerationCurrent(generation)
+                                    ) {
+                                        handwritingView.showCandidates(candidates, generation)
                                     }
                                 }
                             }
@@ -1060,7 +1062,8 @@ class VeloraImeService : InputMethodService() {
             if (::naraSarEngine.isInitialized) naraSarEngine.cancelIdleUnload()
         }
         if (leavingHandwriting && handwritingViewDelegate.isInitialized()) {
-            // Atomically replace the active composing preview with the candidate before leaving.
+            // Invalidate in-flight ML Kit results before finalizing and leaving the panel.
+            handwritingView.invalidateRecognitionRequests()
             handwritingView.commitCurrentCandidateOnce()
         }
         MyanmarComposer.commitActiveSyllable(currentInputConnection)
@@ -1726,9 +1729,7 @@ class VeloraImeService : InputMethodService() {
                 onKeyTypedUpdateBar()
             }
             -5 -> {
-                if (currentPanel == ActivePanel.VOICE || currentPanel == ActivePanel.HANDWRITING) {
-                    currentInputConnection?.finishComposingText()
-                }
+                // Handwriting candidates are finalized by onTextCommitted; do not finish again here.
                 handleBackspace()
                 lastHandwritingCommit = ""
                 refreshTopBarChips(forceSuggestions = true)
