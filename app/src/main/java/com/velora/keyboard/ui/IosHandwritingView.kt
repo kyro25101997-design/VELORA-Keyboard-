@@ -207,9 +207,11 @@ class IosHandwritingView @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        // Re-check/reattach the model-ready callback whenever the panel is attached.
-        // The manager owns the ML Kit task; its success callback switches this view to READY.
-        post { ensureHandwritingModelReady() }
+        // A hidden panel may be reattached when the IME input view is recreated.
+        // Do not initialize ML Kit unless handwriting is actually the active visible panel.
+        post {
+            if (visibility == View.VISIBLE) ensureHandwritingModelReady()
+        }
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
