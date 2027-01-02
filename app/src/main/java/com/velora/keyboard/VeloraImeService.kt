@@ -1420,25 +1420,30 @@ class VeloraImeService : InputMethodService() {
             try {
                 // Keep prediction/candidate work off the immediate key-commit path.
                 // A short debounce coalesces rapid typing into one background update.
-                delay(48L)
+                delay(35L)
                 if (currentPanel != ActivePanel.KEYBOARD || !::keyboardView.isInitialized) return@launch
                 if (isPasswordInput) {
                     keyboardView.showSuggestions(emptyList(), hasActiveTyping = false, forceSuggestions = true)
                     return@launch
                 }
 
-                val validOtp = OtpRepository.getValidOtp()
-                val validClip = clipboardManager.getValidQuickPaste()
+                // InputConnection is an IME/UI-thread API; capture editor text before switching.
                 val before = currentInputConnection?.getTextBeforeCursor(48, 0)?.toString().orEmpty()
                 val currentPrefix = suggestionEngine.extractCurrentWord(before)
                 val myanmarSnapshot = isMyanmarActive
                 val symbolsSnapshot = isSymbolsActive
 
-                val dynamicSuggestions = withContext(Dispatchers.Default) {
-                    android.os.Trace.beginSection("VELORA.suggest.predict")
+                // OTP/quick-clip reads are synchronized in-memory lookups. Keep them and
+                // dictionary prediction together on Default so they do not add work to key commits.
+                val (validOtp, validClip, dynamicSuggestions) = withContext(Dispatchers.Default) {
+                    android.os.Trace.beginSection("VELORA.suggest.background")
                     try {
-                        if (symbolsSnapshot) emptyList()
-                        else suggestionEngine.getSuggestionsForText(before, myanmarSnapshot, 3)
+                        Triple(
+                            OtpRepository.getValidOtp(),
+                            clipboardManager.getValidQuickPaste(),
+                            if (symbolsSnapshot) emptyList()
+                            else suggestionEngine.getSuggestionsForText(before, myanmarSnapshot, 3)
+                        )
                     } finally {
                         android.os.Trace.endSection()
                     }
