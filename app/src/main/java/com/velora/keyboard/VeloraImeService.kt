@@ -396,10 +396,7 @@ class VeloraImeService : InputMethodService() {
         handwritingView.also(::syncPanelHeight)
 
     private fun ensureEmojiPanel(): IosEmojiPanelView =
-        emojiPanelView.also {
-            if (it.layerType != View.LAYER_TYPE_HARDWARE) it.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-            syncPanelHeight(it)
-        }
+        emojiPanelView.also(::syncPanelHeight)
 
     private fun ensureClipboardPanel(): ClipboardPanelView =
         clipboardPanelView.also(::syncPanelHeight)
@@ -1732,6 +1729,7 @@ class VeloraImeService : InputMethodService() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        ErrorDiagnosticLogger.logMemory("InputMethodService.onTrimMemory(level=$level)")
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE) {
             if (::suggestionEngine.isInitialized) suggestionEngine.clearCache()
             if (currentPanel != ActivePanel.HANDWRITING && ::handwritingManager.isInitialized) {
