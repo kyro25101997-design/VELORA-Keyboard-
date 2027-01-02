@@ -56,7 +56,7 @@ class IosHandwritingView @JvmOverloads constructor(
             invalidate()
         }
 
-    var onInkRecognized: ((Ink) -> Unit)? = null
+    var onInkRecognized: ((Ink, Long) -> Unit)? = null
     var onPartialPreview: ((String) -> Unit)? = null
     var onTextCommitted: ((String) -> Unit)? = null
     private var currentComposingCandidate: String = ""
@@ -139,8 +139,21 @@ class IosHandwritingView @JvmOverloads constructor(
     private var candidateOptions: List<String> = emptyList()
     private val candidateRects = mutableListOf<RectF>()
     private var pressedCandidateIndex = -1
+    private var recognitionGeneration = 0L
 
     private val recognizeRunnable = Runnable { runHandwritingRecognition() }
+
+    fun isRecognitionGenerationCurrent(generation: Long): Boolean =
+        recognitionGeneration == generation
+
+    fun invalidateRecognitionRequests() {
+        recognitionGeneration += 1L
+        handler.removeCallbacks(recognizeRunnable)
+    }
+
+    private fun advanceRecognitionGeneration() {
+        recognitionGeneration += 1L
+    }
 
     private fun rebuildModelGateLayout() {
         if (width <= 0) return
@@ -516,6 +529,7 @@ class IosHandwritingView @JvmOverloads constructor(
                     return true
                 }
                 if (y <= padAreaBottom) {
+                    advanceRecognitionGeneration()
                     if (strokeMetas.isEmpty() && currentComposingCandidate.isNotEmpty()) {
                         commitCurrentCandidate()
                     }
@@ -609,6 +623,7 @@ class IosHandwritingView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
+        invalidateRecognitionRequests()
         backspaceHandler.removeCallbacksAndMessages(null)
         pressedButton = null
         super.onDetachedFromWindow()
@@ -636,7 +651,8 @@ class IosHandwritingView @JvmOverloads constructor(
         return null
     }
 
-    fun showCandidates(items: List<String>) {
+    fun showCandidates(items: List<String>, generation: Long? = null) {
+        if (generation != null && !isRecognitionGenerationCurrent(generation)) return
         if (items.isEmpty()) {
             if (currentComposingCandidate.isNotEmpty()) {
                 currentComposingCandidate = ""
@@ -679,6 +695,8 @@ class IosHandwritingView @JvmOverloads constructor(
     }
 
     private fun commitCandidateOnce(candidate: String) {
+        if (candidate.isEmpty()) return
+        advanceRecognitionGeneration()
         currentComposingCandidate = ""
         onTextCommitted?.invoke(candidate)
     }
@@ -704,31 +722,37 @@ class IosHandwritingView @JvmOverloads constructor(
     }
 
     private fun runHandwritingRecognition() {
+        val requestGeneration = recognitionGeneration
         try {
-        val dots = checkDotPunctuationCandidates()
-        if (dots != null) {
-            updateCandidateButtons(dots)
-            invalidate()
-            return
-        }
-        candidateOptions = emptyList()
-        candidateRects.clear()
-        val ink = inkBuilder.build()
-        if (ink.strokes.isNotEmpty()) {
-            onInkRecognized?.invoke(ink)
-            clearCanvas()
-        }
+            val dots = checkDotPunctuationCandidates()
+            if (dots != null) {
+                updateCandidateButtons(dots)
+                invalidate()
+                return
+            }
+            candidateOptions = emptyList()
+            candidateRects.clear()
+            val ink = inkBuilder.build()
+            if (ink.strokes.isNotEmpty()) {
+                // Preserve this generation until the asynchronous ML Kit callback returns.
+                onInkRecognized?.invoke(ink, requestGeneration)
+                resetCanvasContents()
+            }
         } catch (error: Exception) {
             ErrorDiagnosticLogger.logSilent("ML Kit Handwriting recognition error", error)
         }
     }
 
     fun clearCanvas() {
-        handler.removeCallbacks(recognizeRunnable)
+        invalidateRecognitionRequests()
         if (currentComposingCandidate.isNotEmpty()) {
             currentComposingCandidate = ""
             onPartialPreview?.invoke("")
         }
+        resetCanvasContents()
+    }
+
+    private fun resetCanvasContents() {
         drawPath.reset()
         strokeBitmap?.eraseColor(Color.TRANSPARENT)
         inkBuilder = Ink.builder()
