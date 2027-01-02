@@ -19,6 +19,7 @@ import android.widget.TextView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.velora.keyboard.diagnostic.ErrorDiagnosticLogger
 import com.velora.keyboard.feedback.KeyFeedbackManager
 import com.velora.keyboard.i18n.AppStrings
 import com.velora.keyboard.theme.KeyboardTheme
@@ -46,6 +47,11 @@ class IosEmojiPanelView @JvmOverloads constructor(
 
     private data class EmojiCategory(val id: String, val name: String, val emojis: List<String>)
     private data class EmojiSearchEntry(val emoji: String, val searchable: String)
+    private data class EmojiDataset(
+        val categories: List<EmojiCategory>,
+        val skinToneVariants: Map<String, List<String>>,
+        val searchEntries: List<EmojiSearchEntry>
+    )
 
     private val density = resources.displayMetrics.density
     private val recyclerView: RecyclerView
@@ -138,6 +144,8 @@ class IosEmojiPanelView @JvmOverloads constructor(
         recyclerView = RecyclerView(context).apply {
             layoutManager = GridLayoutManager(context, 8)
             setHasFixedSize(true)
+            setItemViewCacheSize(16)
+            setRecycledViewPool(sharedEmojiViewPool)
             itemAnimator = null
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
@@ -226,77 +234,72 @@ class IosEmojiPanelView @JvmOverloads constructor(
         preferences.edit().putString("recent_emojis", array.toString()).apply()
     }
 
-    private fun supportsEmoji(emoji: String, bundledPaint: Paint, systemPaint: Paint): Boolean {
-        return try {
-            bundledPaint.hasGlyph(emoji) || systemPaint.hasGlyph(emoji)
-        } catch (_: Exception) {
-            true
-        }
-    }
-
     private fun loadEmojiDataset() {
         panelScope.launch {
             val parsed = withContext(Dispatchers.IO) {
-                try {
-                    val raw = context.assets.open("emoji/all_emojis.json")
-                        .bufferedReader(Charsets.UTF_8).use { it.readText() }
-                    val root = JSONObject(raw)
-                    val bundledPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        glyphTypeface?.let { typeface = it }
-                    }
-                    val systemPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT }
-                    val loadedCategories = mutableListOf<EmojiCategory>()
-                    val loadedSearchEntries = mutableListOf<EmojiSearchEntry>()
-                    val keywordMap = root.optJSONObject("emojiKeywords") ?: JSONObject()
-                    val array = root.optJSONArray("categories") ?: JSONArray()
-                    for (i in 0 until array.length()) {
-                        val item = array.optJSONObject(i) ?: continue
-                        val id = item.optString("id")
-                        val name = item.optString("name")
-                        val emojis = item.optJSONArray("emojis") ?: JSONArray()
-                        val supported = ArrayList<String>(emojis.length())
-                        for (j in 0 until emojis.length()) {
-                            val emoji = emojis.optString(j)
-                            if (emoji.isEmpty() || !supportsEmoji(emoji, bundledPaint, systemPaint)) continue
-                            supported.add(emoji)
-                            val meta = keywordMap.optJSONObject(emoji)
-                            val officialName = meta?.optString("name").orEmpty()
-                            val keywords = meta?.optJSONArray("keywords") ?: JSONArray()
-                            val searchable = buildString {
-                                append(emoji).append(' ')
-                                append(officialName.lowercase()).append(' ')
-                                append(id.replace('-', ' ')).append(' ')
-                                append(name.lowercase()).append(' ')
-                                for (k in 0 until keywords.length()) append(keywords.optString(k).lowercase()).append(' ')
+                cachedEmojiDataset?.let { return@withContext it }
+                synchronized(datasetLock) {
+                    cachedEmojiDataset?.let { return@synchronized it }
+                    val dataset = try {
+                        val raw = context.assets.open("emoji/all_emojis.json")
+                            .bufferedReader(Charsets.UTF_8).use { it.readText() }
+                        val root = JSONObject(raw)
+                        val loadedCategories = mutableListOf<EmojiCategory>()
+                        val loadedSearchEntries = mutableListOf<EmojiSearchEntry>()
+                        val keywordMap = root.optJSONObject("emojiKeywords") ?: JSONObject()
+                        val array = root.optJSONArray("categories") ?: JSONArray()
+                        for (i in 0 until array.length()) {
+                            val item = array.optJSONObject(i) ?: continue
+                            val id = item.optString("id")
+                            val name = item.optString("name")
+                            val emojis = item.optJSONArray("emojis") ?: JSONArray()
+                            val allEmojis = ArrayList<String>(emojis.length())
+                            for (j in 0 until emojis.length()) {
+                                val emoji = emojis.optString(j)
+                                if (emoji.isEmpty()) continue
+                                allEmojis.add(emoji)
+                                val meta = keywordMap.optJSONObject(emoji)
+                                val officialName = meta?.optString("name").orEmpty()
+                                val keywords = meta?.optJSONArray("keywords") ?: JSONArray()
+                                val searchable = buildString {
+                                    append(emoji).append(' ')
+                                    append(officialName.lowercase()).append(' ')
+                                    append(id.replace('-', ' ')).append(' ')
+                                    append(name.lowercase()).append(' ')
+                                    for (k in 0 until keywords.length()) append(keywords.optString(k).lowercase()).append(' ')
+                                }
+                                loadedSearchEntries.add(EmojiSearchEntry(emoji, searchable))
                             }
-                            loadedSearchEntries.add(EmojiSearchEntry(emoji, searchable))
+                            loadedCategories.add(EmojiCategory(id, name, allEmojis))
                         }
-                        loadedCategories.add(EmojiCategory(id, name, supported))
-                    }
-                    val variants = mutableMapOf<String, List<String>>()
-                    val variantObject = root.optJSONObject("skinToneVariants") ?: JSONObject()
-                    val keys = variantObject.keys()
-                    while (keys.hasNext()) {
-                        val key = keys.next()
-                        val valuesJson = variantObject.optJSONArray(key) ?: continue
-                        val values = ArrayList<String>(valuesJson.length())
-                        for (j in 0 until valuesJson.length()) {
-                            val value = valuesJson.optString(j)
-                            if (value.isNotEmpty() && supportsEmoji(value, bundledPaint, systemPaint)) values.add(value)
+                        val variants = mutableMapOf<String, List<String>>()
+                        val variantObject = root.optJSONObject("skinToneVariants") ?: JSONObject()
+                        val keys = variantObject.keys()
+                        while (keys.hasNext()) {
+                            val key = keys.next()
+                            val valuesJson = variantObject.optJSONArray(key) ?: continue
+                            val values = ArrayList<String>(valuesJson.length())
+                            for (j in 0 until valuesJson.length()) {
+                                val value = valuesJson.optString(j)
+                                if (value.isNotEmpty()) values.add(value)
+                            }
+                            if (values.isNotEmpty()) variants[key] = values
                         }
-                        if (values.isNotEmpty()) variants[key] = values
+                        EmojiDataset(loadedCategories, variants, loadedSearchEntries)
+                    } catch (error: Exception) {
+                        ErrorDiagnosticLogger.logUi("Emoji dataset JSON parsing failed", error)
+                        EmojiDataset(emptyList(), emptyMap(), emptyList())
                     }
-                    Triple(loadedCategories, variants, loadedSearchEntries)
-                } catch (_: Exception) {
-                    Triple(emptyList<EmojiCategory>(), emptyMap<String, List<String>>(), emptyList<EmojiSearchEntry>())
+                    cachedEmojiDataset = dataset
+                    dataset
                 }
             }
             categories.clear()
-            categories.addAll(parsed.first)
+            categories.addAll(parsed.categories)
             skinToneVariants.clear()
-            skinToneVariants.putAll(parsed.second)
+            skinToneVariants.putAll(parsed.skinToneVariants)
             searchEntries.clear()
-            searchEntries.addAll(parsed.third)
+            searchEntries.addAll(parsed.searchEntries)
             rebuildCategoryTabs()
             if (selectedCategoryId != "recent" && categories.none { it.id == selectedCategoryId }) {
                 selectedCategoryId = "recent"
@@ -582,6 +585,14 @@ class IosEmojiPanelView @JvmOverloads constructor(
         }
         override fun onBindViewHolder(holder: EmojiHolder, position: Int) {
             val cell = holder.itemView as TextView
+            cell.setOnClickListener {
+                val index = holder.bindingAdapterPosition
+                if (index != RecyclerView.NO_POSITION) selectEmoji(items[index], cell)
+            }
+            cell.setOnLongClickListener {
+                val index = holder.bindingAdapterPosition
+                if (index != RecyclerView.NO_POSITION) showSkinTonePicker(items[index], cell) else false
+            }
             cell.text = items[position]
             val expectedWidth = if (isSearchMode) dp(48) else RecyclerView.LayoutParams.MATCH_PARENT
             val params = cell.layoutParams
@@ -741,10 +752,23 @@ class IosEmojiPanelView @JvmOverloads constructor(
         private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = iconColor }
     }
 
+    fun onTrimMemory(level: Int) {
+        ErrorDiagnosticLogger.logMemory("IosEmojiPanelView.onTrimMemory(level=$level)")
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            recyclerView.recycledViewPool.clear()
+            recyclerView.setItemViewCacheSize(4)
+        }
+    }
+
     private fun LinearLayout.childrenSequence(): Sequence<View> =
         (0 until childCount).asSequence().mapNotNull { getChildAt(it) }
 
     companion object {
+        private val datasetLock = Any()
+        private val sharedEmojiViewPool = RecyclerView.RecycledViewPool().apply {
+            setMaxRecycledViews(0, 24)
+        }
+        @Volatile private var cachedEmojiDataset: EmojiDataset? = null
         @Volatile private var cachedEmojiTypeface: Typeface? = null
         @Volatile private var fontLoadAttempted = false
 
@@ -757,7 +781,8 @@ class IosEmojiPanelView @JvmOverloads constructor(
                 fontLoadAttempted = true
                 cachedEmojiTypeface = try {
                     Typeface.createFromAsset(context.applicationContext.assets, "fonts/NotoColorEmoji.ttf")
-                } catch (_: Exception) {
+                } catch (error: Throwable) {
+                    ErrorDiagnosticLogger.logUi("NotoColorEmoji.ttf font loading failed; using Typeface.DEFAULT", error)
                     null
                 }
                 return cachedEmojiTypeface
