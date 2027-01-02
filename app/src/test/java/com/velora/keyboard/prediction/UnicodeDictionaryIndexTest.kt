@@ -20,6 +20,6 @@ class UnicodeDictionaryIndexTest {
     @Test
     fun offersOneEditMyanmarSpellingCorrectionWithoutAutoChangingText() {
         val index = UnicodeDictionaryIndex(listOf("မင်္ဂလာပါ", "ကျေးဇူးတင်ပါတယ်"))
-        assertEquals(listOf("မင်္ဂလာပါ"), index.findCorrections("မင်္ဂလာဘ", 1, 3))
+        assertEquals(listOf("မင်္ဂလာပါ"), index.findCorrections("မင်္ဂလာပ", 1, 3))
     }
 }
