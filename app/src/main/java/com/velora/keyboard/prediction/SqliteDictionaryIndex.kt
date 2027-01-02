@@ -3,6 +3,8 @@ package com.velora.keyboard.prediction
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.os.Build
+import android.system.Os
+import android.system.ErrnoException
 import android.util.LruCache
 import java.io.File
 import java.io.IOException
@@ -26,13 +28,12 @@ internal class SqliteDictionaryIndex(context: Context) {
             appContext.assets.open("dict/velora_dict.db").use { input ->
                 tempFile.outputStream().buffered().use { output -> input.copyTo(output) }
             }
-            if (dbFile.exists() && !dbFile.delete()) {
+            try {
+                // Same-directory rename atomically replaces the previous database.
+                Os.rename(tempFile.absolutePath, dbFile.absolutePath)
+            } catch (error: ErrnoException) {
                 tempFile.delete()
-                throw IOException("Unable to replace old VELORA dictionary database")
-            }
-            if (!tempFile.renameTo(dbFile)) {
-                tempFile.delete()
-                throw IOException("Unable to install new VELORA dictionary database")
+                throw IOException("Unable to atomically install VELORA dictionary database", error)
             }
             prefs.edit().putLong("db_ver", version).commit()
         }
