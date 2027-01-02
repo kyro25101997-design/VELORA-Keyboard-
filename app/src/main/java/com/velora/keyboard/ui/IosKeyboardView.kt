@@ -730,7 +730,7 @@ class IosKeyboardView @JvmOverloads constructor(
             (maxTextWidth / measuredWidth).coerceAtLeast(scaleFloor)
         } else 1f
         val isTallMedial = rawText == "\u103B" || rawText == "\u103C"
-        val maxMarkInkHeight = targetRect.height() * 0.52f
+        val maxMarkInkHeight = targetRect.height() * if (rawText == "\u103C") 0.60f else 0.52f
         val heightScale = if (isTallMedial && ink.height() > maxMarkInkHeight && ink.height() > 0) {
             maxMarkInkHeight / ink.height().toFloat()
         } else 1f
