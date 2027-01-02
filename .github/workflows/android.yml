@@ -33,7 +33,9 @@ jobs:
           gradle-version: '8.7'
 
       - name: Download and compile full Myanmar and Pali dictionaries
-        run: python3 scripts/build_dictionary_corpora.py
+        run: |
+          python3 -m pip install --disable-pip-version-check --no-cache-dir gdown pyarrow
+          python3 scripts/build_dictionary_corpora.py
 
       - name: Run Unit Tests
         shell: bash
