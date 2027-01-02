@@ -4,6 +4,9 @@ import android.content.Context
 import org.json.JSONObject
 import java.text.Normalizer
 import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 
 /**
  * Offline multilingual prediction engine.
@@ -18,25 +21,12 @@ class SmartSuggestionEngine(private val context: Context) {
     private val userWordCounts = mutableMapOf<String, Int>()
     private val userBigramCounts = mutableMapOf<String, Int>()
 
-    private val myanmarDictionary by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        UnicodeDictionaryIndex(
-            loadAssetLines("dict/my_mm_words.txt") +
-                loadAssetLines("dict/my_mm_words_full.txt")
-        )
+    private val sqliteIndex by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        SqliteDictionaryIndex(context.applicationContext)
     }
-    // Keep the original small-list substring fallback from the #679 engine.
-    private val legacyMyanmarWords by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        (loadAssetLines("dict/my_mm_words.txt") + loadAssetLines("dict/pali_words.txt")).distinct()
-    }
-    private val paliWords by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        val phraseLines = loadAssetLines("dict/pali_words.txt") +
-            loadAssetLines("dict/pali_phrases.txt")
-        val phraseTokens = phraseLines.flatMap { it.split(Regex("\\s+")) }
-        UnicodeDictionaryIndex(
-            loadAssetLines("dict/pali_words_full.txt") +
-                phraseTokens +
-                phraseLines.filterNot { it.contains(' ') }
-        )
+    // Only the small core list is retained for explicit, completed-word spell checks.
+    private val coreMyanmarDictionary by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        UnicodeDictionaryIndex(loadAssetLines("dict/my_mm_words.txt"))
     }
     private val paliPhrasePredictor by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         PaliPhrasePredictor(
@@ -117,18 +107,36 @@ class SmartSuggestionEngine(private val context: Context) {
         }
     }
 
-    private fun saveUserDictionary() {
-        val obj = JSONObject()
-        userWordCounts.entries.sortedByDescending { it.value }.take(3000)
-            .forEach { (word, count) -> obj.put(word, count) }
-        userPrefs.edit().putString("learned_words_json", obj.toString()).apply()
+    private val learningSaveExecutor = Executors.newSingleThreadScheduledExecutor { runnable ->
+        Thread(runnable, "Velora-Learning-Save").apply { isDaemon = true }
+    }
+    private var pendingLearningSave: ScheduledFuture<*>? = null
+
+    /** Coalesce frequent commits and serialize learned data away from the key/UI thread. */
+    private fun scheduleLearningSave() {
+        pendingLearningSave?.cancel(false)
+        pendingLearningSave = learningSaveExecutor.schedule(
+            { persistLearningData() },
+            750L,
+            TimeUnit.MILLISECONDS
+        )
     }
 
-    private fun saveUserBigrams() {
-        val obj = JSONObject()
-        userBigramCounts.entries.sortedByDescending { it.value }.take(5000)
-            .forEach { (pair, count) -> obj.put(pair, count) }
-        userPrefs.edit().putString("learned_bigrams_json", obj.toString()).apply()
+    private fun persistLearningData() {
+        val words = synchronized(this) {
+            userWordCounts.entries.sortedByDescending { it.value }.take(3000)
+                .map { it.key to it.value }
+        }
+        val bigrams = synchronized(this) {
+            userBigramCounts.entries.sortedByDescending { it.value }.take(5000)
+                .map { it.key to it.value }
+        }
+        val wordsJson = JSONObject().apply { words.forEach { (word, count) -> put(word, count) } }
+        val bigramsJson = JSONObject().apply { bigrams.forEach { (pair, count) -> put(pair, count) } }
+        userPrefs.edit()
+            .putString("learned_words_json", wordsJson.toString())
+            .putString("learned_bigrams_json", bigramsJson.toString())
+            .apply()
     }
 
     /** Learn the committed word and, when available, its preceding word pair. */
@@ -137,13 +145,12 @@ class SmartSuggestionEngine(private val context: Context) {
         val clean = normalize(word).trimEnd('။', '၊', '.', ',', '!', '?', ';', ':')
         if (clean.length < 2) return
         userWordCounts[clean] = (userWordCounts[clean] ?: 0) + 1
-        saveUserDictionary()
         val previous = previousWord?.let(::normalize)?.trimEnd('။', '၊', '.', ',', '!', '?', ';', ':')
         if (!previous.isNullOrBlank() && previous != clean) {
             val key = "$previous\u0001$clean"
             userBigramCounts[key] = (userBigramCounts[key] ?: 0) + 1
-            saveUserBigrams()
         }
+        scheduleLearningSave()
     }
 
     /** Prefix predictions for the currently selected language. */
@@ -165,21 +172,20 @@ class SmartSuggestionEngine(private val context: Context) {
         combined.addAll(learned)
 
         if (isMyanmar) {
-            combined.addAll(myanmarDictionary.findPrefix(cleanPrefix, limit * 6)
-                .filterNot { it == cleanPrefix })
-            combined.addAll(paliWords.findPrefix(cleanPrefix, limit * 6)
-                .filterNot { it == cleanPrefix })
+            val myanmarMatches = sqliteIndex.findPrefix("my", cleanPrefix, limit * 4)
+                .filterNot { it == cleanPrefix }
+            combined.addAll(myanmarMatches)
+
+            val hasPaliMark = cleanPrefix.any { character ->
+                character == '\u1039' || character in "\u100B\u100C\u100D\u100E\u100F\u1020"
+            }
+            if (hasPaliMark || myanmarMatches.size < limit) {
+                combined.addAll(
+                    sqliteIndex.findPrefix("pali", cleanPrefix, limit * 4)
+                        .filterNot { it == cleanPrefix }
+                )
+            }
             combined.addAll(paliPhrasePredictor.complete(cleanPrefix, limit * 2))
-            if (combined.size < limit) {
-                legacyMyanmarWords.asSequence()
-                    .filter { it.contains(cleanPrefix) && !it.equals(cleanPrefix, ignoreCase = true) }
-                    .take(limit * 2)
-                    .forEach { combined.add(it) }
-            }
-            if (combined.size < limit) {
-                combined.addAll(myanmarDictionary.findCorrections(cleanPrefix, 1, limit))
-                combined.addAll(paliWords.findCorrections(cleanPrefix, 1, limit))
-            }
         } else {
             // Pali equivalents are offered alongside normal English candidates.
             if (cleanPrefix.codePointCount(0, cleanPrefix.length) >= 3) {
@@ -274,11 +280,25 @@ class SmartSuggestionEngine(private val context: Context) {
         val clean = normalize(word)
         if (clean.length < 3 || limit <= 0) return emptyList()
         return if (isMyanmar) {
-            (myanmarDictionary.findCorrections(clean, 1, limit) +
-                paliWords.findCorrections(clean, 1, limit)).distinct().take(limit)
+            coreMyanmarDictionary.findCorrections(clean, 1, limit)
         } else {
             englishDictionary.findCorrections(clean, 1, limit)
         }
+    }
+
+    /** Flush pending learning data and release the read-only SQLite connection. */
+    fun close() {
+        synchronized(this) {
+            pendingLearningSave?.cancel(false)
+            pendingLearningSave = null
+        }
+        try {
+            learningSaveExecutor.execute { persistLearningData() }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            // The executor may already be shutting down; no further writes are scheduled.
+        }
+        learningSaveExecutor.shutdown()
+        sqliteIndex.close()
     }
 
     fun isEnglishPaliTranslation(englishPrefix: String, paliCandidate: String): Boolean =
