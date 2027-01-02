@@ -36,7 +36,7 @@ jobs:
             velora-dictionary-sources-${{ runner.os }}-
 
       - name: Install Hugging Face dataset loader
-        run: python -m pip install --disable-pip-version-check "datasets==3.3.2"
+        run: python -m pip install --disable-pip-version-check "datasets==3.3.2" "gdown==5.2.0"
 
       - name: Build and verify complete SQLite dictionaries
         env:
