@@ -5,7 +5,7 @@ No spelling correction, deduplication, or OCR cleanup is performed. Every extrac
 record is retained as a line; the runtime index may maintain its own lookup structure.
 """
 from __future__ import annotations
-import csv, io, json, os, re, sqlite3, sys, urllib.request
+import csv, io, json, os, re, sqlite3, sys, urllib.request, urllib.parse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -77,7 +77,26 @@ for item in bthar_tree.get("tree", []):
                 add_line(PHRASES, row.get("raw"))
             except Exception: add_line(PHRASES, line.rstrip("\n"))
 
-# 5) Pn Daza cross-platform dictionary database; extract every textual field in every table.
+# 5) Pn Daza Android dictionary database linked from its README (Google Drive).
+try:
+    import gdown
+    pndaza_db = CACHE / "pali_myanmar_dictionary.db"
+    if not pndaza_db.exists():
+        gdown.download(id="1xAAMVPrIBPpmb7VeI1k_Zl9WiTgwoVY8", output=str(pndaza_db), quiet=False)
+    if pndaza_db.exists() and pndaza_db.stat().st_size:
+        con = sqlite3.connect(str(pndaza_db))
+        for (table,) in con.execute("SELECT name FROM sqlite_master WHERE type='table'"):
+            try:
+                cur = con.execute('SELECT * FROM "' + table.replace('"','""') + '"')
+                for row in cur:
+                    for value in row:
+                        if isinstance(value, str):
+                            add_line(PALI, value); add_line(PHRASES, value)
+            except Exception as e: print(f"WARN Pn Daza table {table}: {e}", file=sys.stderr)
+        con.close()
+except Exception as e: print(f"WARN Pn Daza Drive database: {e}", file=sys.stderr)
+
+# 6) Pn Daza cross-platform dictionary database; extract every textual field in every table.
 db = save_cache("tipitaka_abidan.db",
  "https://raw.githubusercontent.com/pndaza/tipitaka_abidan_cross_platform/master/assets/database/tipitaka_abidan.db")
 con = sqlite3.connect(str(db))
@@ -96,7 +115,7 @@ for (table,) in con.execute("SELECT name FROM sqlite_master WHERE type='table'")
     except Exception as e: print(f"WARN sqlite table {table}: {e}", file=sys.stderr)
 con.close()
 
-# 6/7) Hugging Face datasets: fetch every parquet/CSV/JSONL/JSON/TSV source file.
+# 7/8) Hugging Face datasets: fetch every parquet/CSV/JSONL/JSON/TSV source file.
 def hf_dataset(dataset, tag):
     api = f"https://huggingface.co/api/datasets/{dataset}/tree/main?recursive=true&expand=false"
     try: files = json.loads(get(api))
@@ -131,9 +150,11 @@ def hf_dataset(dataset, tag):
                     try:
                         obj = json.loads(line)
                         vals = obj.values() if isinstance(obj, dict) else obj if isinstance(obj, list) else [obj]
-                        for v in vals:
-                            if isinstance(v, str): add_line(PALI if tag == "hf-pali" else MY, v)
-                            elif isinstance(v, (int,float)): continue
+                        strings = [v for v in vals if isinstance(v, str)]
+                        if tag == "hf-english-pali" and len(strings) >= 2:
+                            add_line(ENPALI, strings[0] + "\\t" + strings[-1])
+                        for v in strings:
+                            add_line(PALI if tag == "hf-pali" else MY, v)
                     except Exception: add_line(PALI if tag == "hf-pali" else MY, line)
         except Exception as e: print(f"WARN HF file {dataset}/{path}: {e}", file=sys.stderr)
 
