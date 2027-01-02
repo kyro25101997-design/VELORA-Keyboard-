@@ -152,7 +152,7 @@ class VeloraImeService : InputMethodService() {
                     onSwitchToKeyboard = { switchPanel(ActivePanel.KEYBOARD) }
                     onSearchModeChanged = { active ->
                         if (active) {
-                            val stripHeight = (82f * resources.displayMetrics.density).toInt()
+                            val stripHeight = (88f * resources.displayMetrics.density).toInt()
                             val totalHeight = lastKeyboardHeight.takeIf { it > 0 } ?: keyboardView.height
                             val keyboardHeight = (totalHeight - stripHeight)
                                 .coerceAtLeast((140f * resources.displayMetrics.density).toInt())
@@ -374,7 +374,7 @@ class VeloraImeService : InputMethodService() {
         val height = lastKeyboardHeight
         if (height <= 0) return
         val targetHeight = if (emojiPanelViewDelegate.isInitialized() && panel === emojiPanelView && isEmojiSearchMode) {
-            (82f * resources.displayMetrics.density).toInt()
+            (88f * resources.displayMetrics.density).toInt()
         } else height
         val params = panel.layoutParams ?: return
         if (params.height != targetHeight) {
