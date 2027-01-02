@@ -1,6 +1,7 @@
 package com.velora.keyboard.prediction
 
 import java.util.Locale
+import kotlin.math.abs
 
 /**
  * Compact prefix-search index for the bundled English word list.
@@ -35,7 +36,53 @@ internal class EnglishDictionaryIndex(words: List<String>) {
         return matches.sortedWith(compareBy<String> { it.length }.thenBy { it }).take(limit)
     }
 
+    /** Conservative one-edit correction candidates for completed English tokens. */
+    fun findCorrections(token: String, maxDistance: Int = 1, limit: Int = 3): List<String> {
+        val normalized = token.trim().lowercase(Locale.ROOT)
+        if (!WORD_PATTERN.matches(normalized) || normalized.length < 3 || limit <= 0) return emptyList()
+        return sortedWords.asSequence()
+            .filter { candidate ->
+                candidate.firstOrNull() == normalized.first() &&
+                    abs(candidate.length - normalized.length) <= maxDistance
+            }
+            .mapNotNull { candidate ->
+                val distance = editDistanceAtMost(normalized, candidate, maxDistance)
+                if (distance in 1..maxDistance) candidate to distance else null
+            }
+            .sortedWith(compareBy<Pair<String, Int>> { it.second }
+                .thenBy { abs(it.first.length - normalized.length) }
+                .thenBy { it.first })
+            .take(limit)
+            .map { it.first }
+            .toList()
+    }
+
+    fun contains(word: String): Boolean = sortedWords.binarySearch(word.trim().lowercase(Locale.ROOT)) >= 0
     fun size(): Int = sortedWords.size
+
+    private fun editDistanceAtMost(left: String, right: String, maxDistance: Int): Int {
+        if (abs(left.length - right.length) > maxDistance) return maxDistance + 1
+        var previous = IntArray(right.length + 1) { it }
+        var current = IntArray(right.length + 1)
+        for (i in left.indices) {
+            current[0] = i + 1
+            var rowMinimum = current[0]
+            for (j in right.indices) {
+                val cost = if (left[i] == right[j]) 0 else 1
+                current[j + 1] = minOf(
+                    previous[j + 1] + 1,
+                    current[j] + 1,
+                    previous[j] + cost
+                )
+                rowMinimum = minOf(rowMinimum, current[j + 1])
+            }
+            if (rowMinimum > maxDistance) return maxDistance + 1
+            val swap = previous
+            previous = current
+            current = swap
+        }
+        return previous[right.length]
+    }
 
     private companion object {
         val WORD_PATTERN = Regex("[a-z]+(?:'[a-z]+)?")
