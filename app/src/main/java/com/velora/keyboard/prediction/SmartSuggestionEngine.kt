@@ -2,36 +2,91 @@ package com.velora.keyboard.prediction
 
 import android.content.Context
 import org.json.JSONObject
+import java.text.Normalizer
+import java.util.Locale
 
+/**
+ * Offline multilingual prediction engine.
+ *
+ * Myanmar and Myanmar-script Pali use separate lexicons and are combined only
+ * while Myanmar input is active. English remains independent, with optional
+ * English-to-Pali equivalents and non-destructive spelling suggestions.
+ */
 class SmartSuggestionEngine(private val context: Context) {
-
-    private val myanmarWords: List<String>
-    private val paliWords: List<String>
-    private val englishWords: List<String>
 
     private val userPrefs = context.getSharedPreferences("velora_user_dict", Context.MODE_PRIVATE)
     private val userWordCounts = mutableMapOf<String, Int>()
+    private val userBigramCounts = mutableMapOf<String, Int>()
 
-    init {
-        myanmarWords = loadAssetLines("dict/my_mm_words.txt")
-        paliWords = loadAssetLines("dict/pali_words.txt")
-        englishWords = loadAssetLines("dict/en_us_words.txt")
-        loadUserDictionary()
+    private val myanmarDictionary by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        UnicodeDictionaryIndex(
+            loadAssetLines("dict/my_mm_words.txt") +
+                loadAssetLines("dict/my_mm_words_full.txt")
+        )
+    }
+    // Keep the original small-list substring fallback from the #679 engine.
+    private val legacyMyanmarWords by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        (loadAssetLines("dict/my_mm_words.txt") + loadAssetLines("dict/pali_words.txt")).distinct()
+    }
+    private val paliWords by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        val phraseLines = loadAssetLines("dict/pali_words.txt") +
+            loadAssetLines("dict/pali_phrases.txt")
+        val phraseTokens = phraseLines.flatMap { it.split(Regex("\\s+")) }
+        UnicodeDictionaryIndex(
+            loadAssetLines("dict/pali_words_full.txt") +
+                phraseTokens +
+                phraseLines.filterNot { it.contains(' ') }
+        )
+    }
+    private val paliPhrasePredictor by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        PaliPhrasePredictor(
+            loadAssetLines("dict/pali_words.txt") +
+                loadAssetLines("dict/pali_phrases.txt")
+        )
+    }
+    private val englishDictionary by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        EnglishDictionaryIndex(loadAssetLines("dict/en_us_words.txt"))
+    }
+    private val englishPaliDictionary by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        EnglishPaliDictionaryIndex(loadAssetLines("dict/english_pali.tsv"))
     }
 
-    private fun loadAssetLines(path: String): List<String> {
-        return try {
-            context.assets.open(path)
-                .bufferedReader()
-                .use { reader ->
-                    reader.readLines()
-                        .map { it.trim() }
-                        .filter { it.isNotEmpty() }
-                        .distinct()
-                }
-        } catch (_: Exception) {
-            emptyList()
+    private val defaultMyanmarStart = listOf("မင်္ဂလာပါ", "ဟုတ်ကဲ့", "ကျေးဇူးတင်ပါတယ်")
+    private val defaultEnglishStart = listOf("Hello", "Thanks", "Okay")
+    private val nextMyanmarWords = mapOf(
+        "မင်္ဂလာပါ" to listOf("နေကောင်းလား", "ခင်ဗျာ", "ရှင့်"),
+        "ဟုတ်ကဲ့" to listOf("ကျေးဇူးတင်ပါတယ်", "ရပါတယ်", "အဆင်ပြေပါတယ်"),
+        "ကျေးဇူးတင်ပါတယ်" to listOf("ခင်ဗျာ", "ရှင့်", "နော်"),
+        "နေကောင်းလား" to listOf("နေကောင်းပါတယ်", "ဘာလုပ်နေလဲ", "အဆင်ပြေလား")
+    )
+    private val nextEnglishWords = mapOf(
+        "hello" to listOf("how", "there", "everyone"),
+        "hi" to listOf("how", "there", "friend"),
+        "how" to listOf("are", "is", "much"),
+        "are" to listOf("you", "we", "they"),
+        "thank" to listOf("you", "god", "heavens"),
+        "thanks" to listOf("for", "a", "so"),
+        "i" to listOf("am", "will", "have"),
+        "good" to listOf("morning", "night", "luck"),
+        "see" to listOf("you", "it", "what"),
+        "let" to listOf("me", "us", "it")
+    )
+
+    init {
+        loadUserDictionary()
+        loadUserBigrams()
+    }
+
+    private fun loadAssetLines(path: String): List<String> = try {
+        context.assets.open(path).bufferedReader(Charsets.UTF_8).use { reader ->
+            reader.readLines().asSequence()
+                .map { normalize(it) }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .toList()
         }
+    } catch (_: Exception) {
+        emptyList()
     }
 
     private fun loadUserDictionary() {
@@ -48,86 +103,162 @@ class SmartSuggestionEngine(private val context: Context) {
         }
     }
 
+    private fun loadUserBigrams() {
+        val raw = userPrefs.getString("learned_bigrams_json", null) ?: return
+        try {
+            val obj = JSONObject(raw)
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val pair = keys.next()
+                userBigramCounts[pair] = obj.optInt(pair, 1).coerceAtLeast(1)
+            }
+        } catch (_: Exception) {
+            userBigramCounts.clear()
+        }
+    }
+
     private fun saveUserDictionary() {
         val obj = JSONObject()
-        userWordCounts.entries
-            .sortedByDescending { it.value }
-            .take(1000)
+        userWordCounts.entries.sortedByDescending { it.value }.take(3000)
             .forEach { (word, count) -> obj.put(word, count) }
-
         userPrefs.edit().putString("learned_words_json", obj.toString()).apply()
     }
 
-    /**
-     * Space သို့မဟုတ် Return ဖြင့် အဆုံးသတ်သော စကားလုံးကို အသုံးပြုမှုအကြိမ်ရေနှင့် မှတ်သားသည်။
-     */
-    fun learnWord(word: String) {
-        val clean = word.trim()
+    private fun saveUserBigrams() {
+        val obj = JSONObject()
+        userBigramCounts.entries.sortedByDescending { it.value }.take(5000)
+            .forEach { (pair, count) -> obj.put(pair, count) }
+        userPrefs.edit().putString("learned_bigrams_json", obj.toString()).apply()
+    }
+
+    /** Learn the committed word and, when available, its preceding word pair. */
+    @Synchronized
+    fun learnWord(word: String, previousWord: String? = null) {
+        val clean = normalize(word).trimEnd('။', '၊', '.', ',', '!', '?', ';', ':')
         if (clean.length < 2) return
         userWordCounts[clean] = (userWordCounts[clean] ?: 0) + 1
         saveUserDictionary()
+        val previous = previousWord?.let(::normalize)?.trimEnd('။', '၊', '.', ',', '!', '?', ';', ':')
+        if (!previous.isNullOrBlank() && previous != clean) {
+            val key = "$previous\u0001$clean"
+            userBigramCounts[key] = (userBigramCounts[key] ?: 0) + 1
+            saveUserBigrams()
+        }
     }
 
-    /**
-     * Myanmar/Pali သို့မဟုတ် English အဘိဓာန်နှင့် User Learned Words ကို ပေါင်းစပ်ရှာဖွေသည်။
-     */
+    /** Prefix predictions for the currently selected language. */
+    @Synchronized
     fun getSuggestions(prefix: String, isMyanmar: Boolean, limit: Int = 3): List<String> {
         if (limit <= 0) return emptyList()
+        val cleanPrefix = normalize(prefix)
+        if (cleanPrefix.isBlank()) return if (isMyanmar) defaultMyanmarStart.take(limit) else defaultEnglishStart.take(limit)
 
-        if (prefix.isBlank()) {
-            return if (isMyanmar) {
-                listOf("မင်္ဂလာပါ", "ဟုတ်ကဲ့", "ကျေးဇူးတင်ပါတယ်").take(limit)
-            } else {
-                listOf("Hello", "Thanks", "Okay").take(limit)
-            }
-        }
-
-        val lowerPrefix = prefix.lowercase()
-        val learnedMatches = userWordCounts.entries
+        val learned = userWordCounts.entries.asSequence()
             .filter { (word, _) ->
-                val matchesLang = if (isMyanmar) containsMyanmar(word) else !containsMyanmar(word)
-                matchesLang &&
-                    word.lowercase().startsWith(lowerPrefix) &&
-                    !word.equals(prefix, ignoreCase = true)
+                containsMyanmar(word) == isMyanmar &&
+                    word.startsWith(cleanPrefix, ignoreCase = !isMyanmar) &&
+                    !word.equals(cleanPrefix, ignoreCase = !isMyanmar)
             }
             .sortedByDescending { it.value }
             .map { it.key }
-
-        val basePool = if (isMyanmar) myanmarWords + paliWords else englishWords
-        val dictPrefixMatches = basePool
-            .asSequence()
-            .filter {
-                it.lowercase().startsWith(lowerPrefix) &&
-                    !it.equals(prefix, ignoreCase = true)
-            }
-            .sortedBy { it.length }
             .toList()
 
         val combined = LinkedHashSet<String>()
-        combined.addAll(learnedMatches)
-        combined.addAll(dictPrefixMatches)
+        combined.addAll(learned)
 
-        if (combined.size < limit) {
-            basePool.asSequence()
-                .filter {
-                    it.lowercase().contains(lowerPrefix) &&
-                        !it.equals(prefix, ignoreCase = true)
-                }
-                .take(limit * 2)
-                .forEach { combined.add(it) }
+        if (isMyanmar) {
+            combined.addAll(myanmarDictionary.findPrefix(cleanPrefix, limit * 6)
+                .filterNot { it == cleanPrefix })
+            combined.addAll(paliWords.findPrefix(cleanPrefix, limit * 6)
+                .filterNot { it == cleanPrefix })
+            combined.addAll(paliPhrasePredictor.complete(cleanPrefix, limit * 2))
+            if (combined.size < limit) {
+                legacyMyanmarWords.asSequence()
+                    .filter { it.contains(cleanPrefix) && !it.equals(cleanPrefix, ignoreCase = true) }
+                    .take(limit * 2)
+                    .forEach { combined.add(it) }
+            }
+            if (combined.size < limit) {
+                combined.addAll(myanmarDictionary.findCorrections(cleanPrefix, 1, limit))
+                combined.addAll(paliWords.findCorrections(cleanPrefix, 1, limit))
+            }
+        } else {
+            // Pali equivalents are offered alongside normal English candidates.
+            if (cleanPrefix.codePointCount(0, cleanPrefix.length) >= 3) {
+                combined.addAll(englishPaliDictionary.findPrefix(cleanPrefix, limit))
+            }
+            combined.addAll(
+                englishDictionary.findPrefix(cleanPrefix.lowercase(Locale.ROOT), maxOf(limit * 8, 24))
+                    .filterNot { it.equals(cleanPrefix, ignoreCase = true) }
+            )
+            if (combined.size < limit) {
+                combined.addAll(englishDictionary.findCorrections(cleanPrefix, 1, limit))
+            }
         }
 
         val results = combined.take(limit)
-        return if (!isMyanmar && prefix.first().isUpperCase()) {
-            results.map { it.replaceFirstChar { char -> char.uppercase() } }
-        } else {
-            results
+        if (isMyanmar) return results
+        return results.map { candidate ->
+            if (englishPaliDictionary.isTranslation(cleanPrefix, candidate)) candidate
+            else when {
+                cleanPrefix.length >= 2 && cleanPrefix.all { it.isUpperCase() } -> candidate.uppercase(Locale.ROOT)
+                cleanPrefix.firstOrNull()?.isUpperCase() == true ->
+                    candidate.replaceFirstChar { it.titlecase(Locale.ROOT) }
+                else -> candidate
+            }
         }
     }
 
-    private fun containsMyanmar(text: String): Boolean {
-        return text.any { it in '\u1000'..'\u109F' }
+    /** Full-context prediction supports next-word and Pali phrase continuation. */
+    @Synchronized
+    fun getSuggestionsForText(textBeforeCursor: String, isMyanmar: Boolean, limit: Int = 3): List<String> {
+        if (limit <= 0) return emptyList()
+        if (textBeforeCursor.isBlank()) return if (isMyanmar) defaultMyanmarStart.take(limit) else defaultEnglishStart.take(limit)
+        if (textBeforeCursor.lastOrNull()?.isWhitespace() == true) {
+            val previous = extractCurrentWord(textBeforeCursor.trimEnd())
+            if (previous.isBlank()) return if (isMyanmar) defaultMyanmarStart.take(limit) else defaultEnglishStart.take(limit)
+            return getNextWordSuggestions(previous, isMyanmar, limit)
+        }
+        val prefix = extractCurrentWord(textBeforeCursor)
+        return getSuggestions(prefix, isMyanmar, limit)
     }
+
+    @Synchronized
+    fun getNextWordSuggestions(previousWord: String, isMyanmar: Boolean, limit: Int = 3): List<String> {
+        if (previousWord.isBlank() || limit <= 0) return emptyList()
+        val learned = userBigramCounts.entries.asSequence()
+            .filter { it.key.substringBefore('\u0001') == previousWord }
+            .sortedByDescending { it.value }
+            .map { it.key.substringAfter('\u0001') }
+            .toList()
+        val builtIn = if (isMyanmar) {
+            paliPhrasePredictor.nextWords(previousWord, limit) + (nextMyanmarWords[previousWord] ?: emptyList())
+        } else {
+            nextEnglishWords[previousWord.lowercase(Locale.ROOT)] ?: listOf("the", "to", "and")
+        }
+        return (learned + builtIn).distinct().take(limit).ifEmpty {
+            if (isMyanmar) defaultMyanmarStart.take(limit) else listOf("the", "to", "and").take(limit)
+        }
+    }
+
+    /** Explicit spell-check API for completed tokens; never silently rewrites user text. */
+    @Synchronized
+    fun getSpellingSuggestions(word: String, isMyanmar: Boolean, limit: Int = 3): List<String> {
+        val clean = normalize(word)
+        if (clean.length < 3 || limit <= 0) return emptyList()
+        return if (isMyanmar) {
+            (myanmarDictionary.findCorrections(clean, 1, limit) +
+                paliWords.findCorrections(clean, 1, limit)).distinct().take(limit)
+        } else {
+            englishDictionary.findCorrections(clean, 1, limit)
+        }
+    }
+
+    fun isEnglishPaliTranslation(englishPrefix: String, paliCandidate: String): Boolean =
+        englishPaliDictionary.isTranslation(englishPrefix, paliCandidate)
+
+    fun isSpellingCorrection(prefix: String, candidate: String, isMyanmar: Boolean): Boolean =
+        getSpellingSuggestions(prefix, isMyanmar, 8).contains(candidate)
 
     fun extractCurrentWord(textBeforeCursor: String): String {
         if (textBeforeCursor.isEmpty()) return ""
@@ -136,15 +267,17 @@ class SmartSuggestionEngine(private val context: Context) {
             val ch = textBeforeCursor[i]
             if (
                 ch.isWhitespace() ||
-                ch == '\u104A' ||
-                ch == '\u104B' ||
-                ch in '!'..'/' ||
-                ch in ':'..'@'
-            ) {
-                break
-            }
+                ch == '\u104A' || ch == '\u104B' ||
+                ch in ".,!?;:()[]{}<>/\\\""
+            ) break
             sb.append(ch)
         }
         return sb.reverse().toString()
     }
+
+    private fun containsMyanmar(text: String): Boolean =
+        text.any { it in '\u1000'..'\u109F' || it in '\uA9E0'..'\uA9FF' || it in '\uAA60'..'\uAA7F' }
+
+    private fun normalize(value: String): String =
+        Normalizer.normalize(value.trim().replace("\u200B", ""), Normalizer.Form.NFC)
 }

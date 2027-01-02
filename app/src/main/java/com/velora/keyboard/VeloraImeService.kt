@@ -376,14 +376,28 @@ class VeloraImeService : InputMethodService() {
                 } else if (selectedWord.startsWith("Theme:")) {
                     updateSuggestions()
                 } else if (isMyanmarActive && !isSymbolsActive) {
-                    MyanmarPredictionEngine.commitSelectedSuggestion(
-                        this@VeloraImeService, currentInputConnection, selectedWord, true
-                    )
+                    val before = currentInputConnection?.getTextBeforeCursor(48, 0)?.toString().orEmpty()
+                    val prefix = suggestionEngine.extractCurrentWord(before)
+                    if (suggestionEngine.isSpellingCorrection(prefix, selectedWord, true)) {
+                        commitReplacementCandidate(prefix, selectedWord)
+                    } else {
+                        MyanmarPredictionEngine.commitSelectedSuggestion(
+                            this@VeloraImeService, currentInputConnection, selectedWord, true
+                        )
+                    }
                     updateSuggestions()
                 } else if (!isSymbolsActive && currentLayoutId == "en_us_ios") {
-                    MyanmarPredictionEngine.commitSelectedSuggestion(
-                        this@VeloraImeService, currentInputConnection, selectedWord, false
-                    )
+                    val before = currentInputConnection?.getTextBeforeCursor(48, 0)?.toString().orEmpty()
+                    val prefix = suggestionEngine.extractCurrentWord(before)
+                    when {
+                        suggestionEngine.isEnglishPaliTranslation(prefix, selectedWord) ->
+                            commitReplacementCandidate(prefix, selectedWord)
+                        suggestionEngine.isSpellingCorrection(prefix, selectedWord, false) ->
+                            commitReplacementCandidate(prefix, selectedWord)
+                        else -> MyanmarPredictionEngine.commitSelectedSuggestion(
+                            this@VeloraImeService, currentInputConnection, selectedWord, false
+                        )
+                    }
                     updateSuggestions()
                     updateEnglishAutoCaps()
                 } else {
@@ -1267,9 +1281,13 @@ class VeloraImeService : InputMethodService() {
 
     private fun learnCurrentWordBeforeCursor() {
         val connection = currentInputConnection ?: return
-        val before = connection.getTextBeforeCursor(32, 0)?.toString().orEmpty()
+        val before = connection.getTextBeforeCursor(48, 0)?.toString().orEmpty()
         val finishedWord = suggestionEngine.extractCurrentWord(before)
-        if (finishedWord.isNotEmpty()) suggestionEngine.learnWord(finishedWord)
+        if (finishedWord.isNotEmpty()) {
+            val previousText = before.dropLast(finishedWord.length).trim()
+            val previousWord = suggestionEngine.extractCurrentWord(previousText).ifBlank { null }
+            suggestionEngine.learnWord(finishedWord, previousWord)
+        }
         MyanmarPredictionEngine.learnFromSpaceCommit(
             this, connection, currentLayoutId == "my_mm_ios"
         )
@@ -1410,13 +1428,8 @@ class VeloraImeService : InputMethodService() {
                 val symbolsSnapshot = isSymbolsActive
 
                 val dynamicSuggestions = withContext(Dispatchers.Default) {
-                    if (!symbolsSnapshot) {
-                        MyanmarPredictionEngine.getSuggestionsForText(
-                            applicationContext, before, myanmarSnapshot
-                        )
-                    } else {
-                        suggestionEngine.getSuggestions(currentPrefix, false)
-                    }
+                    if (symbolsSnapshot) emptyList()
+                    else suggestionEngine.getSuggestionsForText(before, myanmarSnapshot, 3)
                 }
                 if (!isActive || currentPanel != ActivePanel.KEYBOARD || !::keyboardView.isInitialized) {
                     return@launch
@@ -1450,12 +1463,26 @@ class VeloraImeService : InputMethodService() {
         }
     }
 
+    private fun commitReplacementCandidate(prefix: String, word: String) {
+        val connection = currentInputConnection ?: return
+        MyanmarComposer.resetState()
+        connection.beginBatchEdit()
+        try {
+            if (prefix.isNotEmpty()) connection.deleteSurroundingText(prefix.length, 0)
+            connection.commitText("$word ", 1)
+            connection.finishComposingText()
+        } finally {
+            connection.endBatchEdit()
+        }
+        suggestionEngine.learnWord(word)
+    }
+
     private fun commitCandidateWord(word: String) {
         val connection = currentInputConnection ?: run {
             ErrorDiagnosticLogger.logTouch("InputConnection is null while committing candidate")
             return
         }
-        val before = connection.getTextBeforeCursor(32, 0)?.toString().orEmpty()
+        val before = connection.getTextBeforeCursor(48, 0)?.toString().orEmpty()
         val currentPrefix = suggestionEngine.extractCurrentWord(before)
         if (currentPrefix.isNotEmpty()) {
             connection.deleteSurroundingText(currentPrefix.length, 0)
