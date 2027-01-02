@@ -159,11 +159,9 @@ class VeloraImeService : InputMethodService() {
                             keyboardView.layoutParams = (keyboardView.layoutParams as LinearLayout.LayoutParams).apply {
                                 height = keyboardHeight
                             }
-                            panelContainer.removeView(emojiPanelView)
-                            panelContainer.addView(
-                                emojiPanelView, 0,
-                                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, stripHeight)
-                            )
+                            emojiPanelView.layoutParams = (emojiPanelView.layoutParams as LinearLayout.LayoutParams).apply {
+                                height = stripHeight
+                            }
                             emojiPanelView.visibility = View.VISIBLE
                             keyboardView.visibility = View.VISIBLE
                             keyboardView.requestLayout()
@@ -178,7 +176,7 @@ class VeloraImeService : InputMethodService() {
                         currentInputConnection?.let { MyanmarComposer.smartDelete(it) }
                         updateSuggestions()
                     }
-                }.also { panelContainer?.addView(it, panelLayoutParamsForCurrentHeight()) }
+                }.also { panelContainer?.addView(it, 0, panelLayoutParamsForCurrentHeight()) }
     }
     private val emojiPanelView: IosEmojiPanelView by emojiPanelViewDelegate
 
