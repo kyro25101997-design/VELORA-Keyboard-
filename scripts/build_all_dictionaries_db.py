@@ -111,7 +111,10 @@ def add_text_source(label: str, url: str, lang: str, weight: int,
         for line in text.splitlines():
             # Headword resources commonly put explanations after a tab or
             # punctuation. Only the leading field is treated as the headword.
-            head = re.split(r"[\t=|:–—-]", line, maxsplit=1)[0]
+            if label == "ohbendy_pali_conjuncts" and "\t" in line:
+                head = line.rsplit("\t", 1)[-1]
+            else:
+                head = re.split(r"[\t=|:–—-]", line, maxsplit=1)[0]
             tokens += add_tokens(head, target, weight)
         statuses[label] = f"OK tokens={tokens}"
         print(f"SOURCE_ROWS={label} lines={len(text.splitlines())} tokens={tokens}")
