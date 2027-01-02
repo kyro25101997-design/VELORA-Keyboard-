@@ -11,6 +11,23 @@ class HandwritingCommitAtomicityTest {
     private enum class Trigger { CANDIDATE_TAP, SPACE, KEYBOARD_RETURN }
 
     @Test
+    fun emptyPreview_isClearedInBatchWithoutFinishingComposingText() {
+        val editor = FakeEditor()
+        editor.inputConnection.setComposingText("မြန်မာ", 1)
+
+        clearHandwritingPreviewAtomically(editor.inputConnection)
+
+        assertEquals("", editor.text.toString())
+        assertEquals(1, editor.batchBegins)
+        assertEquals(1, editor.batchEnds)
+        assertEquals(
+            listOf("setComposingText:မြန်မာ", "beginBatchEdit", "setComposingText:", "endBatchEdit"),
+            editor.operations
+        )
+        assertFalse(editor.finishedComposing)
+    }
+
+    @Test
     fun candidateTap_atomicallyReplacesPreviewExactlyOnce() {
         assertHandwritingCandidateCommittedOnce(Trigger.CANDIDATE_TAP, "မြန်မာ")
     }
