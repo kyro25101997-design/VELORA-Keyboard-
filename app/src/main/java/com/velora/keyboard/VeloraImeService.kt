@@ -389,19 +389,19 @@ class VeloraImeService : InputMethodService() {
     private fun schedulePanelPrewarm() {
         panelPrewarmJob?.cancel()
         panelPrewarmJob = suggestionScope.launch {
-            delay(250L)
+            delay(500L)
             if (!isActive || !::panelContainer.isInitialized) return@launch
             ensureEmojiPanel()
-            delay(50L)
+            delay(100L)
             if (!isActive) return@launch
             ensureClipboardPanel()
-            delay(50L)
+            delay(100L)
             if (!isActive) return@launch
             ensurePaliPanel()
-            delay(50L)
+            delay(100L)
             if (!isActive) return@launch
             ensureHandwritingPanel()
-            delay(50L)
+            delay(100L)
             if (!isActive) return@launch
             ensureVoicePanel()
         }
