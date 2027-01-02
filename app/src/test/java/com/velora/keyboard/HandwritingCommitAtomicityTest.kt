@@ -29,18 +29,85 @@ class HandwritingCommitAtomicityTest {
     }
 
     @Test
-    fun candidateTap_atomicallyReplacesPreviewExactlyOnce() {
+    fun candidateTap_replacesAcceptedPreviewAndFinalizesExactlyOnce() {
         assertHandwritingCandidateCommittedOnce(Trigger.CANDIDATE_TAP, "မြန်မာ")
     }
 
     @Test
-    fun space_atomicallyReplacesPreviewExactlyOnceBeforeSpace() {
+    fun space_replacesAcceptedPreviewExactlyOnceBeforeSpace() {
         assertHandwritingCandidateCommittedOnce(Trigger.SPACE, "မြန်မာ ")
     }
 
     @Test
-    fun keyboardReturn_atomicallyReplacesPreviewExactlyOnce() {
+    fun keyboardReturn_replacesAcceptedPreviewExactlyOnce() {
         assertHandwritingCandidateCommittedOnce(Trigger.KEYBOARD_RETURN, "မြန်မာ")
+    }
+
+    @Test
+    fun punctuationWithoutPreview_usesCommitTextAndPreservesExistingText() {
+        val editor = FakeEditor()
+        editor.text.append("ရှိပြီးသားစာ")
+        
+        val finalizedAsComposing = commitHandwritingCandidateAtomically(
+            editor.inputConnection,
+            "။",
+            hasActiveComposingPreview = false
+        )
+
+        assertFalse(finalizedAsComposing)
+        assertEquals("ရှိပြီးသားစာ။", editor.text.toString())
+        assertEquals(0, editor.finalizedCandidates)
+        assertFalse(editor.finishedComposing)
+        assertEquals(
+            listOf("beginBatchEdit", "commitText:။", "endBatchEdit"),
+            editor.operations
+        )
+    }
+
+    @Test
+    fun editorRejectingPreview_fallsBackToCommitTextAndPreservesExistingText() {
+        val editor = FakeEditor()
+        editor.text.append("ရှိပြီးသားစာ")
+        editor.acceptComposingText = false
+
+        // Mirrors onPartialPreview: a rejected composing update must not mark a preview active.
+        val hasActiveComposingPreview =
+            editor.inputConnection.setComposingText("preview", 1)
+
+        val finalizedAsComposing = commitHandwritingCandidateAtomically(
+            editor.inputConnection,
+            "၊",
+            hasActiveComposingPreview
+        )
+
+        assertFalse(finalizedAsComposing)
+        assertEquals("ရှိပြီးသားစာ၊", editor.text.toString())
+        assertEquals(0, editor.finalizedCandidates)
+        assertFalse(editor.finishedComposing)
+        assertEquals(
+            listOf("setComposingText:preview", "beginBatchEdit", "commitText:၊", "endBatchEdit"),
+            editor.operations
+        )
+    }
+
+    @Test
+    fun rejectedCandidateReplacement_fallsBackToCommitText() {
+        val editor = FakeEditor()
+        val ic = editor.inputConnection
+        assertTrue(ic.setComposingText("preview", 1))
+        editor.acceptComposingText = false
+
+        val finalizedAsComposing = commitHandwritingCandidateAtomically(
+            ic,
+            "မြန်မာ",
+            hasActiveComposingPreview = true
+        )
+
+        assertFalse(finalizedAsComposing)
+        assertEquals("မြန်မာ", editor.text.toString())
+        assertEquals(0, editor.finalizedCandidates)
+        assertFalse(editor.finishedComposing)
+        assertTrue(editor.operations.contains("commitText:မြန်မာ"))
     }
 
     private fun assertHandwritingCandidateCommittedOnce(trigger: Trigger, expectedText: String) {
@@ -48,7 +115,8 @@ class HandwritingCommitAtomicityTest {
         val ic = editor.inputConnection
 
         // Simulates onPartialPreview("မြန်မာ") after handwriting recognition.
-        ic.setComposingText("မြန်မာ", 1)
+        val hasActiveComposingPreview = ic.setComposingText("မြန်မာ", 1)
+        assertTrue(hasActiveComposingPreview)
         var pendingCandidate = "မြန်မာ"
         var candidateCommitCallbacks = 0
 
@@ -58,7 +126,7 @@ class HandwritingCommitAtomicityTest {
             if (candidate.isEmpty()) return
             pendingCandidate = ""
             candidateCommitCallbacks++
-            commitHandwritingCandidateAtomically(ic, candidate)
+            commitHandwritingCandidateAtomically(ic, candidate, hasActiveComposingPreview)
         }
 
         when (trigger) {
@@ -90,7 +158,7 @@ class HandwritingCommitAtomicityTest {
             editor.operations
         )
         assertTrue("handwriting candidate must be finalized via finishComposingText", editor.finishedComposing)
-        assertFalse("handwriting candidate must never use commitText", editor.candidateUsedCommitText)
+        assertFalse("handwriting candidate must not use commitText when preview is active", editor.candidateUsedCommitText)
     }
 
     private class FakeEditor {
@@ -101,6 +169,7 @@ class HandwritingCommitAtomicityTest {
         var finalizedCandidates = 0
         var finishedComposing = false
         var candidateUsedCommitText = false
+        var acceptComposingText = true
         private var composingStart = -1
         private var composingEnd = -1
 
@@ -122,12 +191,16 @@ class HandwritingCommitAtomicityTest {
                 "setComposingText" -> {
                     val value = args?.get(0)?.toString().orEmpty()
                     operations += "setComposingText:$value"
-                    val start = if (composingStart >= 0) composingStart else text.length
-                    val end = if (composingEnd >= start) composingEnd else text.length
-                    text.replace(start, end, value)
-                    composingStart = if (value.isEmpty()) -1 else start
-                    composingEnd = if (value.isEmpty()) -1 else start + value.length
-                    true
+                    if (!acceptComposingText) {
+                        false
+                    } else {
+                        val start = if (composingStart >= 0) composingStart else text.length
+                        val end = if (composingEnd >= start) composingEnd else text.length
+                        text.replace(start, end, value)
+                        composingStart = if (value.isEmpty()) -1 else start
+                        composingEnd = if (value.isEmpty()) -1 else start + value.length
+                        true
+                    }
                 }
                 "commitText" -> {
                     val value = args?.get(0)?.toString().orEmpty()
