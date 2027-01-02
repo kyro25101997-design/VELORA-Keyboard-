@@ -62,8 +62,13 @@ class HandwritingCommitAtomicityTest {
         assertEquals(1, editor.batchBegins)
         assertEquals(1, editor.batchEnds)
         assertEquals(
-            listOf("beginBatchEdit", "setComposingText:", "commitText:မြန်မာ", "endBatchEdit") +
-                if (trigger == Trigger.SPACE) listOf("commitText: ") else emptyList(),
+            listOf(
+                "setComposingText:မြန်မာ",
+                "beginBatchEdit",
+                "setComposingText:",
+                "commitText:မြန်မာ",
+                "endBatchEdit"
+            ) + if (trigger == Trigger.SPACE) listOf("commitText: ") else emptyList(),
             editor.operations
         )
         assertFalse("finishComposingText must never be used for handwriting replacement", editor.finishedComposing)
