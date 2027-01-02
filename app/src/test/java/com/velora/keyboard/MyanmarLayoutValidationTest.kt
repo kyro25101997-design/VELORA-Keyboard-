@@ -14,6 +14,17 @@ class MyanmarLayoutValidationTest {
     }
 
     private fun allKeyObjects(layout: JSONObject): List<JSONObject> {
+        val expectedSmallMarks = setOf(
+            "ီ", "ဲ", "ှ", "င်္", "ွ", "ွှ", "ိ",
+            "်", "့", "ြ", "ံ", "ု", "ူ"
+        )
+        assertTrue(
+            "All 13 Myanmar mark keys must remain available",
+            visibleValues.containsAll(expectedSmallMarks)
+        )
+        val fullStopKey = keys.single { it.optString("label") == "။" }
+        assertEquals("Full-stop key must use standard key width", 1.0, fullStopKey.optDouble("weight"), 0.001)
+
         val rows = layout.getJSONArray("rows")
         val keys = mutableListOf<JSONObject>()
         for (rowIndex in 0 until rows.length()) {
@@ -82,8 +93,6 @@ class MyanmarLayoutValidationTest {
                 val key = row.getJSONObject(keyIndex)
                 val expectedWeight = when {
                     key.optInt("code") == -1 || key.optInt("code") == -5 -> 1.5
-                    key.optString("shift") == "ဪ" -> 1.35
-                    key.optString("label") == "။" -> 1.0
                     else -> 1.0
                 }
                 assertEquals("Row $rowIndex key $keyIndex weight", expectedWeight, key.optDouble("weight"), 0.001)
