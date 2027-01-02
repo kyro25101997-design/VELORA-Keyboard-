@@ -267,11 +267,13 @@ def add_sqlite_headwords(db_path: Path, label: str, weight: int,
         total_rows = 0
         total_tokens = 0
         matched_columns = 0
+        schema_details = []
         for table in tables:
             escaped_table = table.replace('"', '""')
             columns = [
                 row[1] for row in connection.execute(f'PRAGMA table_info("{escaped_table}")')
             ]
+            schema_details.append(f"{table}: {columns}")
             for column in columns:
                 if column.lower() not in {"word", "headword", "pali_word", "lemma"}:
                     continue
@@ -286,7 +288,9 @@ def add_sqlite_headwords(db_path: Path, label: str, weight: int,
                         total_rows += 1
                         total_tokens += add_tokens(value, counters["pali"], weight)
         if matched_columns == 0:
-            raise RuntimeError(f"no word/headword columns found in {db_path.name}")
+            raise RuntimeError(
+                f"no word/headword columns found in {db_path.name}; schema={schema_details}"
+            )
         statuses[label] = f"OK word_columns={matched_columns} rows={total_rows} tokens={total_tokens}"
         print(f"{label.upper()}_ROWS={total_rows} PALI_TOKENS={total_tokens}")
     finally:
@@ -415,6 +419,7 @@ def build_database(counters: dict[str, Counter[str]]) -> None:
     connection = sqlite3.connect(temp_db)
     try:
         cursor = connection.cursor()
+        cursor.execute("PRAGMA page_size=4096")
         cursor.execute("PRAGMA journal_mode=OFF")
         cursor.execute("PRAGMA synchronous=OFF")
         cursor.execute("""
@@ -433,7 +438,6 @@ def build_database(counters: dict[str, Counter[str]]) -> None:
             "INSERT INTO words (lang, word, freq) VALUES ('pali', ?, ?)",
             counters["pali"].items(),
         )
-        cursor.execute("CREATE INDEX idx_words_lang_word_freq ON words(lang, word, freq DESC)")
         connection.commit()
         cursor.execute("VACUUM")
         cursor.execute("ANALYZE")
