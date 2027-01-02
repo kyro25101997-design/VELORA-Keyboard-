@@ -398,21 +398,75 @@ class VeloraImeService : InputMethodService() {
         if (paliPanelViewDelegate.isInitialized()) syncPanelHeight(paliPanelView)
     }
 
+    /**
+     * A panel delegate survives InputMethodService input-view recreation. Move its
+     * existing view out of the previous container before attaching it to the new one.
+     */
+    private fun attachPanelView(panel: View, index: Int = -1) {
+        if (!::panelContainer.isInitialized) return
+        if (panel.parent === panelContainer) return
+        (panel.parent as? ViewGroup)?.removeView(panel)
+        val params = panel.layoutParams as? LinearLayout.LayoutParams
+            ?: panelLayoutParamsForCurrentHeight()
+        if (index >= 0) {
+            panelContainer.addView(panel, index.coerceAtMost(panelContainer.childCount), params)
+        } else {
+            panelContainer.addView(panel, params)
+        }
+    }
+
+    private fun reattachInitializedPanels() {
+        if (emojiPanelViewDelegate.isInitialized()) attachPanelView(emojiPanelView, 0)
+        if (handwritingViewDelegate.isInitialized()) attachPanelView(handwritingView)
+        if (clipboardPanelViewDelegate.isInitialized()) attachPanelView(clipboardPanelView)
+        if (voicePanelViewDelegate.isInitialized()) attachPanelView(voicePanelView)
+        if (paliPanelViewDelegate.isInitialized()) attachPanelView(paliPanelView)
+
+        keyboardView.visibility = if (currentPanel == ActivePanel.KEYBOARD) View.VISIBLE else View.GONE
+        if (handwritingViewDelegate.isInitialized()) {
+            handwritingView.visibility = if (currentPanel == ActivePanel.HANDWRITING) View.VISIBLE else View.GONE
+        }
+        if (emojiPanelViewDelegate.isInitialized()) {
+            emojiPanelView.visibility = if (currentPanel == ActivePanel.EMOJI) View.VISIBLE else View.GONE
+        }
+        if (clipboardPanelViewDelegate.isInitialized()) {
+            clipboardPanelView.visibility = if (currentPanel == ActivePanel.CLIPBOARD) View.VISIBLE else View.GONE
+        }
+        if (voicePanelViewDelegate.isInitialized()) {
+            voicePanelView.visibility = if (currentPanel == ActivePanel.VOICE) View.VISIBLE else View.GONE
+        }
+        if (paliPanelViewDelegate.isInitialized()) {
+            paliPanelView.visibility = if (currentPanel == ActivePanel.PALI) View.VISIBLE else View.GONE
+        }
+    }
+
     private fun ensureHandwritingPanel(): IosHandwritingView =
-        handwritingView.also(::syncPanelHeight)
+        handwritingView.also {
+            attachPanelView(it)
+            syncPanelHeight(it)
+        }
 
     private fun ensureEmojiPanel(): IosEmojiPanelView =
-        emojiPanelView.also(::syncPanelHeight)
+        emojiPanelView.also {
+            attachPanelView(it, 0)
+            syncPanelHeight(it)
+        }
 
     private fun ensureClipboardPanel(): ClipboardPanelView =
-        clipboardPanelView.also(::syncPanelHeight)
+        clipboardPanelView.also {
+            attachPanelView(it)
+            syncPanelHeight(it)
+        }
 
     private fun ensureVoicePanel(): IosVoicePanelView =
-        voicePanelView.also(::syncPanelHeight)
+        voicePanelView.also {
+            attachPanelView(it)
+            syncPanelHeight(it)
+        }
 
     private fun ensurePaliPanel(): PaliPanelView =
         paliPanelView.also {
-            if (it.layerType != View.LAYER_TYPE_HARDWARE) it.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            attachPanelView(it)
             syncPanelHeight(it)
         }
 
@@ -793,6 +847,9 @@ class VeloraImeService : InputMethodService() {
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
         container.addView(keyboardView, panelLayoutParams)
+        // Lazy delegates outlive this view; reparent every initialized panel into
+        // the newly-created container before any toolbar action can target it.
+        reattachInitializedPanels()
         schedulePanelPrewarm()
         return container
     }
@@ -945,6 +1002,7 @@ class VeloraImeService : InputMethodService() {
     }
 
     private fun switchPanel(target: ActivePanel) {
+        try {
         val preserveEmojiSearchHeight = emojiSearchTransition || isEmojiSearchMode
         if (target != ActivePanel.EMOJI && isEmojiSearchMode) {
             emojiPanelView.exitSearchMode(notify = false)
@@ -1048,6 +1106,35 @@ class VeloraImeService : InputMethodService() {
                 ActivePanel.PALI -> Unit
             }
             // Panel themes are applied on creation and from keyboardView.onThemeChanged.
+        }
+        } catch (t: Throwable) {
+            ErrorDiagnosticLogger.logUi("Panel switch failed: $target", t)
+            // Keep the IME window alive even if a panel cannot be inflated or attached.
+            runCatching {
+                currentPanel = ActivePanel.KEYBOARD
+                if (::keyboardView.isInitialized) {
+                    (keyboardView.layoutParams as? LinearLayout.LayoutParams)?.let { params ->
+                        params.height = LinearLayout.LayoutParams.WRAP_CONTENT
+                        keyboardView.layoutParams = params
+                    }
+                    keyboardView.visibility = View.VISIBLE
+                }
+                if (handwritingViewDelegate.isInitialized()) handwritingView.visibility = View.GONE
+                if (emojiPanelViewDelegate.isInitialized()) emojiPanelView.visibility = View.GONE
+                if (clipboardPanelViewDelegate.isInitialized()) clipboardPanelView.visibility = View.GONE
+                if (voicePanelViewDelegate.isInitialized()) voicePanelView.visibility = View.GONE
+                if (paliPanelViewDelegate.isInitialized()) paliPanelView.visibility = View.GONE
+                if (currentPanel == ActivePanel.VOICE && voicePanelViewDelegate.isInitialized()) {
+                    voicePanelView.stopListening()
+                    isVoiceRecording = false
+                }
+                if (::keyboardView.isInitialized) {
+                    applyActiveLayout("PANEL_SWITCH_FALLBACK")
+                    updateSuggestions()
+                }
+            }.onFailure { fallbackError ->
+                ErrorDiagnosticLogger.logUi("Keyboard fallback failed after panel switch: $target", fallbackError)
+            }
         }
     }
 
