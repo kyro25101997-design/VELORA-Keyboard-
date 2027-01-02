@@ -12,6 +12,7 @@ import os
 import io
 import re
 import sqlite3
+import subprocess
 import sys
 import time
 import unicodedata
@@ -314,12 +315,12 @@ def add_pndaza_databases(counters: dict[str, Counter[str]], statuses: dict[str, 
             temp_db = drive_db.with_suffix(".db.tmp")
             if temp_db.exists():
                 temp_db.unlink()
-            downloaded = gdown.download(
-                id="1xAAMVPrIBPpmb7VeI1k_Zl9WiTgwoVY8",
-                output=str(temp_db),
-                quiet=False,
+            subprocess.run(
+                [sys.executable, "-m", "gdown", "--id", "1xAAMVPrIBPpmb7VeI1k_Zl9WiTgwoVY8", "-O", str(temp_db)],
+                check=True,
+                timeout=180,
             )
-            if not downloaded or not temp_db.exists() or temp_db.stat().st_size == 0:
+            if not temp_db.exists() or temp_db.stat().st_size == 0:
                 raise RuntimeError("Google Drive returned no Pndaza Android dictionary database")
             temp_db.replace(drive_db)
         add_sqlite_headwords(drive_db, "pndaza_android_db", 40, counters, statuses)
