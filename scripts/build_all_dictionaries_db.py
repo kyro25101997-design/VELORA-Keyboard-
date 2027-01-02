@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import io
 import re
 import sqlite3
 import sys
@@ -16,6 +17,7 @@ import time
 import unicodedata
 import urllib.error
 import urllib.request
+import zipfile
 from collections import Counter
 from pathlib import Path
 
@@ -35,16 +37,8 @@ SOURCES = {
         "pali", 50,
     ),
     "kanaung_wordlist": (
-        "https://raw.githubusercontent.com/kanaung/wordlists/master/%E1%80%99%E1%80%BC%E1%80%94%E1%80%BA%E1%80%99%E1%80%AC%E1%80%85%E1%80%AC%E1%80%9C%E1%80%AF%E1%80%B6%E1%80%B8%E1%80%95%E1%80%B1%E1%80%AB%E1%80%84%E1%80%BA%E1%80%B8%20%E1%80%9E%E1%80%90%E1%80%BA%E1%80%95%E1%80%AF%E1%80%B6%E1%80%80%E1%80%BB%E1%80%99%E1%80%BA%E1%80%B8.txt",
+        "https://raw.githubusercontent.com/sannlynnhtun-coding/kanaung-wordlists/master/%E1%80%99%E1%80%BC%E1%80%94%E1%80%BA%E1%80%99%E1%80%AC%E2%80%8B%E1%80%85%E1%80%AC%E1%80%9C%E1%80%AF%E1%80%B6%E1%80%B8%E2%80%8B%E1%80%95%E1%80%B1%E1%80%AB%E1%80%84%E1%80%BA%E1%80%B8%E2%80%8B%20%E1%80%9E%E1%80%90%E1%80%BA%E1%80%95%E1%80%AF%E1%80%B6%E1%80%80%E1%80%BB%E1%80%99%E1%80%BA%E1%80%B8%E2%80%8B.txt",
         "my", 20,
-    ),
-    "chanmratekoko_words": (
-        "https://raw.githubusercontent.com/chanmratekoko/Awesome-Myanmar-Wordlists-Dictionary-Collection/master/myanmar-data/myanmar-words.txt",
-        "my", 15,
-    ),
-    "chanmratekoko_names": (
-        "https://raw.githubusercontent.com/chanmratekoko/Awesome-Myanmar-Wordlists-Dictionary-Collection/master/myanmar-names/myanmar-names.txt",
-        "my", 15,
     ),
     "myandev_jsonl": (
         "https://huggingface.co/datasets/myandev/myanmar-english-pali-dictionary/resolve/main/myanmar_english_pali_dict.jsonl",
@@ -124,6 +118,69 @@ def add_text_source(label: str, url: str, lang: str, weight: int,
     except Exception as error:
         statuses[label] = f"FAILED {error}"
         print(f"SOURCE_FAILED={label} error={error}", file=sys.stderr)
+
+
+def cached_fetch_bytes(url: str, label: str, suffix: str = ".zip") -> bytes:
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    cache_file = CACHE_DIR / (re.sub(r"[^A-Za-z0-9_.-]+", "_", label) + suffix)
+    if cache_file.exists() and time.time() - cache_file.stat().st_mtime < CACHE_TTL_SECONDS:
+        print(f"SOURCE_CACHE_HIT={label} bytes={cache_file.stat().st_size}")
+        return cache_file.read_bytes()
+    last_error: Exception | None = None
+    for attempt in range(1, 4):
+        try:
+            request = urllib.request.Request(url, headers={"User-Agent": "VELORA-Dictionary-Builder/1.0"})
+            with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT) as response:
+                data = response.read()
+            temp = cache_file.with_suffix(cache_file.suffix + ".tmp")
+            temp.write_bytes(data)
+            temp.replace(cache_file)
+            print(f"SOURCE_FETCH_OK={label} bytes={len(data)} attempt={attempt}")
+            return data
+        except Exception as error:
+            last_error = error
+            print(f"SOURCE_FETCH_RETRY={label} attempt={attempt}/3 error={error}", file=sys.stderr)
+            time.sleep(min(attempt * 3, 8))
+    if cache_file.exists():
+        print(f"SOURCE_STALE_CACHE_FALLBACK={label}", file=sys.stderr)
+        return cache_file.read_bytes()
+    raise RuntimeError(f"Could not fetch {label}: {last_error}")
+
+
+def add_collection_wordlists(counters: dict[str, Counter[str]], statuses: dict[str, str]) -> None:
+    # chanmratekoko is a collection/index repository; its README points to the
+    # MIT-licensed myanmartools wordlists rather than the guessed paths
+    # myanmar-data/*.txt and myanmar-names/*.txt (those paths do not exist).
+    try:
+        index_text = cached_fetch(
+            "https://raw.githubusercontent.com/chanmratekoko/Awesome-Myanmar-Wordlists-Dictionary-Collection/master/README.md",
+            "chanmratekoko_collection_index",
+        )
+        if "myanmartools/myanmar-words" not in index_text:
+            raise RuntimeError("collection README no longer references myanmartools wordlists")
+        statuses["chanmratekoko_collection_index"] = "OK index verified"
+        archive_url = "https://codeload.github.com/myanmartools/myanmar-words/zip/refs/heads/master"
+        archive_bytes = cached_fetch_bytes(archive_url, "myanmartools_wordlists")
+        tokens = 0
+        files = 0
+        with zipfile.ZipFile(io.BytesIO(archive_bytes)) as archive:
+            candidates = [
+                name for name in archive.namelist()
+                if "/text-files/" in name.lower() and name.lower().endswith((".txt", ".list", ".dic"))
+            ]
+            if not candidates:
+                raise RuntimeError("myanmartools archive contains no text-files wordlists")
+            for name in candidates:
+                content = archive.read(name).decode("utf-8-sig", errors="replace")
+                for line in content.splitlines():
+                    head = re.split(r"[\t=|:–—-]", line, maxsplit=1)[0]
+                    tokens += add_tokens(head, counters["my"], 15)
+                files += 1
+        statuses["myanmartools_wordlists"] = f"OK files={files} tokens={tokens} license=MIT"
+        print(f"MYANMARTOOLS_FILES={files} MYANMARTOOLS_MY_TOKENS={tokens}")
+    except Exception as error:
+        statuses["myanmartools_wordlists"] = f"FAILED {type(error).__name__}: {error}"
+        print(f"SOURCE_FAILED=myanmartools_wordlists error={error}", file=sys.stderr)
 
 
 def add_huggingface_jsonl(counters: dict[str, Counter[str]], statuses: dict[str, str]) -> None:
@@ -257,6 +314,7 @@ def main() -> int:
         if label == "myandev_jsonl":
             continue
         add_text_source(label, url, lang, weight, counters, statuses)
+    add_collection_wordlists(counters, statuses)
     add_huggingface_jsonl(counters, statuses)
     datarrx_rows = add_datarrx(counters, statuses)
     add_repository_dictionaries(counters)
