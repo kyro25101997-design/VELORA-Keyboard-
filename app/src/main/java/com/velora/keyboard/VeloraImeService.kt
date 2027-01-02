@@ -20,6 +20,7 @@ import java.util.Locale
 import android.inputmethodservice.InputMethodService
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.LinearLayout
 import com.velora.keyboard.clipboard.ClipboardHistoryManager
