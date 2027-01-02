@@ -27,7 +27,7 @@ class SmartSuggestionEngine(private val context: Context) {
     private val sqliteIndex by sqliteIndexDelegate
     // Only the small core list is retained for explicit, completed-word spell checks.
     private val coreMyanmarDictionary by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        UnicodeDictionaryIndex(loadAssetLines("dict/my_mm_words.txt"))
+        UnicodeDictionaryIndex(loadCoreMyanmarWords())
     }
     private val paliPhrasePredictor by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         // Full Pali headwords live in SQLite; retain only the small phrase corpus in memory.
@@ -72,6 +72,20 @@ class SmartSuggestionEngine(private val context: Context) {
                 .map { normalize(it) }
                 .filter { it.isNotEmpty() }
                 .distinct()
+                .toList()
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    /** Keep only a bounded core lexicon in memory for explicit Myanmar spell checks. */
+    private fun loadCoreMyanmarWords(): List<String> = try {
+        context.assets.open("dict/my_mm_words.txt").bufferedReader(Charsets.UTF_8).use { reader ->
+            reader.lineSequence()
+                .map(::normalize)
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .take(MAX_CORE_MYANMAR_WORDS)
                 .toList()
         }
     } catch (_: Exception) {
@@ -181,7 +195,7 @@ class SmartSuggestionEngine(private val context: Context) {
         combined.addAll(learned)
 
         if (isMyanmar) {
-            val myanmarMatches = sqliteIndex.findPrefix("my", cleanPrefix, limit * 4)
+            val myanmarMatches = sqliteIndex.findPrefix("my", cleanPrefix, limit)
                 .filterNot { it == cleanPrefix }
             combined.addAll(myanmarMatches)
 
@@ -336,4 +350,8 @@ class SmartSuggestionEngine(private val context: Context) {
 
     private fun normalize(value: String): String =
         Normalizer.normalize(value.trim().replace("\u200B", ""), Normalizer.Form.NFC)
+
+    private companion object {
+        const val MAX_CORE_MYANMAR_WORDS = 10_000
+    }
 }
