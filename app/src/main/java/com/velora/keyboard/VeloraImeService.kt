@@ -64,11 +64,202 @@ internal const val ACTION_REQUEST_VOICE_MIC_PERMISSION = "com.velora.keyboard.AC
 class VeloraImeService : InputMethodService() {
 
     private lateinit var keyboardView: IosKeyboardView
-    private lateinit var handwritingView: IosHandwritingView
-    private lateinit var emojiPanelView: IosEmojiPanelView
-    private lateinit var clipboardPanelView: ClipboardPanelView
-    private lateinit var voicePanelView: IosVoicePanelView
-    private lateinit var paliPanelView: PaliPanelView
+    private lateinit var panelContainer: LinearLayout
+    private lateinit var panelLayoutParams: LinearLayout.LayoutParams
+
+    private val handwritingViewDelegate = lazy(LazyThreadSafetyMode.NONE) {
+        IosHandwritingView(this).apply {
+                    theme = keyboardView.theme
+                    onPartialPreview = { previewText ->
+                        currentInputConnection?.let { ic ->
+                            if (previewText.isEmpty()) {
+                                ic.setComposingText("", 1)
+                                ic.finishComposingText()
+                            } else {
+                                ic.setComposingText(previewText, 1)
+                            }
+                        }
+                    }
+                    onTextCommitted = { selectedWord ->
+                        currentInputConnection?.let { ic ->
+                            // ML Kit and the dot detector already return Unicode; do not sanitize or reorder it.
+                            ic.commitText(selectedWord, 1)
+                            ic.finishComposingText()
+                            MyanmarComposer.resetState()
+                            FeedbackManager.performKeyFeedback(this@VeloraImeService, handwritingView, 0)
+                            lastHandwritingCommit = selectedWord
+                            lastSpaceTapTime = 0L
+                            updateSuggestions()
+                        }
+                    }
+                    onKeyAction = { code ->
+                        if (code == 32 || code == -106 || code == -5) {
+                            currentInputConnection?.finishComposingText()
+                            if (code == -5) handwritingView.markCurrentCandidateCommitted()
+                        }
+                        handleKeyAction(code, null)
+                    }
+                    isMyanmarMode = isMyanmarActive
+                    visibility = View.GONE
+        
+                    onEnsureHandwritingModelReady = {
+                        handwritingManager.checkAndPrepareModel(if (isMyanmarActive) "my" else "en-US") { status, ready ->
+                            handwritingView.post { handwritingView.setModelGateState(ready, status) }
+                        }
+                    }
+                    onDownloadHandwritingModel = {
+                        handwritingManager.downloadModel(if (isMyanmarActive) "my" else "en-US") { status, ready ->
+                            handwritingView.post { handwritingView.setModelGateState(ready, status) }
+                        }
+                    }
+                    onInkRecognized = { ink ->
+                        handwritingManager.recognize(ink) { candidates ->
+                            if (candidates.isNotEmpty()) {
+                                handwritingView.post { handwritingView.showCandidates(candidates) }
+                            }
+                        }
+                    }
+        
+                    onToggleLanguage = {
+                        isMyanmarActive = !isMyanmarActive
+                        isSymbolsActive = false
+                        isMyanmarMode = isMyanmarActive
+                        clearCanvas()
+                        lastHandwritingCommit = ""
+                        applyActiveLayout("LAYOUT_SWITCH")
+                        handwritingManager.checkAndPrepareModel(if (isMyanmarActive) "my" else "en-US") { status, ready ->
+                            post { setModelGateState(ready, status) }
+                        }
+                        updateSuggestions()
+                    }
+        
+                    onSwitchToKeyboard = { handleKeyAction(-106, null) }
+                    onSpaceClicked = { handleKeyAction(32, null) }
+                    onBackspaceClicked = { handleKeyAction(-5, null) }
+                    onEnterClicked = { handleKeyAction(10, null) }
+                }.also { panelContainer?.addView(it, panelLayoutParams) }
+    }
+    private val handwritingView: IosHandwritingView by handwritingViewDelegate
+
+    private val emojiPanelViewDelegate = lazy(LazyThreadSafetyMode.NONE) {
+        IosEmojiPanelView(this).apply {
+                    applyTheme(keyboardView.theme)
+                    visibility = View.GONE
+                    onEmojiSelected = { emoji ->
+                        currentInputConnection?.commitText(emoji, 1)
+                        updateSuggestions()
+                    }
+                    onSwitchToKeyboard = { switchPanel(ActivePanel.KEYBOARD) }
+                    onBackspaceClicked = {
+                        currentInputConnection?.let { MyanmarComposer.smartDelete(it) }
+                        updateSuggestions()
+                    }
+                }.also { panelContainer?.addView(it, panelLayoutParams) }
+    }
+    private val emojiPanelView: IosEmojiPanelView by emojiPanelViewDelegate
+
+    private val clipboardPanelViewDelegate = lazy(LazyThreadSafetyMode.NONE) {
+        ClipboardPanelView(this).apply {
+                    applyTheme(keyboardView.theme)
+                    visibility = View.GONE
+                    onClipSelected = { clipText ->
+                        currentInputConnection?.commitText(clipText, 1)
+                        switchPanel(ActivePanel.KEYBOARD)
+                    }
+                    onClearAllClicked = {
+                        clipboardManager.clearAll()
+                        setClips(emptyList())
+                    }
+                    onSwitchToKeyboard = { switchPanel(ActivePanel.KEYBOARD) }
+                }.also { panelContainer?.addView(it, panelLayoutParams) }
+    }
+    private val clipboardPanelView: ClipboardPanelView by clipboardPanelViewDelegate
+
+    private val voicePanelViewDelegate = lazy(LazyThreadSafetyMode.NONE) {
+        IosVoicePanelView(
+                    context = this,
+                    onFinalText = { finalText ->
+                        val ic = currentInputConnection ?: return@IosVoicePanelView
+                        if (finalText.isNotBlank()) {
+                            ic.commitText(finalText, 1)
+                            MyanmarPredictionEngine.learnFromSpaceCommit(this, ic, isMyanmarActive && !isSymbolsActive)
+                            FeedbackManager.performKeyFeedback(this, voicePanelView, 0)
+                            updateSuggestions()
+                        }
+                    },
+                    onKeyAction = { code ->
+                        handleKeyAction(code, null)
+                    }
+                ).apply {
+                    applyTheme(keyboardView.theme)
+                    visibility = View.GONE
+                    onMicToggleClicked = { handleVoiceMicToggle() }
+                    onDownloadModelClicked = {
+                        if (!VoiceDownloadService.isDownloading) {
+                            ContextCompat.startForegroundService(
+                                this@VeloraImeService,
+                                Intent(this@VeloraImeService, VoiceDownloadService::class.java)
+                            )
+                            voicePanelView.showDownloadGate(true, com.velora.keyboard.i18n.AppStrings.text(this@VeloraImeService, "voice_download_starting"), null)
+                        }
+                    }
+                    onPauseToggleClicked = {
+                        if (voicePanelView.isPaused()) {
+                            isVoiceRecording = voicePanelView.resumeListening()
+                        } else {
+                            voicePanelView.pauseListening()
+                            isVoiceRecording = false
+                        }
+                    }
+                    onCancelClicked = {
+                        voicePanelView.cancelListening()
+                        isVoiceRecording = false
+                    }
+                    onFinishClicked = {
+                        if (isVoiceRecording || voicePanelView.isPaused()) {
+                            isVoiceRecording = false
+                            voicePanelView.stopListening()
+                        }
+                    }
+                    onAutoStopDetected = {
+                        if (isVoiceRecording) {
+                            isVoiceRecording = false
+                            voicePanelView.stopListening()
+                        }
+                    }
+                    onSwitchToKeyboard = { switchPanel(ActivePanel.KEYBOARD) }
+                    onBackspaceClicked = { handleKeyAction(-5, null) }
+                }.also { panelContainer?.addView(it, panelLayoutParams) }
+    }
+    private val voicePanelView: IosVoicePanelView by voicePanelViewDelegate
+
+    private val paliPanelViewDelegate = lazy(LazyThreadSafetyMode.NONE) {
+        PaliPanelView(
+                    context = this,
+                    onConjunctSelected = { conjunct ->
+                        val ic = currentInputConnection
+                        if (ic != null) {
+                            ic.beginBatchEdit()
+                            try {
+                                ic.commitText(conjunct, 1)
+                            } finally {
+                                ic.endBatchEdit()
+                            }
+                            updateSuggestions()
+                        }
+                    },
+                    onBackspace = {
+                        handleBackspace()
+                        updateSuggestions()
+                    },
+                    onBackToKeyboard = { switchPanel(ActivePanel.KEYBOARD) }
+                ).apply {
+                    applyTheme(keyboardView.theme)
+                    visibility = View.GONE
+                }.also { panelContainer?.addView(it, panelLayoutParams) }
+    }
+    private val paliPanelView: PaliPanelView by paliPanelViewDelegate
+
 
     private lateinit var suggestionEngine: SmartSuggestionEngine
     private lateinit var handwritingManager: HandwritingRecognizerManager
@@ -96,24 +287,24 @@ class VeloraImeService : InputMethodService() {
                     val status = intent.getStringExtra(VoiceDownloadService.EXTRA_STATUS).orEmpty()
                     val done = intent.getBooleanExtra(VoiceDownloadService.EXTRA_DONE, false)
                     val percent = Regex("(\\d{1,3})%").find(status)?.groupValues?.get(1)?.toIntOrNull()
-                    if (::voicePanelView.isInitialized) voicePanelView.showDownloadGate(!done, status, percent)
+                    if (voicePanelViewDelegate.isInitialized()) voicePanelView.showDownloadGate(!done, status, percent)
                     if (done && status.startsWith("✓")) {
                         // A verified new version is now active; reload it before the next session.
                         naraSarEngine.invalidateLoadedState()
                         isVoiceModelLoaded = false
-                        if (::voicePanelView.isInitialized) voicePanelView.showVoiceReadyUi()
+                        if (voicePanelViewDelegate.isInitialized()) voicePanelView.showVoiceReadyUi()
                         prepareInstalledVoiceModel(autoStartAfterReady = true)
                     }
                 }
                 ACTION_VOICE_MIC_PERMISSION_RESULT -> {
                     val granted = intent.getBooleanExtra(EXTRA_VOICE_MIC_GRANTED, false)
-                    if (granted && ::voicePanelView.isInitialized && currentPanel == ActivePanel.VOICE) {
+                    if (granted && voicePanelViewDelegate.isInitialized() && currentPanel == ActivePanel.VOICE) {
                         if (isVoiceModelLoaded && naraSarEngine.isModelReady(this@VeloraImeService)) {
                             startVoiceCaptureAfterModelReady()
                         } else {
                             prepareInstalledVoiceModel(autoStartAfterReady = true)
                         }
-                    } else if (!granted && ::voicePanelView.isInitialized) {
+                    } else if (!granted && voicePanelViewDelegate.isInitialized()) {
                         voicePanelView.setStatusMessage(com.velora.keyboard.i18n.AppStrings.text(this@VeloraImeService, "voice_mic_permission"))
                     }
                 }
@@ -257,13 +448,17 @@ class VeloraImeService : InputMethodService() {
         ErrorDiagnosticLogger.init(this)
         OtpRepository.onOtpChanged = otpCallback
         suggestionEngine = SmartSuggestionEngine(this)
+        suggestionScope.launch(Dispatchers.IO) {
+            runCatching { suggestionEngine.warmUp() }
+                .onFailure { ErrorDiagnosticLogger.logSilent("Dictionary warm-up failed", it) }
+        }
         handwritingManager = HandwritingRecognizerManager()
         clipboardManager = ClipboardHistoryManager(this)
         clipboardManager.onNewClipAvailable = {
             if (::keyboardView.isInitialized) {
                 keyboardView.post {
                     refreshTopBarChips()
-                    if (currentPanel == ActivePanel.CLIPBOARD && ::clipboardPanelView.isInitialized) {
+                    if (currentPanel == ActivePanel.CLIPBOARD && clipboardPanelViewDelegate.isInitialized()) {
                         clipboardPanelView.setClips(clipboardManager.getItems())
                     }
                 }
@@ -289,11 +484,11 @@ class VeloraImeService : InputMethodService() {
 
     private fun refreshUiLanguageViews() {
         if (::keyboardView.isInitialized) keyboardView.post { keyboardView.invalidate() }
-        if (::handwritingView.isInitialized) handwritingView.post { handwritingView.refreshUiLanguage() }
-        if (::clipboardPanelView.isInitialized) clipboardPanelView.post { clipboardPanelView.refreshUiLanguage() }
-        if (::voicePanelView.isInitialized) voicePanelView.post { voicePanelView.refreshUiLanguage() }
-        if (::emojiPanelView.isInitialized) emojiPanelView.post { emojiPanelView.refreshUiLanguage() }
-        if (::paliPanelView.isInitialized) paliPanelView.post { paliPanelView.refreshUiLanguage() }
+        if (handwritingViewDelegate.isInitialized()) handwritingView.post { handwritingView.refreshUiLanguage() }
+        if (clipboardPanelViewDelegate.isInitialized()) clipboardPanelView.post { clipboardPanelView.refreshUiLanguage() }
+        if (voicePanelViewDelegate.isInitialized()) voicePanelView.post { voicePanelView.refreshUiLanguage() }
+        if (emojiPanelViewDelegate.isInitialized()) emojiPanelView.post { emojiPanelView.refreshUiLanguage() }
+        if (paliPanelViewDelegate.isInitialized()) paliPanelView.post { paliPanelView.refreshUiLanguage() }
     }
 
     private fun loadLayoutFromAssets(layoutId: String): KeyboardLayoutSpec {
@@ -345,11 +540,11 @@ class VeloraImeService : InputMethodService() {
             }
             onThemeChanged = { newTheme ->
                 runDiagnostic("THEME_CHANGED") {
-                    if (::handwritingView.isInitialized) handwritingView.applyTheme(newTheme)
-                    if (::emojiPanelView.isInitialized) emojiPanelView.applyTheme(newTheme)
-                    if (::clipboardPanelView.isInitialized) clipboardPanelView.applyTheme(newTheme)
-                    if (::voicePanelView.isInitialized) voicePanelView.applyTheme(newTheme)
-                    if (::paliPanelView.isInitialized) paliPanelView.applyTheme(newTheme)
+                    if (handwritingViewDelegate.isInitialized()) handwritingView.applyTheme(newTheme)
+                    if (emojiPanelViewDelegate.isInitialized()) emojiPanelView.applyTheme(newTheme)
+                    if (clipboardPanelViewDelegate.isInitialized()) clipboardPanelView.applyTheme(newTheme)
+                    if (voicePanelViewDelegate.isInitialized()) voicePanelView.applyTheme(newTheme)
+                    if (paliPanelViewDelegate.isInitialized()) paliPanelView.applyTheme(newTheme)
                     syncSystemNavigationBarWithTheme(newTheme)
                 }
             }
@@ -474,195 +669,23 @@ class VeloraImeService : InputMethodService() {
             if (view.height > 0) lastKeyboardHeight = view.height
         }
 
-        handwritingView = IosHandwritingView(this).apply {
-            theme = savedTheme
-            onPartialPreview = { previewText ->
-                currentInputConnection?.let { ic ->
-                    if (previewText.isEmpty()) {
-                        ic.setComposingText("", 1)
-                        ic.finishComposingText()
-                    } else {
-                        ic.setComposingText(previewText, 1)
-                    }
-                }
-            }
-            onTextCommitted = { selectedWord ->
-                currentInputConnection?.let { ic ->
-                    // ML Kit and the dot detector already return Unicode; do not sanitize or reorder it.
-                    ic.commitText(selectedWord, 1)
-                    ic.finishComposingText()
-                    MyanmarComposer.resetState()
-                    FeedbackManager.performKeyFeedback(this@VeloraImeService, handwritingView, 0)
-                    lastHandwritingCommit = selectedWord
-                    lastSpaceTapTime = 0L
-                    updateSuggestions()
-                }
-            }
-            onKeyAction = { code ->
-                if (code == 32 || code == -106 || code == -5) {
-                    currentInputConnection?.finishComposingText()
-                    if (code == -5) handwritingView.markCurrentCandidateCommitted()
-                }
-                handleKeyAction(code, null)
-            }
-            isMyanmarMode = isMyanmarActive
-            visibility = View.GONE
-
-            onEnsureHandwritingModelReady = {
-                handwritingManager.checkAndPrepareModel(if (isMyanmarActive) "my" else "en-US") { status, ready ->
-                    handwritingView.post { handwritingView.setModelGateState(ready, status) }
-                }
-            }
-            onDownloadHandwritingModel = {
-                handwritingManager.downloadModel(if (isMyanmarActive) "my" else "en-US") { status, ready ->
-                    handwritingView.post { handwritingView.setModelGateState(ready, status) }
-                }
-            }
-            onInkRecognized = { ink ->
-                handwritingManager.recognize(ink) { candidates ->
-                    if (candidates.isNotEmpty()) {
-                        handwritingView.post { handwritingView.showCandidates(candidates) }
-                    }
-                }
-            }
-
-            onToggleLanguage = {
-                isMyanmarActive = !isMyanmarActive
-                isSymbolsActive = false
-                isMyanmarMode = isMyanmarActive
-                clearCanvas()
-                lastHandwritingCommit = ""
-                applyActiveLayout("LAYOUT_SWITCH")
-                handwritingManager.checkAndPrepareModel(if (isMyanmarActive) "my" else "en-US") { status, ready ->
-                    post { setModelGateState(ready, status) }
-                }
-                updateSuggestions()
-            }
-
-            onSwitchToKeyboard = { handleKeyAction(-106, null) }
-            onSpaceClicked = { handleKeyAction(32, null) }
-            onBackspaceClicked = { handleKeyAction(-5, null) }
-            onEnterClicked = { handleKeyAction(10, null) }
-        }
-
-        emojiPanelView = IosEmojiPanelView(this).apply {
-            applyTheme(savedTheme)
-            visibility = View.GONE
-            onEmojiSelected = { emoji ->
-                currentInputConnection?.commitText(emoji, 1)
-                updateSuggestions()
-            }
-            onSwitchToKeyboard = { switchPanel(ActivePanel.KEYBOARD) }
-            onBackspaceClicked = {
-                currentInputConnection?.let { MyanmarComposer.smartDelete(it) }
-                updateSuggestions()
-            }
-        }
-
-        clipboardPanelView = ClipboardPanelView(this).apply {
-            applyTheme(savedTheme)
-            visibility = View.GONE
-            onClipSelected = { clipText ->
-                currentInputConnection?.commitText(clipText, 1)
-                switchPanel(ActivePanel.KEYBOARD)
-            }
-            onClearAllClicked = {
-                clipboardManager.clearAll()
-                setClips(emptyList())
-            }
-            onSwitchToKeyboard = { switchPanel(ActivePanel.KEYBOARD) }
-        }
-
-        voicePanelView = IosVoicePanelView(
-            context = this,
-            onFinalText = { finalText ->
-                val ic = currentInputConnection ?: return@IosVoicePanelView
-                if (finalText.isNotBlank()) {
-                    ic.commitText(finalText, 1)
-                    MyanmarPredictionEngine.learnFromSpaceCommit(this, ic, isMyanmarActive && !isSymbolsActive)
-                    FeedbackManager.performKeyFeedback(this, voicePanelView, 0)
-                    updateSuggestions()
-                }
-            },
-            onKeyAction = { code ->
-                handleKeyAction(code, null)
-            }
-        ).apply {
-            applyTheme(savedTheme)
-            visibility = View.GONE
-            onMicToggleClicked = { handleVoiceMicToggle() }
-            onDownloadModelClicked = {
-                if (!VoiceDownloadService.isDownloading) {
-                    ContextCompat.startForegroundService(
-                        this@VeloraImeService,
-                        Intent(this@VeloraImeService, VoiceDownloadService::class.java)
-                    )
-                    voicePanelView.showDownloadGate(true, com.velora.keyboard.i18n.AppStrings.text(this@VeloraImeService, "voice_download_starting"), null)
-                }
-            }
-            onPauseToggleClicked = {
-                if (voicePanelView.isPaused()) {
-                    isVoiceRecording = voicePanelView.resumeListening()
-                } else {
-                    voicePanelView.pauseListening()
-                    isVoiceRecording = false
-                }
-            }
-            onCancelClicked = {
-                voicePanelView.cancelListening()
-                isVoiceRecording = false
-            }
-            onFinishClicked = {
-                if (isVoiceRecording || voicePanelView.isPaused()) {
-                    isVoiceRecording = false
-                    voicePanelView.stopListening()
-                }
-            }
-            onAutoStopDetected = {
-                if (isVoiceRecording) {
-                    isVoiceRecording = false
-                    voicePanelView.stopListening()
-                }
-            }
-            onSwitchToKeyboard = { switchPanel(ActivePanel.KEYBOARD) }
-            onBackspaceClicked = { handleKeyAction(-5, null) }
-        }
 
 
-        paliPanelView = PaliPanelView(
-            context = this,
-            onConjunctSelected = { conjunct ->
-                val ic = currentInputConnection
-                if (ic != null) {
-                    ic.beginBatchEdit()
-                    try {
-                        ic.commitText(conjunct, 1)
-                    } finally {
-                        ic.endBatchEdit()
-                    }
-                    updateSuggestions()
-                }
-            },
-            onBackspace = {
-                handleBackspace()
-                updateSuggestions()
-            },
-            onBackToKeyboard = { switchPanel(ActivePanel.KEYBOARD) }
-        ).apply {
-            applyTheme(savedTheme)
-            visibility = View.GONE
-        }
 
-        val panelParams = LinearLayout.LayoutParams(
+
+
+
+
+
+
+
+
+        panelContainer = container
+        panelLayoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
-        container.addView(keyboardView, panelParams)
-        container.addView(handwritingView, panelParams)
-        container.addView(emojiPanelView, panelParams)
-        container.addView(clipboardPanelView, panelParams)
-        container.addView(voicePanelView, panelParams)
-        container.addView(paliPanelView, panelParams)
+        container.addView(keyboardView, panelLayoutParams)
         return container
     }
 
@@ -756,14 +779,14 @@ class VeloraImeService : InputMethodService() {
         voicePanelView.setStatusMessage(com.velora.keyboard.i18n.AppStrings.text(this, "voice_model_checking"))
         naraSarEngine.ensureModelReady(
             onProgress = { message ->
-                if (::voicePanelView.isInitialized) voicePanelView.post {
+                if (voicePanelViewDelegate.isInitialized()) voicePanelView.post {
                     voicePanelView.setStatusMessage(localizeVoiceStatus(message))
                 }
             },
             onReady = {
                 isVoiceModelLoading = false
                 isVoiceModelLoaded = true
-                if (::voicePanelView.isInitialized) voicePanelView.post {
+                if (voicePanelViewDelegate.isInitialized()) voicePanelView.post {
                     if (autoStartAfterReady) startVoiceCaptureAfterModelReady()
                     else voicePanelView.setStatusMessage(com.velora.keyboard.i18n.AppStrings.text(this, "voice_ready_speak"))
                 }
@@ -771,7 +794,7 @@ class VeloraImeService : InputMethodService() {
             onError = { error ->
                 isVoiceModelLoading = false
                 isVoiceModelLoaded = false
-                if (::voicePanelView.isInitialized) voicePanelView.post {
+                if (voicePanelViewDelegate.isInitialized()) voicePanelView.post {
                     voicePanelView.setStatusMessage(localizeVoiceStatus(error))
                 }
             }
@@ -792,7 +815,7 @@ class VeloraImeService : InputMethodService() {
     }
 
     private fun startVoiceCaptureAfterModelReady() {
-        if (!::voicePanelView.isInitialized || currentPanel != ActivePanel.VOICE) return
+        if (!voicePanelViewDelegate.isInitialized() || currentPanel != ActivePanel.VOICE) return
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestVoiceMicPermission()
             return
@@ -814,13 +837,21 @@ class VeloraImeService : InputMethodService() {
     }
 
     private fun switchPanel(target: ActivePanel) {
+        when (target) {
+            ActivePanel.HANDWRITING -> handwritingView
+            ActivePanel.EMOJI -> emojiPanelView
+            ActivePanel.CLIPBOARD -> clipboardPanelView
+            ActivePanel.VOICE -> voicePanelView
+            ActivePanel.PALI -> paliPanelView
+            ActivePanel.KEYBOARD -> Unit
+        }
         MyanmarComposer.commitActiveSyllable(currentInputConnection)
         // Voice finalization replaces its active partial composition asynchronously.
         // Let its final callback commit/finish; other panels can be finalized immediately.
         if (currentPanel != ActivePanel.VOICE || target == ActivePanel.VOICE) {
             currentInputConnection?.finishComposingText()
         }
-        if (::handwritingView.isInitialized && currentPanel == ActivePanel.HANDWRITING &&
+        if (handwritingViewDelegate.isInitialized() && currentPanel == ActivePanel.HANDWRITING &&
             target != ActivePanel.HANDWRITING
         ) {
             handwritingView.markCurrentCandidateCommitted()
@@ -988,10 +1019,10 @@ class VeloraImeService : InputMethodService() {
                 if (refreshedHeight > 0) {
                     lastKeyboardHeight = refreshedHeight
                     val panelViews = listOfNotNull(
-                        if (::handwritingView.isInitialized) handwritingView else null,
-                        if (::emojiPanelView.isInitialized) emojiPanelView else null,
-                        if (::clipboardPanelView.isInitialized) clipboardPanelView else null,
-                        if (::voicePanelView.isInitialized) voicePanelView else null
+                        if (handwritingViewDelegate.isInitialized()) handwritingView else null,
+                        if (emojiPanelViewDelegate.isInitialized()) emojiPanelView else null,
+                        if (clipboardPanelViewDelegate.isInitialized()) clipboardPanelView else null,
+                        if (voicePanelViewDelegate.isInitialized()) voicePanelView else null
                     )
                     panelViews.forEach { panel ->
                         panel.layoutParams = panel.layoutParams?.apply {
@@ -1016,12 +1047,12 @@ class VeloraImeService : InputMethodService() {
 
         keyboardView.applyTheme(resolved)
         listOfNotNull<ThemeablePanel>(
-            if (::emojiPanelView.isInitialized) emojiPanelView else null,
-            if (::handwritingView.isInitialized) handwritingView else null,
-            if (::clipboardPanelView.isInitialized) clipboardPanelView else null,
-            if (::voicePanelView.isInitialized) voicePanelView else null
+            if (emojiPanelViewDelegate.isInitialized()) emojiPanelView else null,
+            if (handwritingViewDelegate.isInitialized()) handwritingView else null,
+            if (clipboardPanelViewDelegate.isInitialized()) clipboardPanelView else null,
+            if (voicePanelViewDelegate.isInitialized()) voicePanelView else null
         ).forEach { it.applyTheme(resolved) }
-        if (::paliPanelView.isInitialized) paliPanelView.applyTheme(resolved)
+        if (paliPanelViewDelegate.isInitialized()) paliPanelView.applyTheme(resolved)
 
         syncSystemNavigationBarWithTheme(resolved)
     }
@@ -1067,7 +1098,7 @@ class VeloraImeService : InputMethodService() {
         stopFrameMetricsCollection()
         val wasVoicePanel = currentPanel == ActivePanel.VOICE
         MyanmarComposer.commitActiveSyllable(currentInputConnection)
-        if (::voicePanelView.isInitialized) voicePanelView.stopListening()
+        if (voicePanelViewDelegate.isInitialized()) voicePanelView.stopListening()
         isVoiceRecording = false
         super.onFinishInputView(finishingInput)
         if (!wasVoicePanel) currentInputConnection?.finishComposingText()
@@ -1128,6 +1159,7 @@ class VeloraImeService : InputMethodService() {
 
 
     private fun updateEnglishAutoCaps() {
+        if (isMyanmarActive || isSymbolsActive) return
         if (isHandlingKeyboardKey) autoCapsUpdatedDuringKeyHandling = true
         if (!::keyboardView.isInitialized) return
         if (currentLayoutId != "en_us_ios" || isPasswordInput || isCapsLock) return
@@ -1342,7 +1374,7 @@ class VeloraImeService : InputMethodService() {
                 return
             }
         }
-        FeedbackManager.performKeyFeedback(this, if (::handwritingView.isInitialized) handwritingView else null, code)
+        FeedbackManager.performKeyFeedback(this, if (handwritingViewDelegate.isInitialized()) handwritingView else null, code)
         if (code != 32) lastSpaceTapTime = 0L
         when (code) {
             -106 -> switchPanel(ActivePanel.KEYBOARD)
@@ -1515,6 +1547,21 @@ class VeloraImeService : InputMethodService() {
         suggestionEngine.learnWord(word)
         connection.commitText("$word ", 1)
         updateSuggestions()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE) {
+            if (::suggestionEngine.isInitialized) suggestionEngine.clearCache()
+            if (currentPanel != ActivePanel.HANDWRITING && ::handwritingManager.isInitialized) {
+                handwritingManager.close()
+            }
+            if (currentPanel != ActivePanel.VOICE && ::naraSarEngine.isInitialized &&
+                !naraSarEngine.isBusyForModelUpdate()
+            ) {
+                naraSarEngine.unloadIfIdle()
+            }
+        }
     }
 
     override fun onDestroy() {
