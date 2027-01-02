@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.app.ActivityManager
 import android.content.res.Configuration
 import android.os.Build
 import android.text.InputType
@@ -390,6 +391,13 @@ class VeloraImeService : InputMethodService() {
     private var suggestionJob: Job? = null
     private var panelPrewarmJob: Job? = null
     private var handwritingIdleUnloadJob: Job? = null
+    private var voiceIdleUnloadJob: Job? = null
+
+    private val adaptiveModelIdleTimeoutMs: Long by lazy {
+        val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val memoryInfo = ActivityManager.MemoryInfo().also(activityManager::getMemoryInfo)
+        if (activityManager.isLowRamDevice || memoryInfo.totalMem <= 4_500_000_000L) 20_000L else 45_000L
+    }
     private var isHandlingKeyboardKey = false
     private var suggestionsScheduledDuringKeyHandling = false
     private var autoCapsUpdatedDuringKeyHandling = false
@@ -1044,6 +1052,13 @@ class VeloraImeService : InputMethodService() {
 
         val leavingHandwriting = currentPanel == ActivePanel.HANDWRITING &&
             target != ActivePanel.HANDWRITING
+        if (target == ActivePanel.HANDWRITING || target == ActivePanel.VOICE) {
+            handwritingIdleUnloadJob?.cancel()
+            handwritingIdleUnloadJob = null
+            voiceIdleUnloadJob?.cancel()
+            voiceIdleUnloadJob = null
+            if (::naraSarEngine.isInitialized) naraSarEngine.cancelIdleUnload()
+        }
         if (leavingHandwriting && handwritingViewDelegate.isInitialized()) {
             // Atomically replace the active composing preview with the candidate before leaving.
             handwritingView.commitCurrentCandidateOnce()
@@ -1052,7 +1067,7 @@ class VeloraImeService : InputMethodService() {
         if (leavingHandwriting && handwritingViewDelegate.isInitialized()) {
             handwritingView.clearCanvas()
             lastHandwritingCommit = ""
-            scheduleHandwritingIdleUnload()
+            scheduleHandwritingIdleUnload(adaptiveModelIdleTimeoutMs)
         } else if (currentPanel != ActivePanel.VOICE || target == ActivePanel.VOICE) {
             currentInputConnection?.finishComposingText()
         }
@@ -1066,7 +1081,7 @@ class VeloraImeService : InputMethodService() {
             if (currentPanel == ActivePanel.VOICE && target != ActivePanel.VOICE) {
                 voicePanelView.stopListening()
                 isVoiceRecording = false
-                naraSarEngine.scheduleIdleUnload()
+                if (!isVoiceRecording) scheduleVoiceIdleUnload()
             }
 
             val measuredKeyboardHeight = keyboardView.height.takeIf { it > 0 }
@@ -1857,11 +1872,13 @@ class VeloraImeService : InputMethodService() {
         updateSuggestions()
     }
 
-    private fun scheduleHandwritingIdleUnload() {
+    private fun scheduleHandwritingIdleUnload(delayMs: Long = adaptiveModelIdleTimeoutMs) {
         handwritingIdleUnloadJob?.cancel()
         handwritingIdleUnloadJob = suggestionScope.launch {
-            delay(30_000L)
-            if (currentPanel != ActivePanel.HANDWRITING && ::handwritingManager.isInitialized) {
+            delay(delayMs)
+            if (currentPanel != ActivePanel.HANDWRITING && currentPanel != ActivePanel.VOICE &&
+                !isVoiceRecording && ::handwritingManager.isInitialized
+            ) {
                 withContext(Dispatchers.IO) {
                     runCatching { handwritingManager.close() }
                         .onFailure { ErrorDiagnosticLogger.logSilent("Idle handwriting recognizer unload failed", it) }
@@ -1869,6 +1886,12 @@ class VeloraImeService : InputMethodService() {
                 handwritingIdleUnloadJob = null
             }
         }
+    }
+
+    private fun scheduleVoiceIdleUnload() {
+        voiceIdleUnloadJob?.cancel()
+        if (isVoiceRecording || currentPanel == ActivePanel.VOICE || !::naraSarEngine.isInitialized) return
+        naraSarEngine.scheduleIdleUnload(adaptiveModelIdleTimeoutMs)
     }
 
     override fun onTrimMemory(level: Int) {
@@ -1898,6 +1921,7 @@ class VeloraImeService : InputMethodService() {
         suggestionJob?.cancel()
         panelPrewarmJob?.cancel()
         handwritingIdleUnloadJob?.cancel()
+        voiceIdleUnloadJob?.cancel()
         suggestionScope.cancel()
         if (::suggestionEngine.isInitialized) suggestionEngine.close()
         getSharedPreferences("velora_keyboard_prefs", MODE_PRIVATE)
