@@ -63,11 +63,11 @@ class HandwritingCommitTest {
         assertTrue("Live preview must not be finalized before selection", finalizedText.isEmpty())
 
         // Candidate tap, Space, and keyboard return all converge on onTextCommitted.
-        commitHandwritingCandidateAtomically(connection, "မြန်မာ", hasActiveComposingPreview = true)
+        commitHandwritingCandidateAtomically(connection, "မြန်မာ", hasActiveComposingPreview = true, lastComposingPreviewText = "မြန်မာ")
 
         assertEquals(
-            "Expected one composing replacement and one finalization for $trigger",
-            listOf("compose:မြန်မာ", "begin", "compose:မြန်မာ", "finish", "end"),
+            "Expected the existing preview to be finalized without reapplying it for $trigger",
+            listOf("compose:မြန်မာ", "begin", "finish", "end"),
             calls
         )
         assertEquals("မြန်မာ", finalizedText.toString())
