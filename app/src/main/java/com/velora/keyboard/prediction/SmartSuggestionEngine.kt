@@ -24,6 +24,10 @@ class SmartSuggestionEngine(private val context: Context) {
                 loadAssetLines("dict/my_mm_words_full.txt")
         )
     }
+    // Keep the original small-list substring fallback from the #679 engine.
+    private val legacyMyanmarWords by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        (loadAssetLines("dict/my_mm_words.txt") + loadAssetLines("dict/pali_words.txt")).distinct()
+    }
     private val paliWords by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         val phraseLines = loadAssetLines("dict/pali_words.txt") +
             loadAssetLines("dict/pali_phrases.txt")
@@ -168,6 +172,12 @@ class SmartSuggestionEngine(private val context: Context) {
             combined.addAll(paliWords.findPrefix(cleanPrefix, limit * 6)
                 .filterNot { it == cleanPrefix })
             combined.addAll(paliPhrasePredictor.complete(cleanPrefix, limit * 2))
+            if (combined.size < limit) {
+                legacyMyanmarWords.asSequence()
+                    .filter { it.contains(cleanPrefix) && !it.equals(cleanPrefix, ignoreCase = true) }
+                    .take(limit * 2)
+                    .forEach { combined.add(it) }
+            }
             if (combined.size < limit) {
                 combined.addAll(myanmarDictionary.findCorrections(cleanPrefix, 1, limit))
                 combined.addAll(paliWords.findCorrections(cleanPrefix, 1, limit))
