@@ -419,7 +419,7 @@ def build_database(counters: dict[str, Counter[str]]) -> None:
         cursor.execute("""
             CREATE TABLE words (
                 lang TEXT NOT NULL,
-                word TEXT NOT NULL,
+                word TEXT NOT NULL COLLATE BINARY,
                 freq INTEGER NOT NULL DEFAULT 1,
                 PRIMARY KEY (lang, word)
             ) WITHOUT ROWID
