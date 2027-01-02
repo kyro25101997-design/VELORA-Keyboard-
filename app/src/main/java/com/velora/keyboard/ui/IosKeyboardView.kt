@@ -1272,7 +1272,8 @@ class IosKeyboardView @JvmOverloads constructor(
                         android.os.Trace.endSection()
                     }
                 }
-                val layerCanvas = topBarLayerCanvas ?: Canvas(bitmap).also { topBarLayerCanvas = it }
+                val readyBitmap = bitmap ?: return
+                val layerCanvas = topBarLayerCanvas ?: Canvas(readyBitmap).also { topBarLayerCanvas = it }
                 android.os.Trace.beginSection("VELORA.toolbar.draw")
                 try {
                     drawTopBar(layerCanvas)
