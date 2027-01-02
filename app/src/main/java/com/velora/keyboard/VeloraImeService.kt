@@ -93,9 +93,10 @@ class VeloraImeService : InputMethodService() {
                         }
                     }
                     onKeyAction = { code ->
-                        if (code == 32 || code == -106 || code == -5) {
+                        if (code == -5) {
+                            handwritingView.commitCurrentCandidateOnce()
+                        } else if (code == 32 || code == -106) {
                             currentInputConnection?.finishComposingText()
-                            if (code == -5) handwritingView.markCurrentCandidateCommitted()
                         }
                         handleKeyAction(code, null)
                     }
@@ -359,6 +360,7 @@ class VeloraImeService : InputMethodService() {
     private val suggestionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var suggestionJob: Job? = null
     private var panelPrewarmJob: Job? = null
+    private var handwritingIdleUnloadJob: Job? = null
     private var isHandlingKeyboardKey = false
     private var suggestionsScheduledDuringKeyHandling = false
     private var autoCapsUpdatedDuringKeyHandling = false
@@ -954,14 +956,22 @@ class VeloraImeService : InputMethodService() {
         }
 
         MyanmarComposer.commitActiveSyllable(currentInputConnection)
-        // Voice finalization replaces its active partial composition asynchronously.
-        if (currentPanel != ActivePanel.VOICE || target == ActivePanel.VOICE) {
+        val leavingHandwriting = currentPanel == ActivePanel.HANDWRITING &&
+            target != ActivePanel.HANDWRITING
+        if (leavingHandwriting && handwritingViewDelegate.isInitialized()) {
+            // Remove the composing preview first, then commit its candidate exactly once.
+            handwritingView.commitCurrentCandidateOnce()
+            handwritingView.markCurrentCandidateCommitted()
+            handwritingView.clearCanvas()
+            lastHandwritingCommit = ""
+            scheduleHandwritingIdleUnload()
+        } else if (currentPanel != ActivePanel.VOICE || target == ActivePanel.VOICE) {
             currentInputConnection?.finishComposingText()
         }
-        if (handwritingViewDelegate.isInitialized() && currentPanel == ActivePanel.HANDWRITING &&
-            target != ActivePanel.HANDWRITING
+        if (currentPanel == ActivePanel.EMOJI && target != ActivePanel.EMOJI &&
+            emojiPanelViewDelegate.isInitialized()
         ) {
-            handwritingView.markCurrentCandidateCommitted()
+            emojiPanelView.releaseTransientViewCaches()
         }
         ErrorDiagnostic.recordEvent(this, "PANEL_LAYOUT target=$target")
         runDiagnostic("PANEL_LAYOUT target=$target") {
@@ -1016,6 +1026,8 @@ class VeloraImeService : InputMethodService() {
                     refreshTopBarChips(forceSuggestions = true)
                 }
                 ActivePanel.HANDWRITING -> {
+                    handwritingIdleUnloadJob?.cancel()
+                    handwritingIdleUnloadJob = null
                     handwritingView.isMyanmarMode = isMyanmarActive
                     handwritingView.clearCanvas()
                     handwritingView.ensureHandwritingModelReady()
@@ -1727,6 +1739,20 @@ class VeloraImeService : InputMethodService() {
         updateSuggestions()
     }
 
+    private fun scheduleHandwritingIdleUnload() {
+        handwritingIdleUnloadJob?.cancel()
+        handwritingIdleUnloadJob = suggestionScope.launch {
+            delay(30_000L)
+            if (currentPanel != ActivePanel.HANDWRITING && ::handwritingManager.isInitialized) {
+                withContext(Dispatchers.IO) {
+                    runCatching { handwritingManager.close() }
+                        .onFailure { ErrorDiagnosticLogger.logSilent("Idle handwriting recognizer unload failed", it) }
+                }
+                handwritingIdleUnloadJob = null
+            }
+        }
+    }
+
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         ErrorDiagnosticLogger.logMemory("InputMethodService.onTrimMemory(level=$level)")
@@ -1734,7 +1760,12 @@ class VeloraImeService : InputMethodService() {
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE) {
             if (::suggestionEngine.isInitialized) suggestionEngine.clearCache()
             if (currentPanel != ActivePanel.HANDWRITING && ::handwritingManager.isInitialized) {
-                handwritingManager.close()
+                handwritingIdleUnloadJob?.cancel()
+                handwritingIdleUnloadJob = null
+                suggestionScope.launch(Dispatchers.IO) {
+                    runCatching { handwritingManager.close() }
+                        .onFailure { ErrorDiagnosticLogger.logSilent("Trim-memory handwriting unload failed", it) }
+                }
             }
             if (currentPanel != ActivePanel.VOICE && ::naraSarEngine.isInitialized &&
                 !naraSarEngine.isBusyForModelUpdate()
@@ -1748,6 +1779,7 @@ class VeloraImeService : InputMethodService() {
         releaseFrameMetricsCollection()
         suggestionJob?.cancel()
         panelPrewarmJob?.cancel()
+        handwritingIdleUnloadJob?.cancel()
         suggestionScope.cancel()
         if (::suggestionEngine.isInitialized) suggestionEngine.close()
         getSharedPreferences("velora_keyboard_prefs", MODE_PRIVATE)
