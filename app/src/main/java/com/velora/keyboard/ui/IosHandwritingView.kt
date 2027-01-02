@@ -506,7 +506,7 @@ class IosHandwritingView @JvmOverloads constructor(
                     backspaceHandler.removeCallbacks(backspaceRepeatRunnable)
                     pressedButton = hitBtn
                     if (hitBtn.id == 4) {
-                        markCurrentCandidateCommitted()
+                        commitCurrentCandidateOnce()
                         clearCanvas()
                         FeedbackManager.performKeyFeedback(context, this, -5)
                         onKeyAction?.invoke(-5) ?: onBackspaceClicked?.invoke()
