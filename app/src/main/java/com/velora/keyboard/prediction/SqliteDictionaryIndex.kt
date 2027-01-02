@@ -52,6 +52,7 @@ internal class SqliteDictionaryIndex(context: Context) {
     private val database: SQLiteDatabase
         get() = databaseDelegate.value
 
+    @Synchronized
     fun findPrefix(lang: String, prefix: String, limit: Int = 12): List<String> {
         if (prefix.isEmpty() || limit <= 0) return emptyList()
         val key = "$lang:$limit:$prefix"
@@ -92,6 +93,7 @@ internal class SqliteDictionaryIndex(context: Context) {
         return null
     }
 
+    @Synchronized
     fun close() {
         if (databaseDelegate.isInitialized()) databaseDelegate.value.close()
         cache.evictAll()
