@@ -34,7 +34,7 @@ SOURCES = {
         "pali", 50,
     ),
     "kanaung_wordlist": (
-        "https://raw.githubusercontent.com/kanaung/wordlists/master/%E1%80%99%E1%80%BC%E1%80%94%E1%80%BA%E1%80%99%E1%80%AC%E1%80%85%E1%80%AC%E1%80%9C%E1%80%AF%E1%80%B6%E1%80%B8%E1%80%95%E1%80%B1%E1%80%AB%E1%80%84%E1%80%BA%E1%80%B8%20%E1%80%9E%E1%80%90%E1%80%BA%E1%80%ပု%E1%80%B6%E1%80%80%E1%80%BB%E1%80%99%E1%80%BA%E1%80%B8.txt",
+        "https://raw.githubusercontent.com/kanaung/wordlists/master/%E1%80%99%E1%80%BC%E1%80%94%E1%80%BA%E1%80%99%E1%80%AC%E1%80%85%E1%80%AC%E1%80%9C%E1%80%AF%E1%80%B6%E1%80%B8%E1%80%95%E1%80%B1%E1%80%AB%E1%80%84%E1%80%BA%E1%80%B8%20%E1%80%9E%E1%80%90%E1%80%BA%E1%80%95%E1%80%AF%E1%80%B6%E1%80%80%E1%80%BB%E1%80%99%E1%80%BA%E1%80%B8.txt",
         "my", 20,
     ),
     "chanmratekoko_words": (
