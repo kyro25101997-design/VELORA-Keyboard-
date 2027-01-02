@@ -680,7 +680,6 @@ class IosHandwritingView @JvmOverloads constructor(
 
     private fun commitCandidateOnce(candidate: String) {
         currentComposingCandidate = ""
-        onPartialPreview?.invoke("")
         onTextCommitted?.invoke(candidate)
     }
 
