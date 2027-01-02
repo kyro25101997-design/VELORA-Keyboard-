@@ -7,7 +7,7 @@ class SmartSuggestionEngine(private val context: Context) {
 
     private val myanmarWords: List<String>
     private val paliWords: List<String>
-    private val englishWords: List<String>
+    private val englishDictionary: EnglishDictionaryIndex
 
     private val userPrefs = context.getSharedPreferences("velora_user_dict", Context.MODE_PRIVATE)
     private val userWordCounts = mutableMapOf<String, Int>()
@@ -15,7 +15,7 @@ class SmartSuggestionEngine(private val context: Context) {
     init {
         myanmarWords = loadAssetLines("dict/my_mm_words.txt")
         paliWords = loadAssetLines("dict/pali_words.txt")
-        englishWords = loadAssetLines("dict/en_us_words.txt")
+        englishDictionary = EnglishDictionaryIndex(loadAssetLines("dict/en_us_words.txt"))
         loadUserDictionary()
     }
 
@@ -93,24 +93,29 @@ class SmartSuggestionEngine(private val context: Context) {
             .sortedByDescending { it.value }
             .map { it.key }
 
-        val basePool = if (isMyanmar) myanmarWords + paliWords else englishWords
-        val dictPrefixMatches = basePool
-            .asSequence()
-            .filter {
-                it.lowercase().startsWith(lowerPrefix) &&
-                    !it.equals(prefix, ignoreCase = true)
-            }
-            .sortedBy { it.length }
-            .toList()
+        val basePool = if (isMyanmar) myanmarWords + paliWords else emptyList()
+        val dictPrefixMatches = if (isMyanmar) {
+            basePool.asSequence()
+                .filter {
+                    it.startsWith(prefix) && !it.equals(prefix, ignoreCase = true)
+                }
+                .sortedBy { it.length }
+                .toList()
+        } else {
+            englishDictionary.findPrefix(lowerPrefix, maxOf(limit * 8, 24))
+                .filterNot { it.equals(prefix, ignoreCase = true) }
+        }
 
         val combined = LinkedHashSet<String>()
         combined.addAll(learnedMatches)
         combined.addAll(dictPrefixMatches)
 
-        if (combined.size < limit) {
+        // Avoid a full dictionary scan on every keystroke. Myanmar keeps its
+        // small substring fallback; English uses the indexed prefix results.
+        if (isMyanmar && combined.size < limit) {
             basePool.asSequence()
                 .filter {
-                    it.lowercase().contains(lowerPrefix) &&
+                    it.contains(lowerPrefix) &&
                         !it.equals(prefix, ignoreCase = true)
                 }
                 .take(limit * 2)
