@@ -201,6 +201,8 @@ class NaraSarEngine(private val context: Context) {
     private fun loadOnnxSession() = synchronized(sessionLock) {
         val environment = OrtEnvironment.getEnvironment()
         val options = OrtSession.SessionOptions()
+        options.setCpuMemArena(false)
+        options.setMemoryPatternOptimization(false)
         options.setIntraOpNumThreads(2)
         var newSession: OrtSession? = null
         try {
@@ -339,15 +341,27 @@ class NaraSarEngine(private val context: Context) {
     fun unloadIfIdle() {
         if (isRecording || isTranscribing || isPreparing) return
         synchronized(sessionLock) {
+            val sessionToClose = ortSession
+            val environmentToClose = ortEnv
             try {
-                ortSession?.close()
+                sessionToClose?.close()
             } catch (error: Exception) {
                 ErrorDiagnosticLogger.logSilent("Nara SAR idle ONNX session unload error", error)
                 Log.w(TAG, "Error unloading idle ONNX session", error)
             } finally {
                 ortSession = null
-                ortEnv = null
                 inputName = null
+                try {
+                    // ONNX Runtime 1.19.2 keeps OrtEnvironment process-global;
+                    // close() is intentionally a no-op, while session.close()
+                    // releases the model's native session allocations.
+                    environmentToClose?.close()
+                } catch (error: Exception) {
+                    ErrorDiagnosticLogger.logSilent("Nara SAR idle ONNX environment close error", error)
+                    Log.w(TAG, "Error closing idle ONNX environment", error)
+                } finally {
+                    ortEnv = null
+                }
             }
         }
     }
