@@ -179,6 +179,8 @@ class IosKeyboardView @JvmOverloads constructor(
     private var topBarLayerBitmap: Bitmap? = null
     private var topBarLayerCanvas: Canvas? = null
     private var isTopBarLayerDirty = true
+    private var rowHitTops = FloatArray(0)
+    private var rowHitBottoms = FloatArray(0)
     private var isStaticLayerDirty = true
     private var staticLayerValid = false
     private val cachedTextWidths = HashMap<String, FloatArray>(96)
@@ -524,11 +526,17 @@ class IosKeyboardView @JvmOverloads constructor(
         val keysAreaH = totalH - topBarHeight - bottomPadding
         if (rows.isEmpty() || totalW <= 0f || keysAreaH <= 0f) return
         val rowHeight = (keysAreaH - vGap * (rows.size + 1)) / rows.size
+        if (rowHitTops.size != rows.size) {
+            rowHitTops = FloatArray(rows.size)
+            rowHitBottoms = FloatArray(rows.size)
+        }
         val english = currentLoadedLayoutId == "en_us_ios" && rows.size >= 3
         val gap = hGap
         val standardWidth = ((totalW - gap * 9f) / 10f).coerceAtLeast(1f)
         var y = topBarHeight + vGap
         for ((rowIndex, row) in rows.withIndex()) {
+            rowHitTops[rowIndex] = y
+            rowHitBottoms[rowIndex] = y + rowHeight
             val visible = if (isShifted) row.filterNot { it.hideWhenShifted } else row
             for (key in row) if (isShifted && key.hideWhenShifted) key.rect.setEmpty()
             if (visible.isEmpty()) { y += rowHeight + vGap; continue }
@@ -1743,8 +1751,14 @@ class IosKeyboardView @JvmOverloads constructor(
     private fun findKey(x: Float, y: Float, preferredKey: KeySpec? = null): KeySpec? {
         val rows = layoutSpec?.rows ?: return null
 
-        // A real key face always wins over any soft-touch or lock region.
-        for (row in rows) {
+        // Rows occupy fixed vertical bands. Skip unrelated rows before inspecting
+        // their keys, keeping the touch path allocation-free.
+        for (rowIndex in rows.indices) {
+            if (y < rowHitTops.getOrElse(rowIndex) { Float.NEGATIVE_INFINITY } ||
+                y > rowHitBottoms.getOrElse(rowIndex) { Float.POSITIVE_INFINITY }
+            ) continue
+            val row = rows[rowIndex]
+            // A real key face always wins over any soft-touch or lock region.
             for (key in row) {
                 if (isShifted && key.hideWhenShifted) continue
                 if (key.rect.contains(x, y)) return key
@@ -1769,7 +1783,11 @@ class IosKeyboardView @JvmOverloads constructor(
         val hitSlop = 1.5f * density
         var bestKey: KeySpec? = null
         var bestDistance = Float.MAX_VALUE
-        for (row in rows) {
+        for (rowIndex in rows.indices) {
+            if (y < rowHitTops.getOrElse(rowIndex) { Float.NEGATIVE_INFINITY } - hitSlop ||
+                y > rowHitBottoms.getOrElse(rowIndex) { Float.POSITIVE_INFINITY } + hitSlop
+            ) continue
+            val row = rows[rowIndex]
             for (key in row) {
                 if (isShifted && key.hideWhenShifted) continue
                 val rect = key.rect
