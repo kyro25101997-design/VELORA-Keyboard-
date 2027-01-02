@@ -261,7 +261,12 @@ class VeloraImeService : InputMethodService() {
         clipboardManager = ClipboardHistoryManager(this)
         clipboardManager.onNewClipAvailable = {
             if (::keyboardView.isInitialized) {
-                keyboardView.post { refreshTopBarChips() }
+                keyboardView.post {
+                    refreshTopBarChips()
+                    if (currentPanel == ActivePanel.CLIPBOARD && ::clipboardPanelView.isInitialized) {
+                        clipboardPanelView.setClips(clipboardManager.getItems())
+                    }
+                }
             }
         }
         naraSarEngine = NaraSarEngine(this)
@@ -887,6 +892,8 @@ class VeloraImeService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        // Refresh clipboard once per IME session; the actual read is dispatched to IO.
+        clipboardManager.captureCurrentClip()
         startFrameMetricsCollection()
         MyanmarComposer.resetState()
         lastSpaceTapTime = 0L
