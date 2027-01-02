@@ -191,6 +191,9 @@ class NaraSarEngine(private val context: Context) {
                 if (failure == null) postMain { callback.onReady() }
                 else postMain { callback.onError(failure!!) }
             }
+            // If loading outlasted a previously scheduled idle timer, start a fresh
+            // 60-second window now that the native session is actually resident.
+            scheduleIdleUnload()
         }
     }
 
