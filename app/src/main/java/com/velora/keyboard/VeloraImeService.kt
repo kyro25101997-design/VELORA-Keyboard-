@@ -74,8 +74,12 @@ class VeloraImeService : InputMethodService() {
                     onPartialPreview = { previewText ->
                         currentInputConnection?.let { ic ->
                             if (previewText.isEmpty()) {
-                                ic.setComposingText("", 1)
-                                ic.finishComposingText()
+                                ic.beginBatchEdit()
+                                try {
+                                    ic.setComposingText("", 1)
+                                } finally {
+                                    ic.endBatchEdit()
+                                }
                             } else {
                                 ic.setComposingText(previewText, 1)
                             }
@@ -83,9 +87,14 @@ class VeloraImeService : InputMethodService() {
                     }
                     onTextCommitted = { selectedWord ->
                         currentInputConnection?.let { ic ->
-                            // ML Kit and the dot detector already return Unicode; do not sanitize or reorder it.
-                            ic.commitText(selectedWord, 1)
-                            ic.finishComposingText()
+                            // Replace the composing preview and commit the candidate in one host-editor transaction.
+                            ic.beginBatchEdit()
+                            try {
+                                ic.setComposingText("", 1)
+                                ic.commitText(selectedWord, 1)
+                            } finally {
+                                ic.endBatchEdit()
+                            }
                             MyanmarComposer.resetState()
                             FeedbackManager.performKeyFeedback(this@VeloraImeService, handwritingView, 0)
                             lastHandwritingCommit = selectedWord
@@ -96,8 +105,6 @@ class VeloraImeService : InputMethodService() {
                     onKeyAction = { code ->
                         if (code == -5) {
                             handwritingView.commitCurrentCandidateOnce()
-                        } else if (code == 32 || code == -106) {
-                            currentInputConnection?.finishComposingText()
                         }
                         handleKeyAction(code, null)
                     }
@@ -1018,13 +1025,14 @@ class VeloraImeService : InputMethodService() {
             ActivePanel.KEYBOARD -> null
         }
 
-        MyanmarComposer.commitActiveSyllable(currentInputConnection)
         val leavingHandwriting = currentPanel == ActivePanel.HANDWRITING &&
             target != ActivePanel.HANDWRITING
         if (leavingHandwriting && handwritingViewDelegate.isInitialized()) {
-            // Remove the composing preview first, then commit its candidate exactly once.
+            // Atomically replace the active composing preview with the candidate before leaving.
             handwritingView.commitCurrentCandidateOnce()
-            handwritingView.markCurrentCandidateCommitted()
+        }
+        MyanmarComposer.commitActiveSyllable(currentInputConnection)
+        if (leavingHandwriting && handwritingViewDelegate.isInitialized()) {
             handwritingView.clearCanvas()
             lastHandwritingCommit = ""
             scheduleHandwritingIdleUnload()
