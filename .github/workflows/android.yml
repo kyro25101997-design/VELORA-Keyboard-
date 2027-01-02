@@ -89,7 +89,7 @@ jobs:
           mkdir -p .cache/velora-noto app/src/main/assets/fonts
           if [ ! -s .cache/velora-noto/NotoColorEmoji.ttf ]; then
             curl --fail --location --retry 3 --retry-delay 2 \
-              https://raw.githubusercontent.com/googlefonts/noto-emoji/main/fonts/NotoColorEmoji.ttf \
+              https://raw.githubusercontent.com/googlefonts/noto-emoji/main/2D/fonts/NotoColorEmoji.ttf \
               -o .cache/velora-noto/NotoColorEmoji.ttf
           fi
           cp .cache/velora-noto/NotoColorEmoji.ttf app/src/main/assets/fonts/NotoColorEmoji.ttf
