@@ -39,7 +39,7 @@ class NaraSarEngine(private val context: Context) {
         private const val SAMPLE_RATE = 16_000
         private const val MAX_RECORDING_SECONDS = 30
         private const val MIN_MODEL_BYTES = 300_000_000L
-        private const val IDLE_UNLOAD_DELAY_MS = 60_000L
+        private const val DEFAULT_IDLE_UNLOAD_DELAY_MS = 45_000L
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -69,6 +69,8 @@ class NaraSarEngine(private val context: Context) {
     @Volatile private var isTranscribing = false
     @Volatile private var isPreparing = false
     private val sampleLock = Any()
+    /** Serializes ONNX session creation, inference, and close. */
+    private val sessionLock = Any()
     private val recordedSamples = ArrayList<Float>()
     private var audioRecord: AudioRecord? = null
     private var recordingJob: Job? = null
@@ -103,12 +105,14 @@ class NaraSarEngine(private val context: Context) {
     @Synchronized
     fun invalidateLoadedState() {
         mainHandler.removeCallbacks(idleUnloadRunnable)
-        try { ortSession?.close() } catch (error: Exception) {
-            ErrorDiagnosticLogger.logSilent("Nara SAR stale ONNX session close error", error)
+        synchronized(sessionLock) {
+            try { ortSession?.close() } catch (error: Exception) {
+                ErrorDiagnosticLogger.logSilent("Nara SAR stale ONNX session close error", error)
+            }
+            ortSession = null
+            ortEnv = null
+            inputName = null
         }
-        ortSession = null
-        ortEnv = null
-        inputName = null
         isPreparing = false
     }
 
@@ -134,7 +138,6 @@ class NaraSarEngine(private val context: Context) {
             "Nara SAR context mismatch"
         }
         if (pcm16k.isEmpty()) return ""
-        check(ortSession != null) { "VOICE_MODEL_NOT_READY" }
         val floatSamples = FloatArray(pcm16k.size) { index -> pcm16k[index] / 32768.0f }
         return runInference(floatSamples)
     }
@@ -191,24 +194,28 @@ class NaraSarEngine(private val context: Context) {
                 if (failure == null) postMain { callback.onReady() }
                 else postMain { callback.onError(failure!!) }
             }
-            // If loading outlasted a previously scheduled idle timer, start a fresh
-            // 60-second window now that the native session is actually resident.
-            scheduleIdleUnload()
+            // The IME owns idle timing; keep the model resident while its panel is open.
         }
     }
 
-    private fun loadOnnxSession() {
-        ortSession?.close()
+    private fun loadOnnxSession() = synchronized(sessionLock) {
         val environment = OrtEnvironment.getEnvironment()
         val options = OrtSession.SessionOptions()
         options.setIntraOpNumThreads(2)
+        var newSession: OrtSession? = null
         try {
-            val session = environment.createSession(onnxFile.absolutePath, options)
-            check(session.inputNames.contains("audio")) { "Nara ONNX input 'audio' မတွေ့ပါ" }
+            newSession = environment.createSession(onnxFile.absolutePath, options)
+            check(newSession.inputNames.contains("audio")) { "Nara ONNX input 'audio' မတွေ့ပါ" }
+            val previous = ortSession
+            ortSession = newSession
             ortEnv = environment
             inputName = "audio"
-            ortSession = session
+            newSession = null
+            runCatching { previous?.close() }.onFailure {
+                ErrorDiagnosticLogger.logSilent("Nara SAR previous ONNX session close error", it)
+            }
         } finally {
+            runCatching { newSession?.close() }
             options.close()
         }
     }
@@ -304,7 +311,6 @@ class NaraSarEngine(private val context: Context) {
                 } finally {
                     samples.fill(0f)
                     isTranscribing = false
-                    scheduleIdleUnload()
                 }
             }
         } catch (error: Exception) {
@@ -316,28 +322,34 @@ class NaraSarEngine(private val context: Context) {
     fun cancelRecording() {
         stopRecorder()
         synchronized(sampleLock) { recordedSamples.clear() }
-        scheduleIdleUnload()
     }
 
-    /** Start a 60-second idle timer after the voice panel is closed or capture stops. */
-    fun scheduleIdleUnload() {
+    /** Called by the IME only after the voice panel closes and recording has stopped. */
+    fun scheduleIdleUnload(delayMs: Long = DEFAULT_IDLE_UNLOAD_DELAY_MS) {
         mainHandler.removeCallbacks(idleUnloadRunnable)
-        mainHandler.postDelayed(idleUnloadRunnable, IDLE_UNLOAD_DELAY_MS)
+        mainHandler.postDelayed(idleUnloadRunnable, delayMs.coerceAtLeast(0L))
+    }
+
+    fun cancelIdleUnload() {
+        mainHandler.removeCallbacks(idleUnloadRunnable)
     }
 
     /** Release the native ONNX session immediately when the system reports memory pressure. */
     @Synchronized
     fun unloadIfIdle() {
         if (isRecording || isTranscribing || isPreparing) return
-        try {
-            ortSession?.close()
-        } catch (error: Exception) {
-            ErrorDiagnosticLogger.logSilent("Nara SAR idle ONNX session unload error", error)
-            Log.w(TAG, "Error unloading idle ONNX session", error)
+        synchronized(sessionLock) {
+            try {
+                ortSession?.close()
+            } catch (error: Exception) {
+                ErrorDiagnosticLogger.logSilent("Nara SAR idle ONNX session unload error", error)
+                Log.w(TAG, "Error unloading idle ONNX session", error)
+            } finally {
+                ortSession = null
+                ortEnv = null
+                inputName = null
+            }
         }
-        ortSession = null
-        ortEnv = null
-        inputName = null
     }
 
     @Synchronized
@@ -358,10 +370,10 @@ class NaraSarEngine(private val context: Context) {
         recordingJob = null
     }
 
-    private fun runInference(audio: FloatArray): String {
-        val session = checkNotNull(ortSession)
-        val environment = checkNotNull(ortEnv)
-        val name = checkNotNull(inputName)
+    private fun runInference(audio: FloatArray): String = synchronized(sessionLock) {
+        val session = checkNotNull(ortSession) { "VOICE_MODEL_NOT_READY" }
+        val environment = checkNotNull(ortEnv) { "VOICE_MODEL_NOT_READY" }
+        val name = checkNotNull(inputName) { "VOICE_MODEL_NOT_READY" }
         val decoder = NaraSarFinalDecoder(sharedModelDir)
         try {
             val parts = ArrayList<String>()
@@ -385,7 +397,7 @@ class NaraSarEngine(private val context: Context) {
                     }
                 }
             }
-            return parts.joinToString(" ").trim()
+            parts.joinToString(" ").trim()
         } finally {
             decoder.close()
         }
@@ -443,14 +455,18 @@ class NaraSarEngine(private val context: Context) {
         mainHandler.removeCallbacks(idleUnloadRunnable)
         cancelRecording()
         mainHandler.removeCallbacks(idleUnloadRunnable)
-        try {
-            ortSession?.close()
-        } catch (error: Exception) {
-            ErrorDiagnosticLogger.logSilent("Nara SAR ONNX session close error", error)
-            Log.w(TAG, "Error closing ONNX session", error)
+        synchronized(sessionLock) {
+            try {
+                ortSession?.close()
+            } catch (error: Exception) {
+                ErrorDiagnosticLogger.logSilent("Nara SAR ONNX session close error", error)
+                Log.w(TAG, "Error closing ONNX session", error)
+            } finally {
+                ortSession = null
+                ortEnv = null
+                inputName = null
+            }
         }
-        ortSession = null
-        inputName = null
         engineScope.cancel()
         // OrtEnvironment is process-global; do not close the shared singleton.
     }
