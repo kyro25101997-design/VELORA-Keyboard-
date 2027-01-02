@@ -139,8 +139,11 @@ object ErrorDiagnosticLogger {
                     .filter { it.isNotBlank() }
             }.getOrDefault(emptyList())
         }
-        return blocks.filter { category.isNullOrBlank() || it.contains("[$category]") }
-            .joinToString("\n")
+        val selected = blocks.filter { category.isNullOrBlank() || it.contains("[$category]") }
+        val legacy = if (category.isNullOrBlank() && ErrorDiagnostic.hasReport(context)) {
+            "\n========== LEGACY DIAGNOSTIC HISTORY ==========\n" + ErrorDiagnostic.readHistory(context)
+        } else ""
+        return (selected.joinToString("\n") + legacy)
             .ifBlank { "No diagnostic logs recorded yet." }
     }
 
@@ -149,5 +152,6 @@ object ErrorDiagnosticLogger {
         val directory = File((appContext ?: context.applicationContext).filesDir, DIRECTORY)
         File(directory, LOG_NAME).delete()
         File(directory, ROTATED_NAME).delete()
+        ErrorDiagnostic.clear(context)
     }
 }
