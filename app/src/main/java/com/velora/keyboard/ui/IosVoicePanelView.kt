@@ -427,7 +427,7 @@ class IosVoicePanelView @JvmOverloads constructor(
                 getChildAt(0).layoutParams = params
             }
         }
-        getChildAt(0)?.setPadding(0, dp(2 * scale), 0, dp(2 * scale))
+        getChildAt(0)?.setPadding(0, (dp(2) * scale).toInt(), 0, dp(2 * scale))
         for (index in 0 until controlsRow.childCount) {
             (controlsRow.getChildAt(index) as? TextView)?.let { button ->
                 button.textSize = (10f + scale).coerceIn(10f, 11f)
