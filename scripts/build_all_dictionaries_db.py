@@ -26,6 +26,7 @@ CACHE_DIR = Path(os.environ.get("VELORA_SOURCE_CACHE", ROOT / ".cache/velora-dic
 CACHE_TTL_SECONDS = int(os.environ.get("VELORA_SOURCE_CACHE_TTL", str(7 * 24 * 60 * 60)))
 REQUEST_TIMEOUT = int(os.environ.get("VELORA_HTTP_TIMEOUT", "30"))
 REQUIRE_DATARRX = os.environ.get("REQUIRE_DATARRX", "0") == "1"
+REQUIRE_ALL_SOURCES = os.environ.get("REQUIRE_ALL_SOURCES", "0") == "1"
 MIN_DATARRX_ROWS = int(os.environ.get("MIN_DATARRX_ROWS", "300000"))
 
 SOURCES = {
@@ -68,7 +69,8 @@ def add_tokens(text: object, target: Counter[str], weight: int) -> int:
     added = 0
     # Extract Myanmar-script runs only. Definitions and Latin transliterations
     # cannot accidentally become dictionary entries.
-    for raw in MYANMAR_RE.findall(text.replace("\u200b", "")):
+    cleaned = PAREN_RE.sub("", text.replace("\u200b", ""))
+    for raw in MYANMAR_RE.findall(cleaned):
         word = normalize(raw)
         if 1 <= len(word) <= 60:
             target[word] += weight
@@ -115,7 +117,7 @@ def add_text_source(label: str, url: str, lang: str, weight: int,
         for line in text.splitlines():
             # Headword resources commonly put explanations after a tab or
             # punctuation. Only the leading field is treated as the headword.
-            head = line.split("\t", 1)[0].split("=", 1)[0]
+            head = re.split(r"[\t=|:–—-]", line, maxsplit=1)[0]
             tokens += add_tokens(head, target, weight)
         statuses[label] = f"OK tokens={tokens}"
         print(f"SOURCE_ROWS={label} lines={len(text.splitlines())} tokens={tokens}")
@@ -277,6 +279,10 @@ def main() -> int:
             file=sys.stderr,
         )
         return 2
+    failed_sources = [name for name, status in statuses.items() if status.startswith("FAILED")]
+    if REQUIRE_ALL_SOURCES and failed_sources:
+        print(f"ERROR: required dictionary sources failed: {', '.join(failed_sources)}", file=sys.stderr)
+        return 3
     return 0
 
 
