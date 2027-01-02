@@ -6,6 +6,7 @@ on:
       - main
       - fix/ios-clean-myanmar-diacritic-keycaps
       - feature/all-myanmar-pali-datasets
+      - fix/atomic-handwriting-commit-921
   pull_request:
     branches:
       - main
