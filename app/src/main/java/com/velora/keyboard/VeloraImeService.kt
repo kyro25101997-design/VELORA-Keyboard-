@@ -184,6 +184,10 @@ class VeloraImeService : InputMethodService() {
                     }
         
                     onToggleLanguage = {
+                        // Prevent a previously scheduled idle unload from racing the
+                        // new language's recognizer preparation.
+                        handwritingIdleUnloadJob?.cancel()
+                        handwritingIdleUnloadJob = null
                         isMyanmarActive = !isMyanmarActive
                         isSymbolsActive = false
                         isMyanmarMode = isMyanmarActive
@@ -1928,7 +1932,7 @@ class VeloraImeService : InputMethodService() {
                 !isVoiceRecording && ::handwritingManager.isInitialized
             ) {
                 withContext(Dispatchers.IO) {
-                    runCatching { handwritingManager.close() }
+                    runCatching { handwritingManager.unloadRecognizer() }
                         .onFailure { ErrorDiagnosticLogger.logSilent("Idle handwriting recognizer unload failed", it) }
                 }
                 handwritingIdleUnloadJob = null
@@ -1952,7 +1956,7 @@ class VeloraImeService : InputMethodService() {
                 handwritingIdleUnloadJob?.cancel()
                 handwritingIdleUnloadJob = null
                 suggestionScope.launch(Dispatchers.IO) {
-                    runCatching { handwritingManager.close() }
+                    runCatching { handwritingManager.unloadRecognizer() }
                         .onFailure { ErrorDiagnosticLogger.logSilent("Trim-memory handwriting unload failed", it) }
                 }
             }

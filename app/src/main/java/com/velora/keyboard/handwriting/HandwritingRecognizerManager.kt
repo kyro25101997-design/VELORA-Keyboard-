@@ -15,6 +15,7 @@ class HandwritingRecognizerManager {
     private var recognizer: DigitalInkRecognizer? = null
     private var myModel: DigitalInkRecognitionModel? = null
     private var enModel: DigitalInkRecognitionModel? = null
+    private var activeLanguageTag: String? = null
     private var modelsReady = false
     @Volatile private var requestId = 0
     private val recognizerLock = Any()
@@ -167,6 +168,7 @@ class HandwritingRecognizerManager {
                 )
                 val previous = recognizer
                 recognizer = replacement
+                activeLanguageTag = if (isMyanmar) "my" else "en-US"
                 previous?.let(::closeWhenUnusedLocked)
                 isModelReady = true
             }
@@ -184,10 +186,36 @@ class HandwritingRecognizerManager {
             return
         }
         val activeRecognizer = synchronized(recognizerLock) {
-            val current = recognizer
-            if (!isModelReady || current == null) null else {
-                activeRecognitionCounts[current] = (activeRecognitionCounts[current] ?: 0) + 1
-                current
+            if (!isModelReady) {
+                null
+            } else {
+                // Idle memory unloading may close the client while the handwriting
+                // panel still reports READY. Recreate it from the retained model and
+                // recognize this very ink immediately instead of dropping the stroke.
+                var current = recognizer
+                if (current == null) {
+                    val languageTag = activeLanguageTag
+                    val model = when (languageTag) {
+                        "my" -> myModel
+                        "en-US" -> enModel
+                        else -> null
+                    }
+                    if (languageTag != null && model != null) {
+                        current = runCatching {
+                            DigitalInkRecognition.getClient(
+                                DigitalInkRecognizerOptions.builder(model).build()
+                            )
+                        }.onFailure {
+                            ErrorDiagnosticLogger.logSilent(
+                                "ML Kit handwriting recognizer recovery failed: $languageTag", it
+                            )
+                        }.getOrNull()
+                        recognizer = current
+                    }
+                }
+                current?.also {
+                    activeRecognitionCounts[it] = (activeRecognitionCounts[it] ?: 0) + 1
+                }
             }
         }
         if (activeRecognizer == null) {
@@ -239,6 +267,18 @@ class HandwritingRecognizerManager {
         }
     }
 
+    /**
+     * Releases only the active ML Kit client while retaining downloaded model
+     * handles and language state. recognize() can then lazily recreate the client.
+     * Keep isModelReady true because the handwriting panel's model is still ready.
+     */
+    fun unloadRecognizer() {
+        synchronized(recognizerLock) {
+            recognizer?.let(::closeWhenUnusedLocked)
+            recognizer = null
+        }
+    }
+
     fun close() {
         synchronized(recognizerLock) {
             requestId++
@@ -246,6 +286,7 @@ class HandwritingRecognizerManager {
             recognizer = null
             myModel = null
             enModel = null
+            activeLanguageTag = null
             modelsReady = false
             isModelReady = false
         }
