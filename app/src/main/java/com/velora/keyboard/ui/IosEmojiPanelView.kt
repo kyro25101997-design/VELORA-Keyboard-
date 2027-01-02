@@ -7,8 +7,6 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.Drawable
-import android.graphics.PixelFormat
 import android.util.AttributeSet
 import android.view.Gravity
 import android.view.View
