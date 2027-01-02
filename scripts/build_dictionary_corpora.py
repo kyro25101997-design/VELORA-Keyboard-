@@ -5,7 +5,7 @@ Source records are retained in the generated text lexicons without spelling corr
 The Android prefix index may internally collapse duplicate candidates for display.
 """
 from __future__ import annotations
-import io, json, os, re, tarfile, urllib.request, zipfile
+import io, json, os, re, tarfile, urllib.request, zipfile, sqlite3, urllib.parse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -100,10 +100,26 @@ def process_archive(label: str, data: bytes):
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tf:
         for member in tf.getmembers():
             if not member.isfile() or member.size > 80 * 1024 * 1024: continue
-            if Path(member.name).suffix.lower() not in (".txt",".md",".json",".jsonl",".tsv",".csv",".xml",".sql"):
+            suffix = Path(member.name).suffix.lower()
+            if suffix not in (".txt",".md",".json",".jsonl",".tsv",".csv",".xml",".sql",".db",".sqlite",".sqlite3"):
                 continue
             f = tf.extractfile(member)
-            if f: read_file(member.name, f.read())
+            if not f: continue
+            payload = f.read()
+            if suffix in (".db", ".sqlite", ".sqlite3"):
+                db_path = CACHE / (label + "-" + Path(member.name).name)
+                db_path.write_bytes(payload)
+                try:
+                    con = sqlite3.connect(str(db_path))
+                    for (table,) in con.execute("SELECT name FROM sqlite_master WHERE type='table'"):
+                        cur = con.execute('SELECT * FROM "' + table.replace('"','""') + '"')
+                        for row in cur:
+                            for value in row:
+                                if isinstance(value, str): scan_text(value)
+                    con.close()
+                except Exception as e: print("SQLite import warning:", member.name, e)
+            else:
+                read_file(member.name, payload)
 
 for label, url in SOURCES:
     dest = CACHE / (label + (".txt" if url.endswith(".txt") else ".bin"))
