@@ -1803,6 +1803,7 @@ class IosKeyboardView @JvmOverloads constructor(
         staticLayerBitmap = null
         staticLayerCanvas = null
         staticLayerValid = false
+        pressedShaderCache.clear()
         topBarLayerBitmap?.recycle()
         topBarLayerBitmap = null
         topBarLayerCanvas = null
