@@ -135,7 +135,7 @@ object ErrorDiagnosticLogger {
         val files = listOf(File(directory, ROTATED_NAME), File(directory, LOG_NAME))
         val blocks = files.filter { it.exists() }.flatMap { file ->
             runCatching {
-                file.readText().split(Regex("(?=^========== )"), RegexOption.MULTILINE)
+                Regex("(?=^========== )", RegexOption.MULTILINE).split(file.readText())
                     .filter { it.isNotBlank() }
             }.getOrDefault(emptyList())
         }
