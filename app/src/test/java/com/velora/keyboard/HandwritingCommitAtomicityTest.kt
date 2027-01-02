@@ -1,0 +1,134 @@
+package com.velora.keyboard
+
+import android.view.inputmethod.InputConnection
+import java.lang.reflect.Proxy
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Test
+
+class HandwritingCommitAtomicityTest {
+
+    private enum class Trigger { CANDIDATE_TAP, SPACE, KEYBOARD_RETURN }
+
+    @Test
+    fun candidateTap_atomicallyReplacesPreviewExactlyOnce() {
+        assertHandwritingCandidateCommittedOnce(Trigger.CANDIDATE_TAP, "မြန်မာ")
+    }
+
+    @Test
+    fun space_atomicallyReplacesPreviewExactlyOnceBeforeSpace() {
+        assertHandwritingCandidateCommittedOnce(Trigger.SPACE, "မြန်မာ ")
+    }
+
+    @Test
+    fun keyboardReturn_atomicallyReplacesPreviewExactlyOnce() {
+        assertHandwritingCandidateCommittedOnce(Trigger.KEYBOARD_RETURN, "မြန်မာ")
+    }
+
+    private fun assertHandwritingCandidateCommittedOnce(trigger: Trigger, expectedText: String) {
+        val editor = FakeEditor()
+        val ic = editor.inputConnection
+
+        // Simulates onPartialPreview("မြန်မာ") after handwriting recognition.
+        ic.setComposingText("မြန်မာ", 1)
+        var pendingCandidate = "မြန်မာ"
+        var candidateCommitCallbacks = 0
+
+        // Same one-shot guard used by IosHandwritingView: clear local state before callback.
+        fun commitCurrentCandidateOnce() {
+            val candidate = pendingCandidate
+            if (candidate.isEmpty()) return
+            pendingCandidate = ""
+            candidateCommitCallbacks++
+            commitHandwritingCandidateAtomically(ic, candidate)
+        }
+
+        when (trigger) {
+            Trigger.CANDIDATE_TAP -> commitCurrentCandidateOnce()
+            Trigger.SPACE -> {
+                commitCurrentCandidateOnce()
+                ic.commitText(" ", 1)
+            }
+            Trigger.KEYBOARD_RETURN -> {
+                // The view commits before forwarding -106; switchPanel then sees no candidate.
+                commitCurrentCandidateOnce()
+                commitCurrentCandidateOnce()
+            }
+        }
+
+        assertEquals(expectedText, editor.text.toString())
+        assertEquals("မြန်မာ must be committed exactly once", 1, editor.committedCandidates)
+        assertEquals("the view callback must run exactly once", 1, candidateCommitCallbacks)
+        assertEquals(1, editor.batchBegins)
+        assertEquals(1, editor.batchEnds)
+        assertEquals(
+            listOf("beginBatchEdit", "setComposingText:", "commitText:မြန်မာ", "endBatchEdit") +
+                if (trigger == Trigger.SPACE) listOf("commitText: ") else emptyList(),
+            editor.operations
+        )
+        assertFalse("finishComposingText must never be used for handwriting replacement", editor.finishedComposing)
+    }
+
+    private class FakeEditor {
+        val text = StringBuilder()
+        val operations = mutableListOf<String>()
+        var batchBegins = 0
+        var batchEnds = 0
+        var committedCandidates = 0
+        var finishedComposing = false
+        private var composingStart = -1
+        private var composingEnd = -1
+
+        val inputConnection: InputConnection = Proxy.newProxyInstance(
+            InputConnection::class.java.classLoader,
+            arrayOf(InputConnection::class.java)
+        ) { _, method, args ->
+            when (method.name) {
+                "beginBatchEdit" -> {
+                    batchBegins++
+                    operations += "beginBatchEdit"
+                    true
+                }
+                "endBatchEdit" -> {
+                    batchEnds++
+                    operations += "endBatchEdit"
+                    true
+                }
+                "setComposingText" -> {
+                    val value = args?.get(0)?.toString().orEmpty()
+                    operations += "setComposingText:$value"
+                    val start = if (composingStart >= 0) composingStart else text.length
+                    val end = if (composingEnd >= start) composingEnd else text.length
+                    text.replace(start, end, value)
+                    composingStart = if (value.isEmpty()) -1 else start
+                    composingEnd = if (value.isEmpty()) -1 else start + value.length
+                    true
+                }
+                "commitText" -> {
+                    val value = args?.get(0)?.toString().orEmpty()
+                    operations += "commitText:$value"
+                    if (value == "မြန်မာ") committedCandidates++
+                    if (composingStart >= 0 && composingEnd >= composingStart) {
+                        text.replace(composingStart, composingEnd, value)
+                        composingStart = -1
+                        composingEnd = -1
+                    } else {
+                        text.append(value)
+                    }
+                    true
+                }
+                "finishComposingText" -> {
+                    finishedComposing = true
+                    operations += "finishComposingText"
+                    composingStart = -1
+                    composingEnd = -1
+                    true
+                }
+                "toString" -> "FakeHandwritingInputConnection"
+                "hashCode" -> System.identityHashCode(this)
+                "equals" -> false
+                else -> throw UnsupportedOperationException("Unexpected InputConnection call: ${method.name}")
+            }
+        } as InputConnection
+    }
+}
