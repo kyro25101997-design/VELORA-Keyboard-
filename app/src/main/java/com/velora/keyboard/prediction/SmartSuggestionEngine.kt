@@ -7,7 +7,10 @@ class SmartSuggestionEngine(private val context: Context) {
 
     private val myanmarWords: List<String>
     private val paliWords: List<String>
-    private val englishDictionary: EnglishDictionaryIndex
+    // Build the large index lazily on the background suggestion worker, not during IME startup.
+    private val englishDictionary: EnglishDictionaryIndex by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        EnglishDictionaryIndex(loadAssetLines("dict/en_us_words.txt"))
+    }
 
     private val userPrefs = context.getSharedPreferences("velora_user_dict", Context.MODE_PRIVATE)
     private val userWordCounts = mutableMapOf<String, Int>()
@@ -15,7 +18,6 @@ class SmartSuggestionEngine(private val context: Context) {
     init {
         myanmarWords = loadAssetLines("dict/my_mm_words.txt")
         paliWords = loadAssetLines("dict/pali_words.txt")
-        englishDictionary = EnglishDictionaryIndex(loadAssetLines("dict/en_us_words.txt"))
         loadUserDictionary()
     }
 
