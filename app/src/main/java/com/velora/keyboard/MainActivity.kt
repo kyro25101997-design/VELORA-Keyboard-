@@ -314,6 +314,7 @@ class MainActivity : Activity() {
         panel.addView(logScroll, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
+        lateinit var dialog: AlertDialog
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -350,7 +351,6 @@ class MainActivity : Activity() {
         actions.addView(close, LinearLayout.LayoutParams(0, dp(44), 0.75f))
         panel.addView(actions)
 
-        lateinit var dialog: AlertDialog
         fun refreshLogs(category: String? = null) {
             logText.text = ErrorDiagnosticLogger.getAllLogs(this, category)
             logScroll.post { logScroll.scrollTo(0, 0) }
