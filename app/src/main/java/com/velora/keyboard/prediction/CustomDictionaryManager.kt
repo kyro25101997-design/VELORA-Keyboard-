@@ -1,12 +1,19 @@
 package com.velora.keyboard.prediction
 
+import android.content.ContentValues
 import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import java.io.File
 import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.Normalizer
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 
 data class CustomDictionaryEntry(
     val key: String,
@@ -22,10 +29,12 @@ data class CustomDictionaryEntry(
  * lookups use the in-memory ConcurrentHashMap and never perform disk I/O.
  */
 class CustomDictionaryManager internal constructor(
-    private val preferences: SharedPreferences
+    private val preferences: SharedPreferences,
+    private val appContext: Context? = null
 ) {
     constructor(context: Context) : this(
-        context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+        context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE),
+        context.applicationContext
     )
 
     private val entries = ConcurrentHashMap<String, CustomDictionaryEntry>()
@@ -34,6 +43,7 @@ class CustomDictionaryManager internal constructor(
     }
 
     init {
+        restoreLocalBackupIfPreferencesEmpty()
         reloadFromPreferences()
         preferences.registerOnSharedPreferenceChangeListener(preferenceListener)
     }
@@ -241,9 +251,72 @@ class CustomDictionaryManager internal constructor(
                     .put("shortcut", entry.isShortcut)
             )
         }
-        preferences.edit()
-            .putString(ENTRIES_KEY, JSONObject().put("version", 1).put("entries", array).toString())
-            .apply()
+        val json = JSONObject().put("version", 1).put("entries", array).toString()
+        preferences.edit().putString(ENTRIES_KEY, json).apply()
+        val context = appContext ?: return
+        backupExecutor.execute {
+            try {
+                writeLocalBackup(context, json)
+            } catch (_: Exception) {
+                // External backup is best-effort; SharedPreferences remains authoritative.
+            }
+        }
+    }
+
+    private fun restoreLocalBackupIfPreferencesEmpty() {
+        if (appContext == null || preferences.all.isNotEmpty()) return
+        val json = try { readLocalBackup(appContext) } catch (_: Exception) { null } ?: return
+        importJson(json)
+    }
+
+    private fun readLocalBackup(context: Context): String? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            val selection = "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.RELATIVE_PATH}=?"
+            return context.contentResolver.query(
+                collection, arrayOf(MediaStore.MediaColumns._ID), selection,
+                arrayOf(BACKUP_FILE_NAME, BACKUP_RELATIVE_PATH), null
+            )?.use { cursor ->
+                if (!cursor.moveToFirst()) null else {
+                    val uri = Uri.withAppendedPath(collection, cursor.getLong(0).toString())
+                    context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                }
+            }
+        }
+        @Suppress("DEPRECATION")
+        val file = File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+            BACKUP_DIRECTORY_NAME + File.separator + BACKUP_FILE_NAME
+        )
+        return if (file.isFile) file.readText(Charsets.UTF_8) else null
+    }
+
+    private fun writeLocalBackup(context: Context, json: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val resolver = context.contentResolver
+            val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            val selection = "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.RELATIVE_PATH}=?"
+            val existing = resolver.query(
+                collection, arrayOf(MediaStore.MediaColumns._ID), selection,
+                arrayOf(BACKUP_FILE_NAME, BACKUP_RELATIVE_PATH), null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) Uri.withAppendedPath(collection, cursor.getLong(0).toString()) else null
+            }
+            val uri = existing ?: resolver.insert(collection, ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, BACKUP_FILE_NAME)
+                put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, BACKUP_RELATIVE_PATH)
+            }) ?: return
+            resolver.openOutputStream(uri, "wt")?.bufferedWriter(Charsets.UTF_8)?.use { it.write(json) }
+        } else {
+            @Suppress("DEPRECATION")
+            val directory = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                BACKUP_DIRECTORY_NAME
+            )
+            if (!directory.exists() && !directory.mkdirs()) return
+            File(directory, BACKUP_FILE_NAME).writeText(json, Charsets.UTF_8)
+        }
     }
 
     private fun storageKey(key: String, language: String): String {
@@ -273,5 +346,11 @@ class CustomDictionaryManager internal constructor(
         const val LANGUAGE_MYANMAR = "my"
         const val LANGUAGE_PALI = "pi"
         const val LANGUAGE_ENGLISH = "en"
+        private const val BACKUP_DIRECTORY_NAME = "VELORA_Backup"
+        private const val BACKUP_FILE_NAME = "velora_custom_words.json"
+        private const val BACKUP_RELATIVE_PATH = "Download/VELORA_Backup/"
+        private val backupExecutor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "VeloraCustomWordsBackup").apply { isDaemon = true }
+        }
     }
 }
