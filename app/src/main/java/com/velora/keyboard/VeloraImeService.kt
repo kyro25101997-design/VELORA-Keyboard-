@@ -944,7 +944,6 @@ class VeloraImeService : InputMethodService() {
             keyboardView.setImeActionType(action, isMyanmarActive)
             keyboardView.heightScale = KeyboardPrefs.getHeightScale(this) / 100f
             keyboardView.showKeyHints = KeyboardPrefs.isShowHintsEnabled(this)
-            clipboardManager.captureCurrentClip()
             switchPanel(ActivePanel.KEYBOARD)
             refreshTopBarChips()
         }
