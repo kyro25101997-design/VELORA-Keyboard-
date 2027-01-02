@@ -13,7 +13,7 @@ OUT = ROOT / "app/src/main/assets/dict"
 CACHE = ROOT / ".dictionary-source-cache"
 OUT.mkdir(parents=True, exist_ok=True); CACHE.mkdir(parents=True, exist_ok=True)
 UA = "VELORA-Keyboard-Dictionary-Builder/1.0"
-MY = []; PALI = []; PHRASES = []; ENPALI = []
+MY = []; PALI = []; PHRASES = []; ENPALI = []; PALI_ENTRIES = []
 
 def get(url: str, timeout=180) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": UA})
@@ -73,8 +73,10 @@ for item in bthar_tree.get("tree", []):
             try:
                 row = json.loads(line)
                 add_line(PALI, row.get("headword"))
-                # Preserve raw OCR article text as phrase/context material too.
-                add_line(PHRASES, row.get("raw"))
+                # Keep every source article verbatim outside the hot-path suggestion index.
+                PALI_ENTRIES.append(json.dumps(row, ensure_ascii=False))
+                for token in re.findall(r"[\u1000-\u109F]+", str(row.get("raw", ""))):
+                    add_line(PALI, token)
             except Exception: add_line(PHRASES, line.rstrip("\n"))
 
 # 5) Pn Daza Android dictionary database linked from its README (Google Drive).
@@ -110,8 +112,8 @@ for (table,) in con.execute("SELECT name FROM sqlite_master WHERE type='table'")
             for key, value in values.items():
                 if not isinstance(value, str) or not value.strip(): continue
                 if any(k in key for k in ("pali","word","head","term","title")): add_line(PALI, value)
-                elif any(k in key for k in ("meaning","definition","detail","content","description")): add_line(PHRASES, value)
-                else: add_line(PHRASES, value)
+                # Keep complete definitions in a separate asset, not in the per-keystroke index.
+                PALI_ENTRIES.append(json.dumps({"table": table, "column": key, "value": value}, ensure_ascii=False))
     except Exception as e: print(f"WARN sqlite table {table}: {e}", file=sys.stderr)
 con.close()
 
@@ -171,6 +173,7 @@ write("my_mm_words_full.txt", MY)
 write("pali_words_full.txt", PALI)
 write("pali_phrases.txt", PHRASES)
 write("english_pali.tsv", ENPALI)
+write("pali_dictionary_entries.jsonl", PALI_ENTRIES)
 
 (OUT / "UPSTREAM_SOURCES.txt").write_text(
 """VELORA Keyboard dictionary source imports
