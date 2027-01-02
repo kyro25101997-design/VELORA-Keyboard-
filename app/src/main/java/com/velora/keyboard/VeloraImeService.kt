@@ -861,6 +861,7 @@ class VeloraImeService : InputMethodService() {
             if (currentPanel == ActivePanel.VOICE && target != ActivePanel.VOICE) {
                 voicePanelView.stopListening()
                 isVoiceRecording = false
+                naraSarEngine.scheduleIdleUnload()
             }
 
             val measuredKeyboardHeight = if (::keyboardView.isInitialized) {
