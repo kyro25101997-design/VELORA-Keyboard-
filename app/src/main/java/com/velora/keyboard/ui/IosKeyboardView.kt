@@ -41,6 +41,7 @@ class IosKeyboardView @JvmOverloads constructor(
     var theme: KeyboardTheme = KeyboardTheme.IOS_LIGHT
         set(value) {
             field = value
+            pressedShaderCache.clear()
             cachedGlassShader = if (height > 0 && value.bgColor != value.bgGradientEndColor) {
                 LinearGradient(0f, 0f, 0f, height.toFloat(), value.bgColor, value.bgGradientEndColor, Shader.TileMode.CLAMP)
             } else null
@@ -156,6 +157,18 @@ class IosKeyboardView @JvmOverloads constructor(
     private var pressedFillShader: LinearGradient? = null
     private var pressedGlossShader: LinearGradient? = null
     private var pressedBorderShader: LinearGradient? = null
+    private data class PressedShaderBundle(
+        val theme: KeyboardTheme,
+        val top: Float,
+        val bottom: Float,
+        val fillTop: Int,
+        val fillBottom: Int,
+        val borderTop: Int,
+        val fill: LinearGradient,
+        val gloss: LinearGradient,
+        val border: LinearGradient
+    )
+    private val pressedShaderCache = java.util.IdentityHashMap<KeySpec, PressedShaderBundle>(48)
     private var popupShaderTheme: KeyboardTheme? = null
     private var popupShaderTop = Float.NaN
     private var popupShaderBottom = Float.NaN
@@ -475,6 +488,7 @@ class IosKeyboardView @JvmOverloads constructor(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        pressedShaderCache.clear()
         computeBounds(w.toFloat(), h.toFloat())
         pressedKey?.let(::preparePressedKeyShaders)
         pressedKey?.let(::preparePressedKeyTextPlacement)
@@ -1010,14 +1024,24 @@ class IosKeyboardView @JvmOverloads constructor(
         fillBottom: Int
     ) {
         val topRim = if (theme.isDark) 0xE6FFFFFF.toInt() else theme.glassBorderTopColor
-        if (pressedKeyShaderKey === key &&
-            pressedKeyShaderTheme === theme &&
-            pressedKeyShaderTop == rect.top &&
-            pressedKeyShaderBottom == rect.bottom &&
-            pressedKeyShaderFillTop == fillTop &&
-            pressedKeyShaderFillBottom == fillBottom &&
-            pressedKeyShaderBorderTop == topRim
-        ) return
+        val cached = pressedShaderCache[key]
+        if (cached != null && cached.theme === theme &&
+            cached.top == rect.top && cached.bottom == rect.bottom &&
+            cached.fillTop == fillTop && cached.fillBottom == fillBottom &&
+            cached.borderTop == topRim
+        ) {
+            pressedKeyShaderKey = key
+            pressedKeyShaderTheme = theme
+            pressedKeyShaderTop = rect.top
+            pressedKeyShaderBottom = rect.bottom
+            pressedKeyShaderFillTop = fillTop
+            pressedKeyShaderFillBottom = fillBottom
+            pressedKeyShaderBorderTop = topRim
+            pressedFillShader = cached.fill
+            pressedGlossShader = cached.gloss
+            pressedBorderShader = cached.border
+            return
+        }
 
         pressedKeyShaderKey = key
         pressedKeyShaderTheme = theme
@@ -1042,6 +1066,13 @@ class IosKeyboardView @JvmOverloads constructor(
             0f, borderTop, 0f, borderBottom,
             intArrayOf(topRim, theme.glassBorderMidColor, theme.glassBorderBottomColor),
             floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP
+        )
+        // Keep a small, view-lifetime cache so rapid typing across different keys
+        // reuses each key's gradients instead of allocating three shaders per press.
+        if (pressedShaderCache.size >= 64) pressedShaderCache.clear()
+        pressedShaderCache[key] = PressedShaderBundle(
+            theme, rect.top, rect.bottom, fillTop, fillBottom, topRim,
+            pressedFillShader!!, pressedGlossShader!!, pressedBorderShader!!
         )
     }
 
