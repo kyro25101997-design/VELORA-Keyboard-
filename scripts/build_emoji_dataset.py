@@ -36,6 +36,11 @@ BURMESE_KEYWORDS = {
     "⚽": ["ဘောလုံး"], "🏀": ["ဘောလုံး"], "🏈": ["ဘောလုံး"],
 }
 MODIFIERS = set(range(0x1F3FB, 0x1F400))
+HEART_EMOJIS = [
+    "❤️", "🩷", "🧡", "💛", "💚", "💙", "🩵", "💜", "🤎", "🖤", "🩶", "🤍",
+    "💔", "❣️", "💕", "💞", "💓", "💗", "💖", "💘", "💝",
+]
+HEART_KEYWORDS = ["love", "heart", "ချစ်", "အသည်း", "နှလုံးသား"]
 
 
 def download_text(url: str) -> str:
@@ -91,9 +96,16 @@ def build_dataset(source: str) -> dict:
         for emoji in groups[unicode_group]:
             keywords = list(dict.fromkeys(
                 [part for part in re.split(r"[^a-z0-9]+", names.get(emoji, "")) if part]
+                + (HEART_KEYWORDS if emoji in HEART_EMOJIS or emoji in {"❤", "♥", "♥️"} else [])
                 + BURMESE_KEYWORDS.get(emoji, [])
             ))
             emoji_keywords[emoji] = {"name": names.get(emoji, ""), "keywords": keywords}
+
+    # Keep the common heart/love set at the very top of Symbols for fast discovery.
+    symbols = groups.get("Symbols", [])
+    heart_set = set(HEART_EMOJIS)
+    ordered_hearts = [emoji for emoji in HEART_EMOJIS if emoji in symbols]
+    groups["Symbols"] = ordered_hearts + [emoji for emoji in symbols if emoji not in heart_set]
 
     visible = {emoji for values in groups.values() for emoji in values}
     variants = {base: values for base, values in variants.items() if base in visible}
