@@ -137,7 +137,7 @@ class VeloraImeService : InputMethodService() {
                     onSpaceClicked = { handleKeyAction(32, null) }
                     onBackspaceClicked = { handleKeyAction(-5, null) }
                     onEnterClicked = { handleKeyAction(10, null) }
-                }.also { panelContainer?.addView(it, panelLayoutParams) }
+                }.also { panelContainer?.addView(it, panelLayoutParamsForCurrentHeight()) }
     }
     private val handwritingView: IosHandwritingView by handwritingViewDelegate
 
@@ -154,7 +154,7 @@ class VeloraImeService : InputMethodService() {
                         currentInputConnection?.let { MyanmarComposer.smartDelete(it) }
                         updateSuggestions()
                     }
-                }.also { panelContainer?.addView(it, panelLayoutParams) }
+                }.also { panelContainer?.addView(it, panelLayoutParamsForCurrentHeight()) }
     }
     private val emojiPanelView: IosEmojiPanelView by emojiPanelViewDelegate
 
@@ -171,7 +171,7 @@ class VeloraImeService : InputMethodService() {
                         setClips(emptyList())
                     }
                     onSwitchToKeyboard = { switchPanel(ActivePanel.KEYBOARD) }
-                }.also { panelContainer?.addView(it, panelLayoutParams) }
+                }.also { panelContainer?.addView(it, panelLayoutParamsForCurrentHeight()) }
     }
     private val clipboardPanelView: ClipboardPanelView by clipboardPanelViewDelegate
 
@@ -229,7 +229,7 @@ class VeloraImeService : InputMethodService() {
                     }
                     onSwitchToKeyboard = { switchPanel(ActivePanel.KEYBOARD) }
                     onBackspaceClicked = { handleKeyAction(-5, null) }
-                }.also { panelContainer?.addView(it, panelLayoutParams) }
+                }.also { panelContainer?.addView(it, panelLayoutParamsForCurrentHeight()) }
     }
     private val voicePanelView: IosVoicePanelView by voicePanelViewDelegate
 
@@ -256,7 +256,7 @@ class VeloraImeService : InputMethodService() {
                 ).apply {
                     applyTheme(keyboardView.theme)
                     visibility = View.GONE
-                }.also { panelContainer?.addView(it, panelLayoutParams) }
+                }.also { panelContainer?.addView(it, panelLayoutParamsForCurrentHeight()) }
     }
     private val paliPanelView: PaliPanelView by paliPanelViewDelegate
 
@@ -333,9 +333,79 @@ class VeloraImeService : InputMethodService() {
     private var lastKeyboardHeight = 0
     private val suggestionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var suggestionJob: Job? = null
+    private var panelPrewarmJob: Job? = null
     private var isHandlingKeyboardKey = false
     private var suggestionsScheduledDuringKeyHandling = false
     private var autoCapsUpdatedDuringKeyHandling = false
+
+    private fun panelLayoutParamsForCurrentHeight(): LinearLayout.LayoutParams =
+        LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            lastKeyboardHeight.takeIf { it > 0 } ?: LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+
+    /** Update panel geometry only when the measured keyboard height actually changes. */
+    private fun syncPanelHeight(panel: View) {
+        val height = lastKeyboardHeight
+        if (height <= 0) return
+        val params = panel.layoutParams ?: return
+        if (params.height != height) {
+            params.height = height
+            panel.layoutParams = params
+        }
+    }
+
+    private fun updateInitializedPanelHeights(height: Int) {
+        if (height <= 0) return
+        if (handwritingViewDelegate.isInitialized()) syncPanelHeight(handwritingView)
+        if (emojiPanelViewDelegate.isInitialized()) syncPanelHeight(emojiPanelView)
+        if (clipboardPanelViewDelegate.isInitialized()) syncPanelHeight(clipboardPanelView)
+        if (voicePanelViewDelegate.isInitialized()) syncPanelHeight(voicePanelView)
+        if (paliPanelViewDelegate.isInitialized()) syncPanelHeight(paliPanelView)
+    }
+
+    private fun ensureHandwritingPanel(): IosHandwritingView =
+        handwritingView.also(::syncPanelHeight)
+
+    private fun ensureEmojiPanel(): IosEmojiPanelView =
+        emojiPanelView.also {
+            if (it.layerType != View.LAYER_TYPE_HARDWARE) it.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            syncPanelHeight(it)
+        }
+
+    private fun ensureClipboardPanel(): ClipboardPanelView =
+        clipboardPanelView.also(::syncPanelHeight)
+
+    private fun ensureVoicePanel(): IosVoicePanelView =
+        voicePanelView.also(::syncPanelHeight)
+
+    private fun ensurePaliPanel(): PaliPanelView =
+        paliPanelView.also {
+            if (it.layerType != View.LAYER_TYPE_HARDWARE) it.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            syncPanelHeight(it)
+        }
+
+    /** Build secondary panels after the keyboard's first frame, one panel per idle slice. */
+    private fun schedulePanelPrewarm() {
+        panelPrewarmJob?.cancel()
+        panelPrewarmJob = suggestionScope.launch {
+            delay(250L)
+            if (!isActive || !::panelContainer.isInitialized) return@launch
+            ensureEmojiPanel()
+            delay(50L)
+            if (!isActive) return@launch
+            ensureClipboardPanel()
+            delay(50L)
+            if (!isActive) return@launch
+            ensurePaliPanel()
+            delay(50L)
+            if (!isActive) return@launch
+            ensureHandwritingPanel()
+            delay(50L)
+            if (!isActive) return@launch
+            ensureVoicePanel()
+        }
+    }
 
     // Measure actual IME window frame time on-device; this is telemetry, not a FPS guarantee.
     private var frameMetricsWindow: Window? = null
@@ -557,8 +627,6 @@ class VeloraImeService : InputMethodService() {
                     }
                     -102 -> {
                         lastHandwritingCommit = ""
-                        handwritingView.isMyanmarMode = isMyanmarActive
-                        handwritingView.clearCanvas()
                         switchPanel(ActivePanel.HANDWRITING)
                     }
                     -104 -> switchPanel(ActivePanel.CLIPBOARD)
@@ -666,7 +734,10 @@ class VeloraImeService : InputMethodService() {
         }
 
         keyboardView.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
-            if (view.height > 0) lastKeyboardHeight = view.height
+            if (view.height > 0 && view.height != lastKeyboardHeight) {
+                lastKeyboardHeight = view.height
+                updateInitializedPanelHeights(view.height)
+            }
         }
 
 
@@ -686,6 +757,7 @@ class VeloraImeService : InputMethodService() {
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
         container.addView(keyboardView, panelLayoutParams)
+        schedulePanelPrewarm()
         return container
     }
 
@@ -837,17 +909,18 @@ class VeloraImeService : InputMethodService() {
     }
 
     private fun switchPanel(target: ActivePanel) {
-        when (target) {
-            ActivePanel.HANDWRITING -> handwritingView
-            ActivePanel.EMOJI -> emojiPanelView
-            ActivePanel.CLIPBOARD -> clipboardPanelView
-            ActivePanel.VOICE -> voicePanelView
-            ActivePanel.PALI -> paliPanelView
-            ActivePanel.KEYBOARD -> Unit
+        // Construct only the requested panel; idle pre-warming handles the rest.
+        val targetPanelView: View? = when (target) {
+            ActivePanel.HANDWRITING -> ensureHandwritingPanel()
+            ActivePanel.EMOJI -> ensureEmojiPanel()
+            ActivePanel.CLIPBOARD -> ensureClipboardPanel()
+            ActivePanel.VOICE -> ensureVoicePanel()
+            ActivePanel.PALI -> ensurePaliPanel()
+            ActivePanel.KEYBOARD -> null
         }
+
         MyanmarComposer.commitActiveSyllable(currentInputConnection)
         // Voice finalization replaces its active partial composition asynchronously.
-        // Let its final callback commit/finish; other panels can be finalized immediately.
         if (currentPanel != ActivePanel.VOICE || target == ActivePanel.VOICE) {
             currentInputConnection?.finishComposingText()
         }
@@ -864,38 +937,33 @@ class VeloraImeService : InputMethodService() {
                 naraSarEngine.scheduleIdleUnload()
             }
 
-            val measuredKeyboardHeight = if (::keyboardView.isInitialized) {
-                keyboardView.height.takeIf { it > 0 }
-                    ?: keyboardView.measuredHeight.takeIf { it > 0 }
-                    ?: lastKeyboardHeight
-            } else 0
-            if (measuredKeyboardHeight > 0) lastKeyboardHeight = measuredKeyboardHeight
+            val measuredKeyboardHeight = keyboardView.height.takeIf { it > 0 }
+                ?: keyboardView.measuredHeight.takeIf { it > 0 }
+                ?: lastKeyboardHeight
+            if (measuredKeyboardHeight > 0 && measuredKeyboardHeight != lastKeyboardHeight) {
+                lastKeyboardHeight = measuredKeyboardHeight
+                updateInitializedPanelHeights(measuredKeyboardHeight)
+            }
 
             currentPanel = target
             keyboardView.visibility = if (target == ActivePanel.KEYBOARD) View.VISIBLE else View.GONE
-            handwritingView.visibility = if (target == ActivePanel.HANDWRITING) View.VISIBLE else View.GONE
-            emojiPanelView.visibility = if (target == ActivePanel.EMOJI) View.VISIBLE else View.GONE
-            clipboardPanelView.visibility = if (target == ActivePanel.CLIPBOARD) View.VISIBLE else View.GONE
-            voicePanelView.visibility = if (target == ActivePanel.VOICE) View.VISIBLE else View.GONE
-            paliPanelView.visibility = if (target == ActivePanel.PALI) View.VISIBLE else View.GONE
-
-            val activePanelView: View? = when (target) {
-                ActivePanel.HANDWRITING -> handwritingView
-                ActivePanel.EMOJI -> emojiPanelView
-                ActivePanel.CLIPBOARD -> clipboardPanelView
-                ActivePanel.VOICE -> voicePanelView
-                ActivePanel.PALI -> paliPanelView
-                ActivePanel.KEYBOARD -> null
+            if (handwritingViewDelegate.isInitialized()) {
+                handwritingView.visibility = if (target == ActivePanel.HANDWRITING) View.VISIBLE else View.GONE
             }
-            if (target == ActivePanel.VOICE && lastKeyboardHeight > 0) {
-                voicePanelView.layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, lastKeyboardHeight
-                )
-            } else if (target != ActivePanel.KEYBOARD && lastKeyboardHeight > 0) {
-                activePanelView?.layoutParams = activePanelView?.layoutParams?.apply {
-                    height = lastKeyboardHeight
-                }
+            if (emojiPanelViewDelegate.isInitialized()) {
+                emojiPanelView.visibility = if (target == ActivePanel.EMOJI) View.VISIBLE else View.GONE
             }
+            if (clipboardPanelViewDelegate.isInitialized()) {
+                clipboardPanelView.visibility = if (target == ActivePanel.CLIPBOARD) View.VISIBLE else View.GONE
+            }
+            if (voicePanelViewDelegate.isInitialized()) {
+                voicePanelView.visibility = if (target == ActivePanel.VOICE) View.VISIBLE else View.GONE
+            }
+            if (paliPanelViewDelegate.isInitialized()) {
+                paliPanelView.visibility = if (target == ActivePanel.PALI) View.VISIBLE else View.GONE
+            }
+            targetPanelView?.visibility = View.VISIBLE
+            targetPanelView?.let(::syncPanelHeight)
 
             when (target) {
                 ActivePanel.KEYBOARD -> {
@@ -916,9 +984,9 @@ class VeloraImeService : InputMethodService() {
                     voicePanelView.setListeningState(false, com.velora.keyboard.i18n.AppStrings.text(this, "voice_idle_prompt"))
                     checkVoiceModelWhenPanelOpens()
                 }
-                ActivePanel.PALI -> paliPanelView.applyTheme(keyboardView.theme)
+                ActivePanel.PALI -> Unit
             }
-            applyCurrentTheme()
+            // Panel themes are applied on creation and from keyboardView.onThemeChanged.
         }
     }
 
@@ -1258,9 +1326,8 @@ class VeloraImeService : InputMethodService() {
             -108 -> switchPanel(ActivePanel.PALI)
             -102 -> {
                 lastHandwritingCommit = ""
-                handwritingView.isMyanmarMode = isMyanmarActive
-                handwritingView.clearCanvas()
                 switchPanel(ActivePanel.HANDWRITING)
+                handwritingView.clearCanvas()
             }
             -103 -> switchPanel(ActivePanel.EMOJI)
             -104 -> switchPanel(ActivePanel.CLIPBOARD)
@@ -1288,7 +1355,9 @@ class VeloraImeService : InputMethodService() {
                 isSymbolsActive = false
                 isMyanmarActive = nextLayout == "my_mm_ios"
                 applyActiveLayout("LANGUAGE_LAYOUT_TOGGLE")
-                handwritingView.isMyanmarMode = isMyanmarActive
+                if (handwritingViewDelegate.isInitialized()) {
+                    handwritingView.isMyanmarMode = isMyanmarActive
+                }
                 updateSuggestions()
             }
             -202 -> {
@@ -1458,7 +1527,7 @@ class VeloraImeService : InputMethodService() {
             try {
                 // Keep prediction/candidate work off the immediate key-commit path.
                 // A short debounce coalesces rapid typing into one background update.
-                delay(35L)
+                delay(16L)
                 if (currentPanel != ActivePanel.KEYBOARD || !::keyboardView.isInitialized) return@launch
                 if (isPasswordInput) {
                     keyboardView.showSuggestions(emptyList(), hasActiveTyping = false, forceSuggestions = true)
@@ -1466,7 +1535,7 @@ class VeloraImeService : InputMethodService() {
                 }
 
                 // InputConnection is an IME/UI-thread API; capture editor text before switching.
-                val before = currentInputConnection?.getTextBeforeCursor(48, 0)?.toString().orEmpty()
+                val before = currentInputConnection?.getTextBeforeCursor(24, 0)?.toString().orEmpty()
                 val currentPrefix = suggestionEngine.extractCurrentWord(before)
                 val myanmarSnapshot = isMyanmarActive
                 val symbolsSnapshot = isSymbolsActive
@@ -1568,6 +1637,7 @@ class VeloraImeService : InputMethodService() {
     override fun onDestroy() {
         releaseFrameMetricsCollection()
         suggestionJob?.cancel()
+        panelPrewarmJob?.cancel()
         suggestionScope.cancel()
         if (::suggestionEngine.isInitialized) suggestionEngine.close()
         getSharedPreferences("velora_keyboard_prefs", MODE_PRIVATE)
