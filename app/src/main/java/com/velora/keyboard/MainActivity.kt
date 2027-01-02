@@ -322,6 +322,53 @@ class MainActivity : Activity() {
         val phraseInput = createInput(AppStrings.text(this, "custom_words_phrase_hint"), multiline = true)
         content.addView(phraseInput, LinearLayout.LayoutParams(-1, -2))
 
+        val entriesContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        fun refreshEntries() {
+            entriesContainer.removeAllViews()
+            val entries = manager.listEntries()
+            if (entries.isEmpty()) {
+                entriesContainer.addView(TextView(this).apply {
+                    text = AppStrings.text(this@MainActivity, "custom_words_empty")
+                    textSize = 12f
+                    setTextColor(Color.parseColor("#94A3B8"))
+                    setPadding(0, dp(8), 0, dp(8))
+                })
+                return
+            }
+            entries.forEach { entry ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(5), 0, dp(5))
+                }
+                val languageLabel = when (entry.language) {
+                    CustomDictionaryManager.LANGUAGE_PALI -> AppStrings.text(this@MainActivity, "custom_words_language_pali")
+                    CustomDictionaryManager.LANGUAGE_ENGLISH -> AppStrings.text(this@MainActivity, "custom_words_language_en")
+                    else -> AppStrings.text(this@MainActivity, "custom_words_language_my")
+                }
+                row.addView(TextView(this).apply {
+                    text = "$languageLabel · ${entry.key}  →  ${entry.phrase}"
+                    textSize = 12f
+                    setTextColor(Color.parseColor("#E2E8F0"))
+                    maxLines = 3
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(Button(this).apply {
+                    text = AppStrings.text(this@MainActivity, "custom_words_delete")
+                    textSize = 9f
+                    setOnClickListener {
+                        manager.delete(entry.key, entry.language)
+                        refreshEntries()
+                    }
+                }, LinearLayout.LayoutParams(-2, dp(38)))
+                entriesContainer.addView(row)
+                entriesContainer.addView(View(this).apply {
+                    setBackgroundColor(Color.parseColor("#26364B"))
+                }, LinearLayout.LayoutParams(-1, dp(1)))
+            }
+        }
+
         val addButton = Button(this).apply {
             text = AppStrings.text(this@MainActivity, "custom_words_add")
             setOnClickListener {
@@ -396,56 +443,10 @@ class MainActivity : Activity() {
         content.addView(transferRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
 
         addLabel(AppStrings.text(this, "custom_words_title"))
-        val entriesContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
         content.addView(entriesContainer, LinearLayout.LayoutParams(-1, -2))
         fun refreshEntries() {
             entriesContainer.removeAllViews()
-            val entries = manager.listEntries()
-            if (entries.isEmpty()) {
-                entriesContainer.addView(TextView(this).apply {
-                    text = AppStrings.text(this@MainActivity, "custom_words_empty")
-                    textSize = 12f
-                    setTextColor(Color.parseColor("#94A3B8"))
-                    setPadding(0, dp(8), 0, dp(8))
-                })
-                return
-            }
-            entries.forEach { entry ->
-                val row = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(0, dp(5), 0, dp(5))
-                }
-                val languageLabel = when (entry.language) {
-                    CustomDictionaryManager.LANGUAGE_PALI -> AppStrings.text(this@MainActivity, "custom_words_language_pali")
-                    CustomDictionaryManager.LANGUAGE_ENGLISH -> AppStrings.text(this@MainActivity, "custom_words_language_en")
-                    else -> AppStrings.text(this@MainActivity, "custom_words_language_my")
-                }
-                row.addView(TextView(this).apply {
-                    text = "$languageLabel · ${entry.key}  →  ${entry.phrase}"
-                    textSize = 12f
-                    setTextColor(Color.parseColor("#E2E8F0"))
-                    maxLines = 3
-                }, LinearLayout.LayoutParams(0, -2, 1f))
-                row.addView(Button(this).apply {
-                    text = AppStrings.text(this@MainActivity, "custom_words_delete")
-                    textSize = 9f
-                    setOnClickListener {
-                        manager.delete(entry.key, entry.language)
-                        refreshEntries()
-                    }
-                }, LinearLayout.LayoutParams(-2, dp(38)))
-                entriesContainer.addView(row)
-                entriesContainer.addView(View(this).apply {
-                    setBackgroundColor(Color.parseColor("#26364B"))
-                }, LinearLayout.LayoutParams(-1, dp(1)))
-            }
-        }
-
-        typeSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+            val entries = manager.listE    override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
             override fun onItemSelected(
                 parent: android.widget.AdapterView<*>?,
                 view: View?,
