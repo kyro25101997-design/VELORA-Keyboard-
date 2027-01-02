@@ -622,6 +622,8 @@ class IosKeyboardView @JvmOverloads constructor(
     }
 
     private fun getKeyLabelTextSize(label: String, longLabel: Boolean): Float {
+        // Keep ိ and ီ aligned with regular key labels instead of enlarging them as small marks.
+        if (label == "\u102D" || label == "\u102E") return if (isLandscape) 18f else 21f
         if (isMyanmarSmallMarkLabel(label)) return if (isLandscape) 20f else 25f
         // ၎င်း is a long shifted label; keep it visually balanced in both orientations.
         if (label == "၎င်း") return if (isLandscape) 17f else 19f
@@ -732,8 +734,8 @@ class IosKeyboardView @JvmOverloads constructor(
         val heightScale = if (isTallMedial && ink.height() > maxMarkInkHeight && ink.height() > 0) {
             maxMarkInkHeight / ink.height().toFloat()
         } else 1f
-        val medialScale = if (rawText == "\u103C") 0.85f else 1f
-        val scaleFactor = min(min(widthScale, heightScale), medialScale)
+        // Do not shrink ြ independently; let the glyph's measured bounds control fitting.
+        val scaleFactor = min(widthScale, heightScale)
         val drawX = targetRect.centerX() - ink.exactCenterX() * scaleFactor
         val previousSize = paint.textSize
         paint.textSize = baseTextSize * scaleFactor
