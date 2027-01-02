@@ -5,7 +5,6 @@ import android.content.Context
 import android.os.Build
 import android.os.Debug
 import android.os.Process
-import org.json.JSONArray
 import java.io.File
 import java.io.FileOutputStream
 import java.io.PrintWriter
@@ -94,6 +93,7 @@ object ErrorDiagnosticLogger {
             val block = buildString {
                 append("========== $stamp [$category] ==========\n")
                 append(message).append('\n')
+                append(memorySnapshot()).append('\n')
                 if (error != null) {
                     append("Exception: ${error.javaClass.name}\n")
                     append("Message: ${error.message ?: "(no message)"}\n")
