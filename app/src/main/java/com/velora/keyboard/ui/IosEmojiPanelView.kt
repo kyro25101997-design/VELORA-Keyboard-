@@ -760,6 +760,14 @@ class IosEmojiPanelView @JvmOverloads constructor(
         }
     }
 
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        try {
+            super.onLayout(changed, left, top, right, bottom)
+        } catch (error: RuntimeException) {
+            ErrorDiagnosticLogger.logUi("Emoji RecyclerView layout failed", error)
+        }
+    }
+
     private fun LinearLayout.childrenSequence(): Sequence<View> =
         (0 until childCount).asSequence().mapNotNull { getChildAt(it) }
 
