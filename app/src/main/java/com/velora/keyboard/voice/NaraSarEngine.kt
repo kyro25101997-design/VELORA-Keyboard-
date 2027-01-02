@@ -44,7 +44,9 @@ class NaraSarEngine(private val context: Context) {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val idleUnloadRunnable = Runnable { unloadIfIdle() }
+    private val idleUnloadRunnable = Runnable {
+        engineScope.launch(Dispatchers.IO) { unloadIfIdle() }
+    }
     /**
      * Nara SAR files are stored independently from ML Kit's managed handwriting model.
      * Public location: Download/VELORA_Voice_Model/
@@ -282,7 +284,10 @@ class NaraSarEngine(private val context: Context) {
         // until ONNX inference and decoding have fully completed.
         isTranscribing = true
         stopRecorder()
-        val samples = synchronized(sampleLock) { recordedSamples.toFloatArray() }
+        // Copy once for inference, then release the boxed Float list immediately.
+        val samples = synchronized(sampleLock) {
+            recordedSamples.toFloatArray().also { recordedSamples.clear() }
+        }
         try {
             engineScope.launch(Dispatchers.Default) {
                 try {
@@ -294,6 +299,7 @@ class NaraSarEngine(private val context: Context) {
                     Log.e(TAG, "Transcription failed", error)
                     postMain { onError("VOICE_TRANSCRIPTION_FAILED") }
                 } finally {
+                    samples.fill(0f)
                     isTranscribing = false
                     scheduleIdleUnload()
                 }
