@@ -92,7 +92,13 @@ internal fun commitHandwritingCandidateAtomically(
     try {
         if (hasActiveComposingPreview) {
             if (selectedWord != lastComposingPreviewText) {
-                ic.setComposingText(selectedWord, 1)
+                // Replace the preview only when the selected candidate differs.
+                // If the editor rejects the composing update, commitText still
+                // replaces the active composing span atomically.
+                if (!ic.setComposingText(selectedWord, 1)) {
+                    ic.commitText(selectedWord, 1)
+                    return false
+                }
             }
             // If the candidate matches the visible preview, finishing alone
             // finalizes it in place and avoids HyperOS editor duplication.
