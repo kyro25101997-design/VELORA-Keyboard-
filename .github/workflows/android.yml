@@ -36,7 +36,7 @@ jobs:
             velora-dictionary-sources-${{ runner.os }}-
 
       - name: Install Hugging Face dataset loader
-        run: python -m pip install --disable-pip-version-check "datasets==3.3.2" "gdown==5.2.0"
+        run: python -m pip install -q --disable-pip-version-check "datasets==3.3.2" "gdown==5.2.0"
 
       - name: Build and verify complete SQLite dictionaries
         env:
@@ -63,9 +63,14 @@ jobs:
           print(f"CI_SQLITE_INTEGRITY={integrity}")
           print(f"CI_SQLITE_MY_WORDS={counts.get('my', 0)}")
           print(f"CI_SQLITE_PALI_WORDS={counts.get('pali', 0)}")
-          print(f"CI_SQLITE_TOTAL_WORDS={sum(counts.values())}")
+          total_words = sum(counts.values())
+          print(f"CI_SQLITE_TOTAL_WORDS={total_words}")
           if integrity != "ok" or not counts.get("my") or not counts.get("pali"):
               raise SystemExit("ERROR: SQLite dictionary verification failed")
+          if total_words < 100_000:
+              raise SystemExit(
+                  f"ERROR: velora_dict.db has only {total_words:,} rows; minimum is 100,000"
+              )
           PY
           # Full text dictionaries are build inputs only; keep the APK lean.
           rm -f app/src/main/assets/dict/my_mm_words_full.txt
