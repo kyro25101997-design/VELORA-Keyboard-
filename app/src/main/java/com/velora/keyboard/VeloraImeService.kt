@@ -1560,7 +1560,7 @@ class VeloraImeService : InputMethodService() {
             if (currentPanel != ActivePanel.VOICE && ::naraSarEngine.isInitialized &&
                 !naraSarEngine.isBusyForModelUpdate()
             ) {
-                naraSarEngine.unloadIfIdle()
+                suggestionScope.launch(Dispatchers.IO) { naraSarEngine.unloadIfIdle() }
             }
         }
     }
