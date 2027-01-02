@@ -271,11 +271,7 @@ class IosKeyboardView @JvmOverloads constructor(
             if (textKey) {
                 val wideGlyph = label == "ဋ္ဌ" || label == "၎င်း" || label == "ဏ္ဍ" || label == "စ္စ" || label == "ဂ္ဂ"
                 val longLabel = label.length > 2 && !wideGlyph
-                val size = if (isLandscape) {
-                    if (longLabel) 17f else 18f
-                } else {
-                    if (longLabel) 14f else 21f
-                }
+                val size = getKeyLabelTextSize(label, longLabel)
                 textPaint.typeface = keyTypeface
                 textPaint.textSize = size * density
                 placement = buildTextPlacement(label, faceRect, textPaint)
@@ -338,7 +334,7 @@ class IosKeyboardView @JvmOverloads constructor(
                     val label = getDisplayLabel(key)
                     val wideGlyph = label == "ဋ္ဌ" || label == "၎င်း" || label == "ဏ္ဍ" || label == "စ္စ" || label == "ဂ္ဂ"
                     val longLabel = label.length > 2 && !wideGlyph
-                    val size = if (isLandscape) { if (longLabel) 17f else 18f } else { if (longLabel) 14f else 21f }
+                    val size = getKeyLabelTextSize(label, longLabel)
                     textPaint.typeface = keyTypeface
                     textPaint.textSize = size * density
                     drawKeyLabel(canvas, label, faceRect, theme.textColor, size * density)
@@ -585,6 +581,26 @@ class IosKeyboardView @JvmOverloads constructor(
             android.view.inputmethod.EditorInfo.IME_ACTION_SEND -> if (AppStrings.isMyanmarUi(context)) "ပို့ရန်" else "Send"
             android.view.inputmethod.EditorInfo.IME_ACTION_DONE -> if (AppStrings.isMyanmarUi(context)) "ပြီးပါပြီ" else "Done"
             else -> ""
+        }
+    }
+
+    /**
+     * Myanmar combining marks have smaller visible ink bounds in Pyidaungsu
+     * than consonant glyphs. Give the 13 dedicated mark keys a modest boost.
+     */
+    private fun isMyanmarSmallMarkLabel(label: String): Boolean = when (label) {
+        "\u102E", "\u1032", "\u103E", "\u1004\u103A\u1039",
+        "\u103D", "\u103D\u103E", "\u102D", "\u103A",
+        "\u1037", "\u103C", "\u1036", "\u102F", "\u1030" -> true
+        else -> false
+    }
+
+    private fun getKeyLabelTextSize(label: String, longLabel: Boolean): Float {
+        if (isMyanmarSmallMarkLabel(label)) return if (isLandscape) 20f else 25f
+        return if (isLandscape) {
+            if (longLabel) 17f else 18f
+        } else {
+            if (longLabel) 14f else 21f
         }
     }
 
