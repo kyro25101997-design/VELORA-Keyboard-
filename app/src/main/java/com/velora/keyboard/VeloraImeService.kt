@@ -1074,13 +1074,11 @@ class VeloraImeService : InputMethodService() {
             if (::naraSarEngine.isInitialized) naraSarEngine.cancelIdleUnload()
         }
         if (leavingHandwriting && handwritingViewDelegate.isInitialized()) {
-            // Invalidate in-flight ML Kit results before finalizing and leaving the panel.
-            handwritingView.invalidateRecognitionRequests()
-            handwritingView.commitCurrentCandidateOnce()
+            // The service owns the only candidate commit when leaving handwriting.
+            finalizeHandwritingForKeyAction()
         }
         MyanmarComposer.commitActiveSyllable(currentInputConnection)
         if (leavingHandwriting && handwritingViewDelegate.isInitialized()) {
-            handwritingView.clearCanvas()
             lastHandwritingCommit = ""
             scheduleHandwritingIdleUnload(adaptiveModelIdleTimeoutMs)
         } else if (currentPanel != ActivePanel.VOICE || target == ActivePanel.VOICE) {
@@ -1696,12 +1694,25 @@ class VeloraImeService : InputMethodService() {
         updateEnglishAutoCaps()
     }
 
+    private fun finalizeHandwritingForKeyAction() {
+        if (currentPanel != ActivePanel.HANDWRITING || !handwritingViewDelegate.isInitialized()) return
+        // Invalidate pending recognitions before consuming the current candidate.
+        handwritingView.invalidateRecognitionRequests()
+        handwritingView.commitCurrentCandidateOnce()
+        // The InputConnection preview has already been finalized by onTextCommitted.
+        // Do not emit an empty preview, which could clear text in the host editor.
+        handwritingView.clearCanvas(notifyPreview = false)
+    }
+
     private fun handleKeyAction(code: Int, label: String?) {
         if (code != -106) {
             val ic = currentInputConnection ?: run {
                 ErrorDiagnosticLogger.logTouch("InputConnection is null on key code=$code")
                 return
             }
+        }
+        if (code == 32 || code == 10 || code == -5) {
+            finalizeHandwritingForKeyAction()
         }
         FeedbackManager.performKeyFeedback(this, if (handwritingViewDelegate.isInitialized()) handwritingView else null, code)
         if (code != 32) lastSpaceTapTime = 0L
