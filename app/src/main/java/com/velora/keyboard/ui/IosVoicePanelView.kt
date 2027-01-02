@@ -140,6 +140,8 @@ class IosVoicePanelView @JvmOverloads constructor(
             textSize = 12f
             gravity = Gravity.CENTER
             maxLines = 2
+            includeFontPadding = false
+            setPadding(0, dp(2), 0, dp(2))
             visibility = View.GONE
         }
         timerText = TextView(context).apply {
@@ -157,9 +159,9 @@ class IosVoicePanelView @JvmOverloads constructor(
             setPadding((8f * density).toInt(), (4f * density).toInt(), (8f * density).toInt(), (4f * density).toInt())
         }
         waveView = AudioWaveformView(context).apply {
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (36f * density).toInt()).apply {
-                topMargin = (4f * density).toInt()
-                bottomMargin = (4f * density).toInt()
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(22)).apply {
+                topMargin = dp(2)
+                bottomMargin = dp(2)
             }
         }
         micContainer = FrameLayout(context).apply {
@@ -188,7 +190,9 @@ class IosVoicePanelView @JvmOverloads constructor(
             textSize = 11.5f
             gravity = Gravity.CENTER
             maxLines = 2
-            setPadding(0, (4f * density).toInt(), 0, (4f * density).toInt())
+            includeFontPadding = false
+            setPadding(0, 0, 0, 0)
+            visibility = View.VISIBLE
         }
         val bottomRow = LinearLayout(context).apply {
             orientation = HORIZONTAL
@@ -247,7 +251,8 @@ class IosVoicePanelView @JvmOverloads constructor(
             text = label
             textSize = 11f
             gravity = Gravity.CENTER
-            setTextColor(0xFFE8EEF8.toInt())
+            setTextColor(currentTheme.textColor)
+            includeFontPadding = false
             background = GradientDrawable().apply {
                 cornerRadius = 18f * density
                 setColor(0x332E3B50)
@@ -282,9 +287,17 @@ class IosVoicePanelView @JvmOverloads constructor(
             gravity = Gravity.CENTER
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
         }
+        val micContentContainer = LinearLayout(context).apply {
+            orientation = VERTICAL
+            gravity = Gravity.CENTER
+            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+            addView(micContainer, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+            addView(creditText, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(4)
+            })
+        }
         centerMicContainer.addView(waveView)
-        centerMicContainer.addView(micContainer)
-        centerMicContainer.addView(creditText)
+        centerMicContainer.addView(micContentContainer)
 
         // Reserve the action controls and bottom bar outside the weighted center area.
         controlsRow.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
@@ -368,9 +381,9 @@ class IosVoicePanelView @JvmOverloads constructor(
         if (h <= 0) return
 
         val panelHeightDp = h / density
-        val scale = (panelHeightDp / 240f).coerceIn(0.78f, 1.08f)
-        val micSize = (h * 0.24f).toInt().coerceIn(dp(44), dp(68))
-        val micFrameSize = micSize + dp(12)
+        val scale = (panelHeightDp / 240f).coerceIn(0.80f, 1.04f)
+        val micSize = (dp(56) * scale).toInt().coerceIn(dp(44), dp(64))
+        val micFrameSize = micSize
 
         (micContainer.layoutParams as? LayoutParams)?.let { params ->
             if (params.width != micFrameSize || params.height != micFrameSize) {
@@ -387,11 +400,12 @@ class IosVoicePanelView @JvmOverloads constructor(
             }
         }
 
-        creditText.textSize = (11f + scale * 1.8f).coerceIn(11f, 13f)
-        creditText.setPadding(0, (dp(4) * scale).toInt(), 0, (dp(4) * scale).toInt())
+        creditText.textSize = 11.5f
+        creditText.includeFontPadding = false
+        creditText.setPadding(0, 0, 0, 0)
         waveView.layoutParams?.let { params ->
-            val waveHeight = (dp(36) * scale).toInt().coerceAtLeast(dp(24))
-            val margin = (dp(4) * scale).toInt()
+            val waveHeight = (dp(22) * scale).toInt().coerceIn(dp(16), dp(28))
+            val margin = (dp(2) * scale).toInt()
             if (params.height != waveHeight || (params as? LayoutParams)?.topMargin != margin ||
                 (params as? LayoutParams)?.bottomMargin != margin) {
                 params.height = waveHeight
@@ -402,15 +416,18 @@ class IosVoicePanelView @JvmOverloads constructor(
                 waveView.layoutParams = params
             }
         }
-        statusText.textSize = (11f + scale).coerceIn(11f, 13f)
+        statusText.textSize = (10.5f + ((scale - 0.80f) / 0.24f) * 2f).coerceIn(10.5f, 12.5f)
+        statusText.maxLines = 2
+        statusText.includeFontPadding = false
         timerText.textSize = (11f + scale).coerceIn(11f, 12f)
-        (getChildAt(1)?.layoutParams as? LayoutParams)?.let { params ->
-            val top = (dp(6) * scale).toInt()
+        (getChildAt(0)?.layoutParams as? LayoutParams)?.let { params ->
+            val top = (dp(10) * scale).toInt()
             if (params.topMargin != top) {
                 params.topMargin = top
-                getChildAt(1).layoutParams = params
+                getChildAt(0).layoutParams = params
             }
         }
+        getChildAt(0)?.setPadding(0, dp(2 * scale), 0, dp(2 * scale))
         for (index in 0 until controlsRow.childCount) {
             (controlsRow.getChildAt(index) as? TextView)?.let { button ->
                 button.textSize = (10f + scale).coerceIn(10f, 11f)
@@ -778,6 +795,7 @@ class IosVoicePanelView @JvmOverloads constructor(
         }
         orbView.setState(listening, paused, finalizing)
         orbView.setThemeColors(circleColor, currentTheme.dividerColor)
+        creditText.visibility = if (!listening && !paused && !finalizing) View.VISIBLE else View.GONE
         micContainer.invalidate()
     }
 
@@ -799,6 +817,10 @@ class IosVoicePanelView @JvmOverloads constructor(
         timerText.setTextColor(theme.hintTextColor)
         creditText.setTextColor(theme.hintTextColor)
         creditText.alpha = 0.8f
+        for (button in listOf(cancelButton, pauseButton, finishButton)) {
+            button.setTextColor(theme.textColor)
+            button.alpha = if (button.isEnabled) 1f else 0.45f
+        }
         micButton.setImageDrawable(KeyIconRenderer.createIconDrawable(context, -105, theme.actionReturnTextColor, 28f))
         waveView.setBarColor(theme.actionReturnBgColor, theme.dividerColor)
         orbView.setThemeColors(theme.actionReturnBgColor, theme.dividerColor)
