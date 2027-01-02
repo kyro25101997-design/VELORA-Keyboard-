@@ -45,6 +45,7 @@ class IosKeyboardView @JvmOverloads constructor(
                 LinearGradient(0f, 0f, 0f, height.toFloat(), value.bgColor, value.bgGradientEndColor, Shader.TileMode.CLAMP)
             } else null
             invalidateStaticLayer()
+            invalidateTopBarLayer()
             pressedKey?.let(::preparePressedKeyShaders)
             previewKey?.let(::preparePreviewBubble)
             activePopupKey?.let(::calculatePopupBounds)
@@ -162,6 +163,9 @@ class IosKeyboardView @JvmOverloads constructor(
     private var popupBorderShader: LinearGradient? = null
     private var staticLayerBitmap: Bitmap? = null
     private var staticLayerCanvas: Canvas? = null
+    private var topBarLayerBitmap: Bitmap? = null
+    private var topBarLayerCanvas: Canvas? = null
+    private var isTopBarLayerDirty = true
     private var isStaticLayerDirty = true
     private var staticLayerValid = false
     private val cachedTextWidths = HashMap<String, FloatArray>(96)
@@ -348,7 +352,6 @@ class IosKeyboardView @JvmOverloads constructor(
                     faceRect.right - 3f * density, faceRect.top + 8.5f * density, hintPaint)
             }
         }
-        if (isToolbarVisible) drawTopBar(canvas)
     }
 
     // Keep background, key fills and glass highlights on separate Paint instances.
@@ -488,6 +491,7 @@ class IosKeyboardView @JvmOverloads constructor(
             null
         }
         invalidateStaticLayer()
+        invalidateTopBarLayer()
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -765,7 +769,10 @@ class IosKeyboardView @JvmOverloads constructor(
             if (staticLayerValid && bitmap != null) {
                 canvas.drawBitmap(bitmap, 0f, 0f, null)
             }
-            if (!isToolbarVisible) drawTopBar(canvas)
+            ensureTopBarLayer()
+            val topBarBitmap = topBarLayerBitmap
+            if (topBarBitmap != null) canvas.drawBitmap(topBarBitmap, 0f, 0f, null)
+            else drawTopBar(canvas)
             pressedKey?.let { key ->
                 if (!isShifted || !key.hideWhenShifted) {
                     drawKeyCap(canvas, key, key.rect, true, isShifted || isCapsLock)
@@ -1170,7 +1177,7 @@ class IosKeyboardView @JvmOverloads constructor(
         isToolbarForced = true
         if (!isToolbarVisible) {
             isToolbarVisible = true
-            invalidateStaticLayer()
+            invalidateTopBarLayer()
         }
         invalidate()
     }
@@ -1180,14 +1187,51 @@ class IosKeyboardView @JvmOverloads constructor(
         hasActiveTyping: Boolean,
         forceSuggestions: Boolean = false
     ) {
-        currentWords = words.take(3)
+        val nextWords = words.take(3)
+        if (currentWords != nextWords) {
+            currentWords = nextWords
+            invalidateTopBarLayer()
+        }
         if (forceSuggestions) isToolbarForced = false
         val nextToolbarVisible = !(hasActiveTyping || forceSuggestions) || isToolbarForced
         if (isToolbarVisible != nextToolbarVisible) {
             isToolbarVisible = nextToolbarVisible
-            invalidateStaticLayer()
+            invalidateTopBarLayer()
         }
         invalidate()
+    }
+
+    private fun invalidateTopBarLayer() {
+        isTopBarLayerDirty = true
+    }
+
+    /** Cache top-bar text/icons separately from the frequently redrawn key layer. */
+    private fun ensureTopBarLayer() {
+        if (!isTopBarLayerDirty || width <= 0 || topBarHeight <= 0f) return
+        val bitmapWidth = width
+        val bitmapHeight = topBarHeight.toInt().coerceAtLeast(1)
+        try {
+            var bitmap = topBarLayerBitmap
+            if (bitmap == null || bitmap.isRecycled || bitmap.width != bitmapWidth || bitmap.height != bitmapHeight) {
+                bitmap?.recycle()
+                bitmap = Bitmap.createBitmap(bitmapWidth, bitmapHeight, Bitmap.Config.ARGB_8888)
+                topBarLayerBitmap = bitmap
+                topBarLayerCanvas = Canvas(bitmap)
+            }
+            val layerCanvas = topBarLayerCanvas ?: Canvas(bitmap).also { topBarLayerCanvas = it }
+            drawTopBar(layerCanvas)
+            isTopBarLayerDirty = false
+        } catch (_: OutOfMemoryError) {
+            topBarLayerBitmap?.recycle()
+            topBarLayerBitmap = null
+            topBarLayerCanvas = null
+            isTopBarLayerDirty = true
+        } catch (_: RuntimeException) {
+            topBarLayerBitmap?.recycle()
+            topBarLayerBitmap = null
+            topBarLayerCanvas = null
+            isTopBarLayerDirty = true
+        }
     }
 
     private fun findTopBarTarget(x: Float): Int {
@@ -1728,6 +1772,10 @@ class IosKeyboardView @JvmOverloads constructor(
         staticLayerBitmap = null
         staticLayerCanvas = null
         staticLayerValid = false
+        topBarLayerBitmap?.recycle()
+        topBarLayerBitmap = null
+        topBarLayerCanvas = null
+        isTopBarLayerDirty = true
         super.onDetachedFromWindow()
     }
 }
