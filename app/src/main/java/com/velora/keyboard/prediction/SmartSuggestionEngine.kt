@@ -18,6 +18,7 @@ import java.util.concurrent.TimeUnit
 class SmartSuggestionEngine(private val context: Context) {
 
     private val userPrefs = context.getSharedPreferences("velora_user_dict", Context.MODE_PRIVATE)
+    private val customDictionaryManager = CustomDictionaryManager(context.applicationContext)
     private val userWordCounts = mutableMapOf<String, Int>()
     private val userBigramCounts = mutableMapOf<String, Int>()
 
@@ -192,6 +193,7 @@ class SmartSuggestionEngine(private val context: Context) {
         }.map { it.key }
 
         val combined = LinkedHashSet<String>()
+        combined.addAll(customDictionaryManager.match(cleanPrefix, isMyanmar, limit).map { it.phrase })
         combined.addAll(learned)
 
         if (isMyanmar) {
@@ -321,11 +323,15 @@ class SmartSuggestionEngine(private val context: Context) {
             // The executor may already be shutting down; no further writes are scheduled.
         }
         learningSaveExecutor.shutdown()
+        customDictionaryManager.close()
         if (sqliteIndexDelegate.isInitialized()) sqliteIndex.close()
     }
 
     fun isEnglishPaliTranslation(englishPrefix: String, paliCandidate: String): Boolean =
         englishPaliDictionary.isTranslation(englishPrefix, paliCandidate)
+
+    fun isCustomCandidate(prefix: String, candidate: String, isMyanmar: Boolean): Boolean =
+        customDictionaryManager.isCustomCandidate(prefix, candidate, isMyanmar)
 
     fun isSpellingCorrection(prefix: String, candidate: String, isMyanmar: Boolean): Boolean =
         getSpellingSuggestions(prefix, isMyanmar, 8).contains(candidate)

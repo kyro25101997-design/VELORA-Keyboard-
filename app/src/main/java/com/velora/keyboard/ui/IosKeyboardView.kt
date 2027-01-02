@@ -69,7 +69,6 @@ class IosKeyboardView @JvmOverloads constructor(
     var layoutSpec: KeyboardLayoutSpec? = null
         set(value) {
             field = value
-            invalidateStaticLayer(rebuildNow = false)
             currentLoadedLayoutId = value?.id ?: currentLoadedLayoutId
             pressedKey = null
             activePopupKey = null
@@ -77,6 +76,10 @@ class IosKeyboardView @JvmOverloads constructor(
             pressedTextPlacement = null
             previewTextPlacement = null
             popupTextPlacements.clear()
+            // Rebuild row/key geometry and all display-label metrics synchronously.
+            // This prevents a blank hardware-layer frame while requestLayout is pending.
+            computeBounds(width.toFloat(), height.toFloat())
+            invalidateStaticLayer(rebuildNow = true)
             requestLayout()
             invalidate()
         }

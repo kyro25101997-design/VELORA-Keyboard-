@@ -648,6 +648,8 @@ class VeloraImeService : InputMethodService() {
                     updateSuggestions()
                 } else if (selectedWord.startsWith("Theme:")) {
                     updateSuggestions()
+                } else if (commitCustomCandidateIfMatched(selectedWord)) {
+                    // Custom words and shortcuts are committed as explicit replacements.
                 } else if (isMyanmarActive && !isSymbolsActive) {
                     val before = currentInputConnection?.getTextBeforeCursor(48, 0)?.toString().orEmpty()
                     val prefix = suggestionEngine.extractCurrentWord(before)
@@ -704,11 +706,14 @@ class VeloraImeService : InputMethodService() {
                         }
                         // Already on the IME main thread: avoid queueing another UI task per key.
                         keyboardView.shiftState = shiftState
-                        if (!isMyanmarActive && !isSymbolsActive && !autoCapsUpdatedDuringKeyHandling) updateEnglishAutoCaps()
                         val code = key.code
+                        val isLayoutSwitch = code == -2 || code == -101
                         val isPanelAction = code == -100 || code == -102 || code == -103 ||
-                            code == -104 || code == -105 || code == -108
-                        if (!suggestionsScheduledDuringKeyHandling) {
+                            code == -104 || code == -105 || code == -108 || isLayoutSwitch
+                        if (!isLayoutSwitch && !isMyanmarActive && !isSymbolsActive && !autoCapsUpdatedDuringKeyHandling) {
+                            updateEnglishAutoCaps()
+                        }
+                        if (!isLayoutSwitch && !suggestionsScheduledDuringKeyHandling) {
                             updateSuggestions(forceSuggestions = !isPanelAction)
                         }
                     }
@@ -1280,7 +1285,9 @@ class VeloraImeService : InputMethodService() {
             keyboardView.layoutSpec = activeLayout()
             val action = (currentInputEditorInfo?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
             keyboardView.setImeActionType(action, isMyanmarActive)
-            updateEnglishAutoCaps()
+            if (source != "SYMBOL_LAYOUT_TOGGLE" && source != "SYMBOL_LAYOUT_RETURN") {
+                updateEnglishAutoCaps()
+            }
             keyboardView.requestLayout()
             keyboardView.invalidate()
         }
@@ -1588,6 +1595,19 @@ class VeloraImeService : InputMethodService() {
                 ErrorDiagnosticLogger.logCandidate("TopBar suggestion update failed", error)
             }
         }
+    }
+
+    private fun commitCustomCandidateIfMatched(candidate: String): Boolean {
+        if (isSymbolsActive) return false
+        val before = currentInputConnection?.getTextBeforeCursor(48, 0)?.toString().orEmpty()
+        val prefix = suggestionEngine.extractCurrentWord(before)
+        if (prefix.isBlank() || !suggestionEngine.isCustomCandidate(prefix, candidate, isMyanmarActive)) {
+            return false
+        }
+        commitReplacementCandidate(prefix, candidate)
+        updateSuggestions()
+        if (!isMyanmarActive) updateEnglishAutoCaps()
+        return true
     }
 
     private fun commitReplacementCandidate(prefix: String, word: String) {

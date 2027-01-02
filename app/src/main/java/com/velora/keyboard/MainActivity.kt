@@ -23,20 +23,24 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewOutlineProvider
 import android.view.inputmethod.InputMethodManager
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
+import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import com.velora.keyboard.diagnostic.ErrorDiagnosticLogger
 import com.velora.keyboard.i18n.AppStrings
 import com.velora.keyboard.i18n.UiLang
 import com.velora.keyboard.otp.VeloraNotificationListener
 import com.velora.keyboard.prefs.KeyboardPrefs
+import com.velora.keyboard.prediction.CustomDictionaryManager
 import com.velora.keyboard.voice.NaraSarEngine
 import com.velora.keyboard.voice.VoiceDownloadService
 
@@ -175,7 +179,7 @@ class MainActivity : Activity() {
             Triple("OPTIONS", "⚙", intArrayOf(Color.parseColor("#C084FC"), Color.parseColor("#7C3AED"))),
             Triple("VOICE MODEL", "🎙", intArrayOf(Color.parseColor("#FB923C"), Color.parseColor("#EA580C"))),
             Triple("USER GUIDE", "ⓘ", intArrayOf(Color.parseColor("#818CF8"), Color.parseColor("#4F46E5"))),
-            Triple("DIAGNOSTICS", "⌁", intArrayOf(Color.parseColor("#F472B6"), Color.parseColor("#DB2777"))),
+            Triple("CUSTOM WORDS", "✎", intArrayOf(Color.parseColor("#F472B6"), Color.parseColor("#DB2777"))),
             Triple("APP INFO", "◉", intArrayOf(Color.parseColor("#FDA4AF"), Color.parseColor("#E11D48")))
         )
         val actions: List<() -> Unit> = listOf(
@@ -186,7 +190,7 @@ class MainActivity : Activity() {
             { showOptionsDialog() },
             { handleVoiceSetupClick() },
             { showGuideDialog() },
-            { showErrorDiagnosticDialog() },
+            { showCustomWordsDialog() },
             { openAppInfoForRestrictedUnblock() }
         )
         for (rowIndex in 0 until 3) {
@@ -205,17 +209,6 @@ class MainActivity : Activity() {
             }
             content.addView(row)
         }
-
-        val accuracyButton = Button(this).apply {
-            text = AppStrings.text(this@MainActivity, "voice_accuracy_open")
-            textSize = 12f
-            setTextColor(Color.WHITE)
-            background = roundedBackground("#1D3554", 14, "#355477")
-            setOnClickListener { showVoiceAccuracyDialog() }
-        }
-        content.addView(accuracyButton, LinearLayout.LayoutParams(-1, dp(46)).apply {
-            bottomMargin = dp(8)
-        })
 
         val testTitle = TextView(this).apply {
             text = AppStrings.text(this@MainActivity, "live_test")
@@ -263,74 +256,222 @@ class MainActivity : Activity() {
         refreshKeyboardStatusBadges()
     }
 
-    private fun showVoiceAccuracyDialog() {
-        val panel = LinearLayout(this).apply {
+    private fun showCustomWordsDialog() {
+        val manager = CustomDictionaryManager(this)
+        val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), dp(4))
+            setPadding(dp(18), dp(8), dp(18), dp(12))
         }
-        fun editor(hintKey: String): EditText = EditText(this).apply {
-            hint = AppStrings.text(this@MainActivity, hintKey)
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.parseColor("#94A3B8"))
-            textSize = 14f
-            minLines = 3
-            maxLines = 7
-            gravity = Gravity.TOP or Gravity.START
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = roundedBackground("#172235", 12, "#334155")
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or
-                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        val languageSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                listOf(
+                    AppStrings.text(this@MainActivity, "custom_words_language_my"),
+                    AppStrings.text(this@MainActivity, "custom_words_language_pali"),
+                    AppStrings.text(this@MainActivity, "custom_words_language_en")
+                )
+            ).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
         }
-        val referenceInput = editor("voice_accuracy_reference")
-        val outputInput = editor("voice_accuracy_output")
-        val resultText = TextView(this).apply {
-            text = AppStrings.text(this@MainActivity, "voice_accuracy_result_hint")
-            textSize = 13f
-            setTextColor(Color.parseColor("#86EFAC"))
-            setPadding(0, dp(12), 0, dp(4))
+        val typeSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                listOf(
+                    AppStrings.text(this@MainActivity, "custom_words_direct"),
+                    AppStrings.text(this@MainActivity, "custom_words_shortcut")
+                )
+            ).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
         }
-        panel.addView(TextView(this).apply {
-            text = AppStrings.text(this@MainActivity, "voice_accuracy_reference_label")
-            setTextColor(Color.WHITE)
-            textSize = 13f
-            setPadding(0, 0, 0, dp(5))
-        })
-        panel.addView(referenceInput, LinearLayout.LayoutParams(-1, -2))
-        panel.addView(TextView(this).apply {
-            text = AppStrings.text(this@MainActivity, "voice_accuracy_output_label")
-            setTextColor(Color.WHITE)
-            textSize = 13f
-            setPadding(0, dp(12), 0, dp(5))
-        })
-        panel.addView(outputInput, LinearLayout.LayoutParams(-1, -2))
-        panel.addView(resultText)
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(AppStrings.text(this, "voice_accuracy_title"))
-            .setMessage(AppStrings.text(this, "voice_accuracy_help"))
-            .setView(panel)
-            .setPositiveButton(AppStrings.text(this, "voice_accuracy_calculate"), null)
-            .setNegativeButton(AppStrings.text(this, "close"), null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val reference = referenceInput.text.toString()
-                val hypothesis = outputInput.text.toString()
-                if (reference.isBlank() || hypothesis.isBlank()) {
-                    resultText.text = AppStrings.text(this, "voice_accuracy_missing")
+        fun addLabel(value: String) {
+            content.addView(TextView(this).apply {
+                text = value
+                textSize = 12f
+                setTextColor(Color.parseColor("#CBD5E1"))
+                setPadding(0, dp(9), 0, dp(5))
+            })
+        }
+        fun createInput(hint: String, multiline: Boolean = false): EditText =
+            EditText(this).apply {
+                this.hint = hint
+                setTextColor(Color.WHITE)
+                setHintTextColor(Color.parseColor("#64748B"))
+                textSize = 14f
+                setPadding(dp(12), dp(9), dp(12), dp(9))
+                background = roundedBackground("#172235", 12, "#334155")
+                inputType = if (multiline) {
+                    android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                } else {
+                    android.text.InputType.TYPE_CLASS_TEXT
+                }
+                if (multiline) {
+                    minLines = 2
+                    maxLines = 4
+                    gravity = Gravity.TOP or Gravity.START
+                }
+            }
+
+        addLabel(AppStrings.text(this, "custom_words_language_label"))
+        content.addView(languageSpinner, LinearLayout.LayoutParams(-1, dp(48)))
+        addLabel(AppStrings.text(this, "custom_words_type_label"))
+        content.addView(typeSpinner, LinearLayout.LayoutParams(-1, dp(48)))
+        addLabel(AppStrings.text(this, "custom_words_key_label"))
+        val keyInput = createInput(AppStrings.text(this, "custom_words_word_hint"))
+        content.addView(keyInput, LinearLayout.LayoutParams(-1, -2))
+        addLabel(AppStrings.text(this, "custom_words_phrase_label"))
+        val phraseInput = createInput(AppStrings.text(this, "custom_words_phrase_hint"), multiline = true)
+        content.addView(phraseInput, LinearLayout.LayoutParams(-1, -2))
+
+        val addButton = Button(this).apply {
+            text = AppStrings.text(this@MainActivity, "custom_words_add")
+            setOnClickListener {
+                val key = keyInput.text.toString()
+                val language = when (languageSpinner.selectedItemPosition) {
+                    1 -> CustomDictionaryManager.LANGUAGE_PALI
+                    2 -> CustomDictionaryManager.LANGUAGE_ENGLISH
+                    else -> CustomDictionaryManager.LANGUAGE_MYANMAR
+                }
+                val shortcut = typeSpinner.selectedItemPosition == 1
+                val saved = if (shortcut) {
+                    manager.addShortcut(key, phraseInput.text.toString(), language)
+                } else {
+                    manager.addCustomWord(key, language)
+                }
+                if (!saved) {
+                    Toast.makeText(this@MainActivity, AppStrings.text(this@MainActivity, "custom_words_invalid"), Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
-                val metrics = com.velora.keyboard.voice.VoiceAccuracyMetrics.calculate(
-                    reference, hypothesis
-                )
-                resultText.text = AppStrings.text(this, "voice_accuracy_result")
-                    .replace("%CER%", String.format(java.util.Locale.US, "%.2f", metrics.cerPercent))
-                    .replace("%WER%", String.format(java.util.Locale.US, "%.2f", metrics.werPercent))
-                    .replace("%CERR%", metrics.characterErrors.toString())
-                    .replace("%WERR%", metrics.wordErrors.toString())
-                    .replace("%CHARS%", metrics.referenceCharacters.toString())
-                    .replace("%WORDS%", metrics.referenceWords.toString())
+                keyInput.text.clear()
+                phraseInput.text.clear()
+                refreshEntries()
+                Toast.makeText(this@MainActivity, AppStrings.text(this@MainActivity, "custom_words_added"), Toast.LENGTH_SHORT).show()
             }
         }
+        content.addView(addButton, LinearLayout.LayoutParams(-1, dp(46)).apply {
+            topMargin = dp(10)
+        })
+
+        val transferRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val exportButton = Button(this).apply {
+            text = AppStrings.text(this@MainActivity, "custom_words_export")
+            textSize = 10f
+            setOnClickListener {
+                val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("VELORA Custom Words", manager.exportJson()))
+                Toast.makeText(this@MainActivity, AppStrings.text(this@MainActivity, "custom_words_exported"), Toast.LENGTH_SHORT).show()
+            }
+        }
+        val importButton = Button(this).apply {
+            text = AppStrings.text(this@MainActivity, "custom_words_import")
+            textSize = 10f
+            setOnClickListener {
+                val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                val json = clipboard.primaryClip
+                    ?.takeIf { it.itemCount > 0 }
+                    ?.getItemAt(0)
+                    ?.coerceToText(this@MainActivity)
+                    ?.toString()
+                if (json.isNullOrBlank()) {
+                    Toast.makeText(this@MainActivity, AppStrings.text(this@MainActivity, "custom_words_clipboard_empty"), Toast.LENGTH_SHORT).show()
+                } else {
+                    val count = manager.importJson(json)
+                    if (count > 0) {
+                        refreshEntries()
+                        Toast.makeText(
+                            this@MainActivity,
+                            AppStrings.text(this@MainActivity, "custom_words_imported").replace("%COUNT%", count.toString()),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    } else {
+                        Toast.makeText(this@MainActivity, AppStrings.text(this@MainActivity, "custom_words_invalid"), Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+        transferRow.addView(exportButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(6) })
+        transferRow.addView(importButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(6) })
+        content.addView(transferRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+
+        addLabel(AppStrings.text(this, "custom_words_title"))
+        val entriesContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        content.addView(entriesContainer, LinearLayout.LayoutParams(-1, -2))
+        fun refreshEntries() {
+            entriesContainer.removeAllViews()
+            val entries = manager.listEntries()
+            if (entries.isEmpty()) {
+                entriesContainer.addView(TextView(this).apply {
+                    text = AppStrings.text(this@MainActivity, "custom_words_empty")
+                    textSize = 12f
+                    setTextColor(Color.parseColor("#94A3B8"))
+                    setPadding(0, dp(8), 0, dp(8))
+                })
+                return
+            }
+            entries.forEach { entry ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(5), 0, dp(5))
+                }
+                val languageLabel = when (entry.language) {
+                    CustomDictionaryManager.LANGUAGE_PALI -> AppStrings.text(this@MainActivity, "custom_words_language_pali")
+                    CustomDictionaryManager.LANGUAGE_ENGLISH -> AppStrings.text(this@MainActivity, "custom_words_language_en")
+                    else -> AppStrings.text(this@MainActivity, "custom_words_language_my")
+                }
+                row.addView(TextView(this).apply {
+                    text = "$languageLabel · ${entry.key}  →  ${entry.phrase}"
+                    textSize = 12f
+                    setTextColor(Color.parseColor("#E2E8F0"))
+                    maxLines = 3
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(Button(this).apply {
+                    text = AppStrings.text(this@MainActivity, "custom_words_delete")
+                    textSize = 9f
+                    setOnClickListener {
+                        manager.delete(entry.key, entry.language)
+                        refreshEntries()
+                    }
+                }, LinearLayout.LayoutParams(-2, dp(38)))
+                entriesContainer.addView(row)
+                entriesContainer.addView(View(this).apply {
+                    setBackgroundColor(Color.parseColor("#26364B"))
+                }, LinearLayout.LayoutParams(-1, dp(1)))
+            }
+        }
+
+        typeSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+            override fun onItemSelected(
+                parent: android.widget.AdapterView<*>?,
+                view: View?,
+                position: Int,
+                id: Long
+            ) {
+                val shortcut = position == 1
+                phraseInput.visibility = if (shortcut) View.VISIBLE else View.GONE
+                keyInput.hint = AppStrings.text(
+                    this@MainActivity,
+                    if (shortcut) "custom_words_shortcut_hint" else "custom_words_word_hint"
+                )
+            }
+        }
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = false
+            addView(content)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(AppStrings.text(this, "custom_words_title"))
+            .setView(scroll)
+            .setNegativeButton(AppStrings.text(this, "close"), null)
+            .create()
+        dialog.setOnDismissListener { manager.close() }
+        refreshEntries()
         dialog.show()
     }
 
@@ -541,43 +682,6 @@ class MainActivity : Activity() {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(Color.parseColor("#0A84FF"))
         }
         dialog.show()
-    }
-
-    private fun showErrorDiagnosticDialog() {
-        val errors = ErrorDiagnosticLogger.getAllErrors(this)
-        val density = resources.displayMetrics.density
-
-        val headerInfo = if (errors.isEmpty()) {
-            AppStrings.text(this, "diagnostics_empty")
-        } else {
-            errors.joinToString("\n\n────────────────────\n\n")
-        }
-
-        val scrollView = android.widget.ScrollView(this).apply {
-            setPadding((16 * density).toInt(), (12 * density).toInt(), (16 * density).toInt(), (8 * density).toInt())
-        }
-
-        val logTextView = android.widget.TextView(this).apply {
-            text = headerInfo
-            setTextColor(0xFF1C1C1E.toInt())
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            typeface = android.graphics.Typeface.MONOSPACE
-            setTextIsSelectable(true)
-        }
-        scrollView.addView(logTextView)
-
-        android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
-            .setTitle(AppStrings.text(this, "diagnostics_title").replace("%COUNT%", errors.size.toString()))
-            .setView(scrollView)
-            .setPositiveButton(AppStrings.text(this, "copy_all")) { _, _ ->
-                val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                cm.setPrimaryClip(android.content.ClipData.newPlainText("VELORA Errors", headerInfo))
-            }
-            .setNeutralButton(AppStrings.text(this, "clear")) { _, _ ->
-                ErrorDiagnosticLogger.clearAll(this)
-            }
-            .setNegativeButton(AppStrings.text(this, "close"), null)
-            .show()
     }
 
     override fun onNewIntent(intent: Intent) {
