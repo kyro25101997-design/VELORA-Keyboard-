@@ -1081,7 +1081,10 @@ class VeloraImeService : InputMethodService() {
             if (currentPanel == ActivePanel.VOICE && target != ActivePanel.VOICE) {
                 voicePanelView.stopListening()
                 isVoiceRecording = false
-                if (!isVoiceRecording) scheduleVoiceIdleUnload()
+                if (!isVoiceRecording) {
+                    scheduleVoiceIdleUnload()
+                    scheduleHandwritingIdleUnload(adaptiveModelIdleTimeoutMs)
+                }
             }
 
             val measuredKeyboardHeight = keyboardView.height.takeIf { it > 0 }
