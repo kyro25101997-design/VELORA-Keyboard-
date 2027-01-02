@@ -78,18 +78,24 @@ internal fun clearHandwritingPreviewAtomically(ic: InputConnection) {
 }
 
 /**
- * Commits handwriting text without replacing text before the cursor.
- * A composing replacement is safe only when a preview was accepted and the
- * candidate replacement is also accepted by the editor.
+ * Finalizes handwriting text without recommitting an already-visible preview.
+ * Some HyperOS/Android editors duplicate text if the same composing value is
+ * submitted again immediately before finishComposingText().
  */
 internal fun commitHandwritingCandidateAtomically(
     ic: InputConnection,
     selectedWord: String,
-    hasActiveComposingPreview: Boolean
+    hasActiveComposingPreview: Boolean,
+    lastComposingPreviewText: String
 ): Boolean {
     ic.beginBatchEdit()
     try {
-        if (hasActiveComposingPreview && ic.setComposingText(selectedWord, 1)) {
+        if (hasActiveComposingPreview) {
+            if (selectedWord != lastComposingPreviewText) {
+                ic.setComposingText(selectedWord, 1)
+            }
+            // If the candidate matches the visible preview, finishing alone
+            // finalizes it in place and avoids HyperOS editor duplication.
             ic.finishComposingText()
             return true
         }
@@ -112,18 +118,28 @@ class VeloraImeService : InputMethodService() {
                     onPartialPreview = { previewText ->
                         val ic = currentInputConnection
                         if (previewText.isEmpty()) {
-                            if (ic != null) clearHandwritingPreviewAtomically(ic)
                             hasActiveComposingPreview = false
+                            lastComposingPreviewText = ""
+                            if (ic != null) clearHandwritingPreviewAtomically(ic)
                         } else {
                             hasActiveComposingPreview = ic?.setComposingText(previewText, 1) == true
+                            lastComposingPreviewText =
+                                if (hasActiveComposingPreview) previewText else ""
                         }
                     }
                     onTextCommitted = { selectedWord ->
                         currentInputConnection?.let { ic ->
                             // Consume the preview state before committing so this candidate is finalized once.
                             val hadActiveComposingPreview = hasActiveComposingPreview
+                            val previousPreviewText = lastComposingPreviewText
                             hasActiveComposingPreview = false
-                            commitHandwritingCandidateAtomically(ic, selectedWord, hadActiveComposingPreview)
+                            lastComposingPreviewText = ""
+                            commitHandwritingCandidateAtomically(
+                                ic,
+                                selectedWord,
+                                hadActiveComposingPreview,
+                                previousPreviewText
+                            )
                             MyanmarComposer.resetState()
                             FeedbackManager.performKeyFeedback(this@VeloraImeService, handwritingView, 0)
                             lastHandwritingCommit = selectedWord
@@ -375,6 +391,7 @@ class VeloraImeService : InputMethodService() {
         }
     }
     private var hasActiveComposingPreview = false
+    private var lastComposingPreviewText = ""
     private var lastHandwritingCommit = ""
     private var currentLayoutId = "my_mm_ios"
     private var preferredLayoutId = "my_mm_ios"
