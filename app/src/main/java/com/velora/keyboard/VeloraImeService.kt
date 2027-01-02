@@ -155,13 +155,14 @@ class VeloraImeService : InputMethodService() {
     private var slowFramesOverBudget = 0L
     private var droppedFrameReports = 0L
     private var worstFrameNanos = 0L
+    @Volatile private var frameBudgetNanos = 16_666_667L
     private val frameDurationBuckets = LongArray(8)
     private val frameMetricsListener = Window.OnFrameMetricsAvailableListener { _, metrics, dropped ->
         val duration = metrics.getMetric(FrameMetrics.TOTAL_DURATION)
         if (duration > 0L) {
             synchronized(frameMetricsLock) {
                 measuredFrames++
-                if (duration > FRAME_BUDGET_NANOS) slowFramesOverBudget++
+                if (duration > frameBudgetNanos) slowFramesOverBudget++
                 if (duration > worstFrameNanos) worstFrameNanos = duration
                 droppedFrameReports += dropped.toLong()
                 val bucket = when {
@@ -184,7 +185,9 @@ class VeloraImeService : InputMethodService() {
         val targetWindow = window?.window ?: return
         if (frameMetricsWindow !== targetWindow) {
             stopFrameMetricsCollection()
-            val handler = frameMetricsHandler ?: run {
+            val refreshHz = targetWindow.decorView.display?.refreshRate?.takeIf { it > 0f } ?: 60f
+        frameBudgetNanos = (1_000_000_000.0 / refreshHz).toLong()
+        val handler = frameMetricsHandler ?: run {
                 val thread = HandlerThread("VELORA-FrameMetrics").apply { start() }
                 frameMetricsThread = thread
                 Handler(thread.looper).also { frameMetricsHandler = it }
@@ -226,8 +229,9 @@ class VeloraImeService : InputMethodService() {
             val worstMs = String.format(Locale.US, "%.2f", values[3] / 1_000_000.0)
             val refreshHz = targetWindow.decorView.display?.refreshRate ?: 0f
             val refreshText = String.format(Locale.US, "%.1f", refreshHz)
+            val budgetMs = String.format(Locale.US, "%.2f", frameBudgetNanos / 1_000_000.0)
             val summary = "IME frame timing: refreshHz=$refreshText frames=${values[0]} " +
-                "over8.33ms=${values[1]} droppedReports=${values[2]} worstMs=$worstMs " +
+                "over${budgetMs}ms=${values[1]} droppedReports=${values[2]} worstMs=$worstMs "
                 "p50ms<=${percentileBound(0.50)} p95ms<=${percentileBound(0.95)}"
             frameMetricsHandler?.post { ErrorDiagnosticLogger.logPerformance(summary) }
         }
@@ -424,6 +428,7 @@ class VeloraImeService : InputMethodService() {
                 suggestionsScheduledDuringKeyHandling = false
                 autoCapsUpdatedDuringKeyHandling = false
                 try {
+                    android.os.Trace.beginSection("VELORA.key.handle")
                     runDiagnostic("KEY_INPUT") {
                         handleKey(key, shifted)
                         if (!key.isSpecial && key.code != 32 && shiftState == ShiftState.SHIFTED) {
@@ -440,6 +445,7 @@ class VeloraImeService : InputMethodService() {
                         }
                     }
                 } finally {
+                    android.os.Trace.endSection()
                     isHandlingKeyboardKey = false
                     suggestionsScheduledDuringKeyHandling = false
                     autoCapsUpdatedDuringKeyHandling = false
@@ -1429,8 +1435,13 @@ class VeloraImeService : InputMethodService() {
                 val symbolsSnapshot = isSymbolsActive
 
                 val dynamicSuggestions = withContext(Dispatchers.Default) {
-                    if (symbolsSnapshot) emptyList()
-                    else suggestionEngine.getSuggestionsForText(before, myanmarSnapshot, 3)
+                    android.os.Trace.beginSection("VELORA.suggest.predict")
+                    try {
+                        if (symbolsSnapshot) emptyList()
+                        else suggestionEngine.getSuggestionsForText(before, myanmarSnapshot, 3)
+                    } finally {
+                        android.os.Trace.endSection()
+                    }
                 }
                 if (!isActive || currentPanel != ActivePanel.KEYBOARD || !::keyboardView.isInitialized) {
                     return@launch
