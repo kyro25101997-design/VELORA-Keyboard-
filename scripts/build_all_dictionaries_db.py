@@ -275,7 +275,7 @@ def add_sqlite_headwords(db_path: Path, label: str, weight: int,
             ]
             schema_details.append(f"{table}: {columns}")
             for column in columns:
-                if column.lower() not in {"word", "headword", "pali_word", "lemma"}:
+                if column.lower() not in {"word", "headword", "pali_word", "lemma", "uword"}:
                     continue
                 matched_columns += 1
                 escaped_column = column.replace('"', '""')
