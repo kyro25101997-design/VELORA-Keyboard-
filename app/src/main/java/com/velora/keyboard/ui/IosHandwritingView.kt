@@ -519,8 +519,6 @@ class IosHandwritingView @JvmOverloads constructor(
                     backspaceHandler.removeCallbacks(backspaceRepeatRunnable)
                     pressedButton = hitBtn
                     if (hitBtn.id == 4) {
-                        commitCurrentCandidateOnce()
-                        clearCanvas()
                         FeedbackManager.performKeyFeedback(context, this, -5)
                         onKeyAction?.invoke(-5) ?: onBackspaceClicked?.invoke()
                         backspaceHandler.postDelayed(backspaceRepeatRunnable, 400L)
@@ -580,11 +578,11 @@ class IosHandwritingView @JvmOverloads constructor(
                 if (btn != null) {
                     if (event.actionMasked == MotionEvent.ACTION_UP && btn.rect.contains(x, y)) {
                         when (btn.id) {
-                            1 -> { commitCurrentCandidate(); clearCanvas(); onKeyAction?.invoke(-106) ?: onSwitchToKeyboard?.invoke() }
+                            1 -> { onKeyAction?.invoke(-106) ?: onSwitchToKeyboard?.invoke() }
                             2 -> { FeedbackManager.performKeyFeedback(context, this, 0); onClearButtonClicked() }
-                            3 -> { commitCurrentCandidate(); clearCanvas(); onKeyAction?.invoke(32) ?: onSpaceClicked?.invoke() }
+                            3 -> { onKeyAction?.invoke(32) ?: onSpaceClicked?.invoke() }
                             4 -> Unit // Backspace was handled immediately on ACTION_DOWN and while held.
-                            5 -> { commitCurrentCandidate(); clearCanvas(); onKeyAction?.invoke(10) ?: onEnterClicked?.invoke() }
+                            5 -> { onKeyAction?.invoke(10) ?: onEnterClicked?.invoke() }
                             6 -> { FeedbackManager.performKeyFeedback(context, this, -101); onToggleLanguage?.invoke() }
                         }
                     }
@@ -743,11 +741,11 @@ class IosHandwritingView @JvmOverloads constructor(
         }
     }
 
-    fun clearCanvas() {
+    fun clearCanvas(notifyPreview: Boolean = true) {
         invalidateRecognitionRequests()
         if (currentComposingCandidate.isNotEmpty()) {
             currentComposingCandidate = ""
-            onPartialPreview?.invoke("")
+            if (notifyPreview) onPartialPreview?.invoke("")
         }
         resetCanvasContents()
     }
