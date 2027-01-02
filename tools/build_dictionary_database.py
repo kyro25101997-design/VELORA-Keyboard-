@@ -93,7 +93,8 @@ try:
                 for row in cur:
                     for value in row:
                         if isinstance(value, str):
-                            add_line(PALI, value); add_line(PHRASES, value)
+                            add_line(PALI, value)
+                            PALI_ENTRIES.append(json.dumps({"table": table, "value": value}, ensure_ascii=False))
             except Exception as e: print(f"WARN Pn Daza table {table}: {e}", file=sys.stderr)
         con.close()
 except Exception as e: print(f"WARN Pn Daza Drive database: {e}", file=sys.stderr)
@@ -134,10 +135,11 @@ def hf_dataset(dataset, tag):
                     table = pq.read_table(p)
                     for row in table.to_pylist():
                         vals = list(row.values())
-                        for value in vals:
-                            if isinstance(value, str):
-                                add_line(PALI if tag == "hf-pali" else MY, value)
-                                if tag == "hf-english-pali": add_line(ENPALI, value)
+                        strings = [value for value in vals if isinstance(value, str)]
+                        if tag == "hf-english-pali" and len(strings) >= 2:
+                            add_line(ENPALI, strings[0] + "\\t" + strings[-1])
+                        for value in strings:
+                            add_line(PALI if tag == "hf-pali" else MY, value)
                 except ImportError: print("WARN pyarrow unavailable; parquet skipped", file=sys.stderr)
             elif path.lower().endswith(".csv"):
                 with p.open(encoding="utf-8-sig", newline="") as f:
@@ -162,6 +164,16 @@ def hf_dataset(dataset, tag):
 
 hf_dataset("DatarrX/pali-myanmar-dictionary-corpus", "hf-pali")
 hf_dataset("myandev/myanmar-english-pali-dictionary", "hf-english-pali")
+
+# Retain all original #683 lexicon records as well as every newly imported source record.
+def seed(name):
+    p = OUT / name
+    if not p.exists(): return []
+    return [line for line in p.read_text(encoding="utf-8", errors="replace").splitlines() if line.strip()]
+MY = seed("my_mm_words_full.txt") + MY
+PALI = seed("pali_words_full.txt") + PALI
+PHRASES = seed("pali_phrases.txt") + PHRASES
+ENPALI = seed("english_pali.tsv") + ENPALI
 
 # Emit complete raw line collections. Intentionally do not sort, deduplicate, or spell-check.
 def write(name, rows):
