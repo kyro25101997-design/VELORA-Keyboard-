@@ -605,14 +605,7 @@ class IosEmojiPanelView @JvmOverloads constructor(
         override fun getItemCount(): Int = items.size
     }
 
-    private inner class EmojiHolder(view: TextView) : RecyclerView.ViewHolder(view) {
-        init {
-            view.setOnClickListener { selectEmoji((it as TextView).text?.toString().orEmpty(), it) }
-            view.setOnLongClickListener {
-                showSkinTonePicker((it as TextView).text?.toString().orEmpty(), it)
-            }
-        }
-    }
+    private class EmojiHolder(view: TextView) : RecyclerView.ViewHolder(view)
 
     override fun applyTheme(theme: KeyboardTheme) {
         currentTheme = theme
