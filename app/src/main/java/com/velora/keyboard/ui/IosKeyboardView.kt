@@ -796,6 +796,7 @@ class IosKeyboardView @JvmOverloads constructor(
             val topBarBitmap = topBarLayerBitmap
             if (topBarBitmap != null) canvas.drawBitmap(topBarBitmap, 0f, 0f, null)
             else drawTopBar(canvas)
+            if (!isToolbarVisible) drawTopBarSuggestions(canvas)
             pressedKey?.let { key ->
                 if (!isShifted || !key.hideWhenShifted) {
                     drawKeyCap(canvas, key, key.rect, true, isShifted || isCapsLock)
@@ -1182,26 +1183,47 @@ class IosKeyboardView @JvmOverloads constructor(
 
             val contentWidth = (viewW - backWidth).coerceAtLeast(1f)
             val slotWidth = contentWidth / 3f
+            for (i in 1 until 3) {
+                val dividerX = backWidth + slotWidth * i
+                canvas.drawLine(dividerX, barH * 0.25f, dividerX, barH * 0.75f, dividerPaint)
+            }
+        }
+    }
+
+    /**
+     * Suggestions change on nearly every edit. Draw them on the live canvas so
+     * updating candidates never invalidates and rerenders the stable toolbar layer.
+     */
+    private fun drawTopBarSuggestions(canvas: Canvas) {
+        android.os.Trace.beginSection("VELORA.toolbar.suggestions")
+        try {
+            val barH = topBarHeight
+            val viewW = width.toFloat()
+            if (viewW <= 0f || barH <= 0f || isToolbarVisible) return
+
+            val backWidth = 48f * density
+            val contentWidth = (viewW - backWidth).coerceAtLeast(1f)
+            val slotWidth = contentWidth / 3f
+            val baseTextSize = 15f * density
             textPaint.color = theme.textColor
             textPaint.alpha = 255
-            val baseTextSize = 15f * density
+
             for (i in 0 until 3) {
+                val word = currentWords.getOrNull(i).orEmpty()
+                if (word.isEmpty()) continue
+
                 val left = backWidth + slotWidth * i
                 val right = left + slotWidth
-                if (i > 0) {
-                    canvas.drawLine(left, barH * 0.25f, left, barH * 0.75f, dividerPaint)
+                val maxWidth = (slotWidth - 10f * density).coerceAtLeast(1f)
+                textPaint.textSize = baseTextSize
+                val measuredWidth = textPaint.measureText(word)
+                if (measuredWidth > maxWidth) {
+                    textPaint.textSize = (baseTextSize * (maxWidth / measuredWidth))
+                        .coerceAtLeast(10.5f * density)
                 }
-                val word = currentWords.getOrNull(i).orEmpty()
-                if (word.isNotEmpty()) {
-                    val maxWidth = (slotWidth - 10f * density).coerceAtLeast(1f)
-                    textPaint.textSize = baseTextSize
-                    val measuredWidth = textPaint.measureText(word)
-                    if (measuredWidth > maxWidth) {
-                        textPaint.textSize = (baseTextSize * (maxWidth / measuredWidth))
-                            .coerceAtLeast(10.5f * density)
-                    }
-                    val baseline = barH / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
-                    canvas.save()
+                val baseline = barH / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
+                val saveCount = canvas.save()
+                try {
                     canvas.clipRect(
                         left + 4f * density,
                         0f,
@@ -1209,9 +1231,13 @@ class IosKeyboardView @JvmOverloads constructor(
                         barH
                     )
                     canvas.drawText(word, (left + right) / 2f, baseline, textPaint)
-                    canvas.restore()
+                } finally {
+                    canvas.restoreToCount(saveCount)
                 }
             }
+            textPaint.alpha = 255
+        } finally {
+            android.os.Trace.endSection()
         }
     }
 
@@ -1236,8 +1262,8 @@ class IosKeyboardView @JvmOverloads constructor(
     ) {
         val nextWords = words.take(3)
         if (currentWords != nextWords) {
+            // Candidate text is drawn live; keep the cached toolbar chrome intact.
             currentWords = nextWords
-            invalidateTopBarLayer()
         }
         if (forceSuggestions) isToolbarForced = false
         val nextToolbarVisible = !(hasActiveTyping || forceSuggestions) || isToolbarForced
