@@ -84,7 +84,7 @@ internal class UnicodeDictionaryIndex(words: Iterable<String>) {
             val oldPrevious = previous
             previous = current
             current = oldPrevious
-            twoBack = oldPrevious
+            twoBack = oldPrevious.copyOf()
         }
         return previous[b.size]
     }
