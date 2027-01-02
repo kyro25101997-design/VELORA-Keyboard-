@@ -426,7 +426,10 @@ class IosHandwritingView @JvmOverloads constructor(
     }
 
     fun ensureHandwritingModelReady() {
-        if (isModelReady || currentState == HandwritingState.DOWNLOADING) return
+        if (isModelReady ||
+            currentState == HandwritingState.CHECKING ||
+            currentState == HandwritingState.DOWNLOADING
+        ) return
         updateHandwritingState(HandwritingState.CHECKING)
         onEnsureHandwritingModelReady?.invoke()
     }
