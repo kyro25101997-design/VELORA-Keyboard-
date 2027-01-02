@@ -303,8 +303,8 @@ class MainActivity : Activity() {
         val logScroll = ScrollView(this).apply {
             isFillViewport = true
             setBackground(roundedBackground("#111C2D", 12, "#26364B"))
-            addView(logText, ScrollView.LayoutParams(
-                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT
+            addView(logText, android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT
             ))
         }
         panel.addView(title)
