@@ -143,7 +143,8 @@ class SmartSuggestionEngine(private val context: Context) {
                 ch.isWhitespace() ||
                 ch == '\u104A' ||
                 ch == '\u104B' ||
-                ch in '!'..'/' ||
+                ch in '!'..'&' ||
+                ch in '('..'/' ||
                 ch in ':'..'@'
             ) {
                 break
